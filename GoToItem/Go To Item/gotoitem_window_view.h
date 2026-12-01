@@ -1,0 +1,188 @@
+#pragma once
+
+// The drawing of the search window, on plain data: no API calls and no plugin
+// state; the rows go through the SDK's shared drawer (plugin_go_to_item_rows.h).
+// The window code fills a Model from the plugin's API and runs Draw each frame; Draw reports what the player clicked in an Action. Keeping it
+// plain lets the preview harness render the same code with sample data.
+
+#include "gotoitem_search_list.h"
+#include "plugin_go_to_item_rows.h"
+#include "plugin_interface.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+struct IModLoaderImGui;
+struct IPluginHooks;
+
+namespace GoToItemWindowView
+{
+	// The kinds a row or a tracked target can have. The values are the API's GOTO_KIND_*.
+	constexpr uint32_t kKindItem = 0;
+	constexpr uint32_t kKindMap = 1;
+	constexpr uint32_t kKindOre = 2;
+
+	// One thing that can be tracked: an item, a kind of map entry or a kind of ore.
+	struct BrowseRow
+	{
+		uint32_t    kind = kKindItem;
+		std::string key;
+		std::string name;
+		std::string lowerName;     // name in lower case, for the filter
+		std::string hint;          // dim text after the name; empty for an item
+		std::string lowerHint;     // hint in lower case, for the filter
+		uint32_t    iconId = 0;    // 0 = none
+		float       nearestMeters = -1.0f;   // < 0 = no location known yet
+		bool        tracked = false;
+	};
+
+	struct SourceRow
+	{
+		uint64_t    key = 0;
+		std::string name;
+		float       distanceMeters = -1.0f;
+		bool        picked = false;          // ticked: this location has its own tracker
+	};
+
+	struct TrackedRow
+	{
+		uint32_t    kind = kKindItem;
+		std::string key;
+		std::string name;
+		uint32_t    iconId = 0;
+		uint32_t    colorRgba = 0;           // 0xAARRGGBB
+		std::vector<SourceRow> sources;      // nearest first, then picks that are out of the list; none picked = nearest mode
+	};
+
+	struct Model
+	{
+		bool                    apiThere = true;      // the plugin's API answered
+		bool                    off = false;          // GoToItem is turned off right now
+		bool                    catalogUnavailable = false;   // the item list cannot be built on this game build
+		bool                    serverNeedsGti = false;       // a client's server never answered: it has no Go to Item
+		uint32_t                maxTracked = 64;
+		std::string             capMessage;           // the tooltip on a tick that cannot be ticked at the cap
+		uint32_t                rowsVersion = 0;      // changes whenever `rows` is replaced
+		std::vector<BrowseRow>  rows;                 // map entries, then ore, then items, each by name
+		std::vector<TrackedRow> tracked;              // in tracking order
+	};
+
+	// What the window keeps between frames.
+	struct State
+	{
+		GoToItemSearchList::State list;      // the filter text and the highlight
+		std::string pickerKey;               // the tracked target whose location list is open
+		uint32_t    pickerKind = kKindItem;
+		std::string status;                  // why the last click did nothing; cleared when the filter text changes
+		float       trackedHeight = 0.0f;    // what the tracked list took last frame; sizes its scrolling region
+		bool        untrackAll = false;      // Yes was clicked in the Untrack all popup; the window clears it once it has untracked the rows
+		bool        closeConfirm = false;    // the window was closed: the Untrack all popup, if still open, closes on the next draw
+
+		// The rows that match the filter, as indexes into Model::rows. Rebuilt
+		// only when the rows or the filter text change.
+		std::vector<uint32_t> matches;
+		uint32_t    matchesVersion = 0;
+		bool        matchesValid = false;
+		std::string matchesFilter;
+
+		// The locations of the target being drawn, in the form the drawer takes. Kept
+		// here so a frame allocates nothing once it has grown.
+		std::vector<GoToItemRows::Location> locations;
+	};
+
+	// What the player clicked this frame; the drawer's own type.
+	using Action = GoToItemRows::Action;
+
+	// The window's width at the baseline font size, and the narrowest the player can
+	// make it. Both scale with the font, like the rest of the window.
+	constexpr float kBaselineFontSize = 15.0f;
+	constexpr float kDefaultWidth = 520.0f;
+	constexpr float kMinWidth = 400.0f;
+
+	// The width to give the window: the width the player left it at (savedBase, at
+	// the baseline font; 0 = none yet) or the default, scaled to the current font,
+	// never narrower than kMinWidth or wider than the display.
+	inline float WindowWidth(float savedBase, float fontScale, float displayWidth)
+	{
+		const float width = (savedBase > 0.0f ? savedBase : kDefaultWidth) * fontScale;
+		const float most = (std::max)(kMinWidth * fontScale, displayWidth);
+		return (std::min)((std::max)(width, kMinWidth * fontScale), most);
+	}
+
+	// The width as saved in the config: whole pixels at the baseline font, so the
+	// same setting suits another resolution or font size.
+	inline int WidthToSave(float width, float fontScale)
+	{
+		return static_cast<int>(std::lround(width / fontScale));
+	}
+
+	// What an item row says in place of its location when the server of this client
+	// has no Go to Item. Only tracked items: the server answers for those alone, and a
+	// map target or ore is read on the client itself.
+	constexpr const char* kServerNeedsText = "Server needs Go to Item";
+	inline bool ServerNeedsNote(const Model& model, uint32_t kind, bool tracked, bool hasLocation)
+	{
+		return model.serverNeedsGti && kind == kKindItem && tracked && !hasLocation;
+	}
+
+	// GOTO_SOURCE_SELECTED in the API's source flags: the source is a pick.
+	constexpr uint32_t kSourceSelectedFlag = 1u << 1;
+	inline bool IsPicked(uint32_t sourceFlags)
+	{
+		return (sourceFlags & kSourceSelectedFlag) != 0;
+	}
+
+	// The number of picked locations of a target (0 = nearest mode).
+	inline uint32_t PickCount(const TrackedRow& item)
+	{
+		uint32_t n = 0;
+		for (const SourceRow& s : item.sources)
+			if (s.picked)
+				++n;
+		return n;
+	}
+
+	// What the cap counts: a target with no picks is one tracker, each pick is one.
+	// A place is a target with no picks, so it counts one.
+	inline uint32_t TrackingCount(const Model& model)
+	{
+		uint32_t n = 0;
+		for (const TrackedRow& item : model.tracked)
+			n += (std::max)(1u, PickCount(item));
+		return n;
+	}
+
+	inline bool Full(const Model& model)
+	{
+		return TrackingCount(model) >= model.maxTracked;
+	}
+
+	// The height of the tracked list's scrolling region: what the list took last frame,
+	// at most maxHeight; the most before it has been measured. The list scrolls when
+	// it is taller, so up to 64 trackers never overflow the window.
+	inline float ScrollHeight(float contentHeight, float maxHeight)
+	{
+		return contentHeight > 0.0f ? (std::min)(contentHeight, maxHeight) : maxHeight;
+	}
+
+	// Fills state.matches for `filter` when it or the model's rows changed since the
+	// last call, best match first (see gotoitem_browse_match.h); returns true when it did.
+	bool UpdateMatches(const Model& model, State& state, const char* filter);
+
+	// Draws the window's content in the current ImGui window. hooks (may be null)
+	// gives the rows their icons.
+	void Draw(IModLoaderImGui* imgui, IPluginHooks* hooks, const Model& model, State& state, Action& action);
+
+	// The "Tracking N" heading: with N > 0 an Untrack all button beside it, which opens
+	// the "Untrack all N?" Yes/No popup (Yes raises state.untrackAll); with N = 0 the
+	// plain heading. Draw calls it; it is declared for the unit test.
+	void DrawTrackingHeading(IModLoaderImGui* imgui, const Model& model, State& state);
+
+	// Runs after Draw raised state.untrackAll: every tracked row goes through `untrack`,
+	// the call a single untick makes, so the state, the colours and the config end up as
+	// if each was unticked in turn. The browse rows show unticked at once.
+	void UntrackAll(Model& model, State& state, int32_t (*untrack)(uint32_t kind, const char* key));
+}

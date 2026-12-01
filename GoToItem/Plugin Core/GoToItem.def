@@ -1,0 +1,7 @@
+LIBRARY GoToItem
+EXPORTS
+    GetPluginInfo
+    OnPluginLoadHooks
+    PluginInit
+    PluginShutdown
+    GoToItem_GetApi
