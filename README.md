@@ -6,7 +6,7 @@ A StarRupture plugin built on the StarRupture ModLoader. Search for an item, a b
 
 **Requires:** ModLoader 1.24.0 or newer ([StarRupture-ModLoader](https://github.com/AlienXAXS/StarRupture-ModLoader)). It is the first release with the image library the icons come from.
 
-**Works with:** these mods use Go to Item when it is installed and turned on, and do nothing without it. [Production Viewer](https://github.com/AlienXAXS/StarRupture-Plugin-ProductionViewer) has a **Go** button on its production rows. [Codex](https://github.com/AlienXAXS/StarRupture-Plugin-Codex) has a **Go** button on the recipe tab and Track boxes in its search. [WAILA](https://github.com/AlienXAXS/StarRupture-Plugin-WAILA) marks the building you aim at when you press its Go To Target key (End by default).
+**Works with:** these mods use Go to Item when it is installed and turned on, and do nothing without it. [Production Viewer](https://github.com/AlienXAXS/StarRupture-Plugin-ProductionViewer) has a **Go** button on its production rows. [Codex](https://github.com/AlienXAXS/StarRupture-Plugin-Codex) has a **Go** button on the recipe tab and Track boxes in its search. [WAILA](https://github.com/AlienXAXS/StarRupture-Plugin-WAILA) marks the building you aim at when you press its Go To Target key (End by default). A place another mod marks (WAILA's middle-click, for example) stays until you untick it. Places are not saved, and loading a world clears them.
 
 ![The Go to Item window: a search, a tracked item and its locations](images/gti-source-picker.png)
 
