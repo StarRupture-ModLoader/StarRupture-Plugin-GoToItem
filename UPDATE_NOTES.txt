@@ -12,6 +12,7 @@
 - The Tracked list says how many you track ("Tracking 12") and scrolls when it is long. At 64 the unticked boxes turn grey and say to untrack one first
 - Multiplayer: the host or dedicated server needs Go to Item too. Items come from the server. When an item is in more than 16 places, a client gets the 16 nearest to it, plus the one it picked. Map entries and ore deposits are found on your own game. A joined client lists the ore its own game has loaded, which is the area around it. An item you have not ticked shows no distance in the search list on a joined client
 - Other mods can ask Go to Item to track a target, and can show its search list, through the plugin SDK headers plugin_go_to_item.h (version 3) and plugin_go_to_item_rows.h
+- A place another mod marks (WAILA's middle-click, for example) stays until you untick it in the Go to Item window or the mod removes it, however close you get. When its machine is out of sight, the mark stays where the machine was.
 - The Go to Item window can be made wider or narrower by dragging its right edge, and it keeps its width. Names and locations that do not fit end in "..." instead of being cut off. An X at the right end of the search box clears the search
 - Untrack all: a button next to the "Tracking" heading. It shows while you track something, asks "Untrack all N?", and Yes untracks everything. Colors are kept
 - Tracked items, map targets and ore are saved and tracked again at the next start

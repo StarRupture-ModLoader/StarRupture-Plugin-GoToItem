@@ -1,16 +1,15 @@
 #pragma once
 
 // Places other plugins ask us to mark (TrackPlace): a fixed point, or an actor
-// followed by its object reference, re-resolved each game tick. A place closes
-// when the player arrives, when its actor is gone, on Untrack and on a session
-// load; it is never saved. Client build only; the server build compiles the same
+// followed by its object reference, re-resolved each game tick. A place stays until
+// it is unticked (Untrack) or a session loads; it is never saved. When its actor is
+// gone it stays where the actor was last seen. Client build only; the server build compiles the same
 // calls and refuses Track. Game thread: Init, Shutdown, OnSessionLoaded, Tick. Any
 // thread: the rest, which read the list Tick keeps.
 
 #include "gotoitem_state.h"
 #include "plugin_go_to_item.h"
 
-#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <functional>
@@ -35,19 +34,12 @@ namespace GoToItemPlaces
 		int32_t     actorSerial = -1;
 	};
 
-	// The player's pawn position, cm; valid false when there is no pawn this tick.
-	struct PlayerPos
-	{
-		bool   valid = false;
-		double x = 0.0, y = 0.0, z = 0.0;
-	};
-
 	// Asked for each place that follows an actor (actorIndex >= 0). Returns false
-	// when the actor is gone, else its position. The game code keeps the object
-	// reference; the book never sees a UObject.
+	// when the actor does not resolve now, else its position. The game code keeps the
+	// object reference; the book never sees a UObject.
 	using ActorResolver = std::function<bool(const Place& place, double& x, double& y, double& z)>;
 
-	// The open places: keys, arrival and actor-gone logic. No game types, so a test
+	// The open places: keys and the follow-the-actor logic. No game types, so a test
 	// drives it with a stand-in resolver. Thread-safe.
 	class PlaceBook
 	{
@@ -58,8 +50,8 @@ namespace GoToItemPlaces
 		explicit PlaceBook(uint32_t seed) : m_seed(seed ? seed : 1u) {}
 
 		// Makes the place and its key, not yet open; false only when the counter is used
-		// up. Prepare, submit the Track to the state, then Insert, so the state holds the
-		// key before an arrival can close it.
+		// up. Prepare, submit the Track to the state, then Insert, so a Track the state
+		// refuses leaves nothing in the book.
 		bool Prepare(const GoToPlace& in, Place& out)
 		{
 			std::lock_guard<std::mutex> lock(m_mutex);
@@ -133,46 +125,26 @@ namespace GoToItemPlaces
 			return m_places.size();
 		}
 
-		// One game tick. A place that follows an actor takes the actor's position, and
-		// closes when the actor is gone. Any place closes when the player is within
-		// GOTO_PLACE_ARRIVE_METERS of it on the ground plane (the pawn; height is ignored,
-		// so a place at z = 0 can be reached). The closed keys are removed
-		// here and returned.
-		std::vector<uint64_t> Update(const ActorResolver& resolve, const PlayerPos& player)
+		// One game tick. A place that follows an actor takes the actor's position while
+		// it resolves. When it does not (the game destroys and respawns machine actors as
+		// the camera moves), the place keeps its last position and is asked again next
+		// tick, so it follows again if the same object comes back. Nothing closes here.
+		void Update(const ActorResolver& resolve)
 		{
-			std::vector<uint64_t> closed;
+			if (!resolve)
+				return;
 			std::lock_guard<std::mutex> lock(m_mutex);
-			constexpr double kArriveCm = double(GOTO_PLACE_ARRIVE_METERS) * 100.0;
-			for (auto it = m_places.begin(); it != m_places.end();)
+			for (auto& kv : m_places)
 			{
-				Place& p = it->second;
-				bool close = false;
-				if (p.actorIndex >= 0)
+				Place& p = kv.second;
+				double x = 0.0, y = 0.0, z = 0.0;
+				if (p.actorIndex >= 0 && resolve(p, x, y, z))
 				{
-					double x = 0.0, y = 0.0, z = 0.0;
-					if (resolve && resolve(p, x, y, z))
-					{
-						p.x = x;
-						p.y = y;
-						p.z = z;
-					}
-					else
-						close = true;
+					p.x = x;
+					p.y = y;
+					p.z = z;
 				}
-				if (!close && player.valid)
-				{
-					const double dx = p.x - player.x, dy = p.y - player.y;
-					close = std::sqrt(dx * dx + dy * dy) <= kArriveCm;
-				}
-				if (close)
-				{
-					closed.push_back(it->first);
-					it = m_places.erase(it);
-				}
-				else
-					++it;
 			}
-			return closed;
 		}
 
 		// The place's one location, labelled with its name; empty when not open.

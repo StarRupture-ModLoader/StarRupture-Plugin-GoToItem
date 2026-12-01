@@ -10,10 +10,9 @@
 
 #include <windows.h>
 
-// The list, the keys and the arrival and actor-gone rules are PlaceBook in the
-// header. This file wires it to the state (a place is a target there) and, on the
-// client, to the game: each tick re-resolves the actors the places follow and reads
-// the player's pawn.
+// The list, the keys and the follow-the-actor rule are PlaceBook in the header. This
+// file wires it to the state (a place is a target there) and, on the client, to the
+// game: each tick re-resolves the actors the places follow.
 //
 // An actor is followed by an ObjectRef (the SDK's slot + class + flags check, the
 // same helper BetterDrone uses), bound on the first tick after Track from the
@@ -130,21 +129,7 @@ namespace GoToItemPlaces
 			return;
 		}
 
-		PlayerPos player;
-		if (SDK::APlayerController* pc = SDK::UGameplayStatics::GetPlayerController(world, 0))
-		{
-			if (SDK::APawn* pawn = pc->K2_GetPawn())
-			{
-				const SDK::FVector at = pawn->K2_GetActorLocation();
-				player.valid = true;
-				player.x = at.X;
-				player.y = at.Y;
-				player.z = at.Z;
-			}
-		}
-
-		for (uint64_t key : Book().Update(&ResolveActor, player))
-			SubmitClose(key);
+		Book().Update(&ResolveActor);
 
 		for (auto it = g_refs.begin(); it != g_refs.end();)
 			it = Book().Known(it->first) ? std::next(it) : g_refs.erase(it);
@@ -161,8 +146,7 @@ namespace GoToItemPlaces
 		(void)place;
 		return GOTO_UNKNOWN_TARGET;
 #else
-		// The state holds the key before the place opens, so an arrival can never close a
-		// key the state does not have yet.
+		// The state takes the key first; the place opens only when it accepts.
 		if (!GoToItemState::Instance().HasRoom())
 			return GOTO_TRACKED_LIMIT;
 		Place opened;
