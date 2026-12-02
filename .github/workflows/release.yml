@@ -113,15 +113,32 @@ jobs:
           $ws   = $env:GITHUB_WORKSPACE
           $name = "GoToItem"
 
-          # Read interface version range from the checked-out Plugin SDK header.
+          # Interface range: the newest level comes from the checked-out Plugin SDK header. The
+          # oldest is what this plugin declares (PLUGIN_NEEDS_INTERFACE in its project file), so a
+          # loader older than that is never offered a DLL it refuses.
           $header   = Get-Content "$ws\plugin-sdk\include\plugin_interface.h" -Raw
-          $matchMin = [regex]::Match($header, '#define\s+PLUGIN_INTERFACE_VERSION_MIN\s+(\d+)')
           $matchMax = [regex]::Match($header, '#define\s+PLUGIN_INTERFACE_VERSION_MAX\s+(\d+)')
-          if (-not $matchMin.Success) { throw "Could not find PLUGIN_INTERFACE_VERSION_MIN in plugin_interface.h" }
           if (-not $matchMax.Success) { throw "Could not find PLUGIN_INTERFACE_VERSION_MAX in plugin_interface.h" }
-          $ifaceMin = [int]$matchMin.Groups[1].Value
           $ifaceMax = [int]$matchMax.Groups[1].Value
+
+          $project = Get-Content "$ws\$name\$name.vcxproj" -Raw
+          $needs   = @([regex]::Matches($project, 'PLUGIN_NEEDS_INTERFACE=(\d+)') | ForEach-Object { [int]$_.Groups[1].Value } | Sort-Object -Unique)
+          if ($needs.Count -eq 0) { throw "Could not find PLUGIN_NEEDS_INTERFACE in $name.vcxproj" }
+          if ($needs.Count -gt 1) { throw "The configurations in $name.vcxproj declare different PLUGIN_NEEDS_INTERFACE values: $($needs -join ', ')" }
+          $ifaceMin = $needs[0]
           Write-Host "Interface version range: [$ifaceMin, $ifaceMax]"
+
+          # Release text: the newest entry of UPDATE_NOTES.txt (up to the first blank line).
+          # It is the GitHub release body and, one line per change, the manifest notes.
+          $lines = @(Get-Content "$ws\UPDATE_NOTES.txt")
+          $blank = [array]::IndexOf($lines, '')
+          if ($blank -gt 0) { $lines = $lines[0..($blank - 1)] }
+          $lines = @($lines | Where-Object { $_ -ne $tag.TrimStart('v') })
+          $lines | Out-File "$ws\release-notes.md" -Encoding utf8NoBOM
+
+          # The loader draws its own bullet in the Plugins Updated window, so the leading "- "
+          # is dropped, as in the shared plugin release workflow.
+          $noteLines = @($lines | ForEach-Object { ($_.Trim() -replace '^[-*](\s+|$)', '') } | Where-Object { $_ })
 
           foreach ($variant in @("Client", "Server")) {
             $varLower = $variant.ToLower()
@@ -137,6 +154,9 @@ jobs:
               interface_version_min = $ifaceMin
               interface_version_max = $ifaceMax
               download_url          = "https://github.com/$repo/releases/download/$tag/$name-$variant.dll"
+            }
+            if ($noteLines.Count -gt 0) {
+              $manifest["notes"] = $noteLines -join "`n"
             }
             $manifest | ConvertTo-Json -Depth 1 | Out-File "$ws\$name-$varLower-manifest.json" -Encoding utf8NoBOM
             Write-Host "Generated $variant manifest:"
@@ -159,12 +179,6 @@ jobs:
             Compress-Archive -Path "$ws\staging-$varLower\*" -DestinationPath "$ws\$name-$variant-$tag.zip"
             Write-Host "Created plugin ZIP: $name-$variant-$tag.zip"
           }
-
-          # Release text: the newest entry of UPDATE_NOTES.txt (up to the first blank line).
-          $lines = @(Get-Content "$ws\UPDATE_NOTES.txt")
-          $blank = [array]::IndexOf($lines, '')
-          if ($blank -gt 0) { $lines = $lines[0..($blank - 1)] }
-          $lines | Where-Object { $_ -ne $tag.TrimStart('v') } | Out-File "$ws\release-notes.md" -Encoding utf8NoBOM
 
       - name: Create GitHub Release
         env:
