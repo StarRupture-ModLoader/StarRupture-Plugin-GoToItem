@@ -151,6 +151,6 @@ void DrawList(IModLoaderImGui* imgui, IPluginHooks* hooks)   // UI callback: no 
 
 ## Credits
 
-Original mod by [@AlienXAXS](https://github.com/AlienXAXS). The Go feature began in his Production Viewer.
+Author: [@msantoro12](https://github.com/msantoro12), creator of [StarRupture Planner](https://starrupture.goodstuff.software)
 
-Maintainer: [@msantoro12](https://github.com/msantoro12), creator of [StarRupture Planner](https://starrupture.goodstuff.software)
+Based on the Go feature in [AlienX's Production Viewer](https://github.com/AlienXAXS/StarRupture-Plugin-ProductionViewer), since rebuilt into its own mod.
