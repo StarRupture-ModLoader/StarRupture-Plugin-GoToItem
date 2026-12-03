@@ -9,10 +9,10 @@ on:
   workflow_dispatch:
 
 # Which SDK sources the build uses. Both repos are public. After the Plugin SDK
-# 1.28.0 release ships, set PLUGIN_SDK_REF to its tag (v1.28.0).
+# release with the Locations Close fix ships, set PLUGIN_SDK_REF to its tag.
 env:
   PLUGIN_SDK_REPO: AlienXAXS/StarRupture-Plugin-SDK
-  PLUGIN_SDK_REF: release/1.28.0
+  PLUGIN_SDK_REF: 0d534f1f653655656895b557bf404147d0fa48f4
   GAME_SDK_REPO: AlienXAXS/StarRupture-Game-SDK
   GAME_SDK_REF: main
 
