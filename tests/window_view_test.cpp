@@ -345,6 +345,29 @@ int main()
 		HeightFit none;
 		CHECK(none.Hint(1.0f, 1080.0f) == 0.0f);
 
+		// On open the window's top is at kPlaceY of the display, so a saved height has to fit
+		// in what is left below it: one that fits is kept, a taller one is cut to the room.
+		const float room = 1080.0f * (1.0f - kPlaceY);                  // 810
+		HeightFit fits;
+		fits.userBase = 700.0f;
+		fits.LimitTo(room, 1.0f);
+		CHECK(fits.userBase == 700.0f && fits.Hint(1.0f, 1080.0f) == 700.0f);
+		HeightFit tall;
+		tall.userBase = 958.0f;
+		tall.LimitTo(room, 1.0f);
+		CHECK(tall.userBase == room && tall.Hint(1.0f, 1080.0f) == room);
+		HeightFit tallScaled;                                            // the room is in pixels, the base at the baseline font
+		tallScaled.userBase = 700.0f;
+		tallScaled.LimitTo(room, 1.5f);
+		CHECK(tallScaled.userBase == room / 1.5f && tallScaled.Hint(1.5f, 1080.0f) == room);
+		HeightFit tiny;                                                  // never under the minimum
+		tiny.userBase = 958.0f;
+		tiny.LimitTo(100.0f, 1.0f);
+		CHECK(tiny.userBase == kMinHeight);
+		HeightFit fitting;                                               // no player height: nothing to limit
+		fitting.LimitTo(room, 1.0f);
+		CHECK(fitting.userBase == 0.0f);
+
 		CHECK(WindowHeight(50.0f, 1.0f, 1080.0f) == kMinHeight);     // never shorter than the minimum
 		CHECK(WindowHeight(5000.0f, 1.0f, 900.0f) == 900.0f);        // never taller than the display
 		CHECK(WindowHeight(300.0f, 1.5f, 1080.0f) == 450.0f);

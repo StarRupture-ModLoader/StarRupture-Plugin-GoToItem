@@ -132,6 +132,9 @@ namespace GoToItemWindowView
 		return (std::min)((std::max)(userBase * fontScale, kMinHeight * fontScale), most);
 	}
 
+	// Where the window's top goes when it opens, as a fraction of the display's height.
+	constexpr float kPlaceY = 0.25f;
+
 	// The height as saved in the config: whole pixels at the baseline font.
 	inline int HeightToSave(float height, float fontScale)
 	{
@@ -178,6 +181,14 @@ namespace GoToItemWindowView
 				--fitFrames;
 			if (fitted)
 				height = windowHeight;
+		}
+
+		// Keeps the player's height within the room below the window's top, so the bottom
+		// edge and the grip are on screen when the window opens. A height that fits is kept.
+		void LimitTo(float room, float fontScale)
+		{
+			if (userBase > 0.0f)
+				userBase = (std::min)(userBase, (std::max)(room / fontScale, kMinHeight));
 		}
 
 		// A drag on the window's bottom edge: the mouse is down and the window is not the

@@ -247,7 +247,8 @@ namespace GoToItemWindow
 			{
 				g_placeFrames.fetch_sub(1);
 				g_hints.pos_x = g_displayW * 0.5f;
-				g_hints.pos_y = g_displayH * 0.25f;
+				g_hints.pos_y = g_displayH * GoToItemWindowView::kPlaceY;
+				g_fit.LimitTo(g_displayH * (1.0f - GoToItemWindowView::kPlaceY), fontScale);
 			}
 			else
 			{
