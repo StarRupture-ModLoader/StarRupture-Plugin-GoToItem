@@ -1,3 +1,8 @@
+0.1.1
+Go to item 0.1.1:
+- You can drag the right edge of the window to resize it again, and it keeps its width.
+- The Close button on a tracked item's Locations list works again.
+
 0.1.0
 Go to item 0.1.0 (new):
 Press Shift+T, search, and tick what you want to find.
