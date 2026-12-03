@@ -119,6 +119,35 @@ namespace GoToItemWindowView
 		return static_cast<int>(std::lround(width / fontScale));
 	}
 
+	// Keeps the window's height fitted to its content while the player sets its width.
+	// A height of 0 in the loader's size hint makes ImGui fit the window to its content,
+	// and while it is fitting it ignores a drag on the window's edge. So Hint() is 0 only
+	// while the content's height is changing (ImGui needs two frames to settle on it) and
+	// otherwise repeats the height the fit ended at.
+	struct HeightFit
+	{
+		float height = 0.0f;       // the window's height when the last fit ended
+		float content = -1.0f;     // the content's height at the end of the last frame
+		int   fitFrames = 2;       // frames still to ask for a fit
+
+		float Hint() const { return fitFrames > 0 ? 0.0f : height; }
+
+		// At the end of a frame: where the content ends and how tall the window is.
+		void EndFrame(float contentBottom, float windowHeight)
+		{
+			const bool fitted = fitFrames > 0;
+			if (std::fabs(contentBottom - content) >= 0.5f)
+			{
+				content = contentBottom;
+				fitFrames = 2;
+			}
+			else if (fitted)
+				--fitFrames;
+			if (fitted)
+				height = windowHeight;
+		}
+	};
+
 	// What an item row says in place of its location when the server of this client
 	// has no Go to Item. Only tracked items: the server answers for those alone, and a
 	// map target or ore is read on the client itself.

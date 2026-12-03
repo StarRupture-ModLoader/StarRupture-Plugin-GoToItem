@@ -57,6 +57,7 @@ namespace GoToItemWindow
 		// Kept from a drag until it is saved; the saving waits for the mouse button
 		// to come up, so it is written once per resize.
 		float                     g_widthBase = 0.0f;
+		GoToItemWindowView::HeightFit g_fit;
 		bool                      g_widthDirty = false;
 
 		// The width to save, set by the render callback and written by the tick (0 = none).
@@ -196,11 +197,13 @@ namespace GoToItemWindow
 		// the mouse button is up, is handed to the tick to be saved. Called at the end
 		// of the frame, inside the window. ImGui keeps the width in whole pixels, so a
 		// difference under one pixel is the hint's fraction, not a drag, and a width is
-		// only taken while the mouse button is down.
+		// only taken while the mouse button is down. The height follows the content
+		// (see HeightFit), so the hint never holds the window in a fit that blocks the drag.
 		void TrackResize(IModLoaderImGui* imgui, float fontScale)
 		{
 			float width = 0.0f, height = 0.0f;
 			imgui->GetWindowSize(&width, &height);
+			g_fit.EndFrame(imgui->GetCursorPosY(), height);
 			const bool mouseDown = imgui->IsMouseDown(0);
 			if (mouseDown && std::fabs(width - g_hints.width) >= 1.0f)
 			{
@@ -223,6 +226,7 @@ namespace GoToItemWindow
 			const float fontScale = (std::max)(1.0f, imgui->GetFontSize() / GoToItemWindowView::kBaselineFontSize);
 			imgui->GetDisplaySize(&g_displayW, &g_displayH);
 			g_hints.width = GoToItemWindowView::WindowWidth(g_widthBase, fontScale, g_displayW);
+			g_hints.height = g_fit.Hint();
 
 			// The window is placed on the frames after it opens and then left for
 			// the player to move.
@@ -369,7 +373,8 @@ namespace GoToItemWindow
 		g_widthDirty = false;
 		g_pendingWidth.store(0);
 		g_hints.width = GoToItemWindowView::WindowWidth(g_widthBase, 1.0f, g_displayW);
-		g_hints.height = 0.0f;
+		g_fit = GoToItemWindowView::HeightFit();
+		g_hints.height = g_fit.Hint();
 		g_hints.pos_x = -1.0f;
 		g_hints.pos_y = -1.0f;
 		g_hints.pivot_x = 0.5f;

@@ -287,6 +287,34 @@ int main()
 		CHECK(WidthToSave(WindowWidth(600.0f, 2.0f, 1920.0f), 2.0f) == 600);   // the round trip
 	}
 
+	// The window's height: asks ImGui for a fit (0) only while the content changes, so a drag
+	// on the edge is never blocked by a fit that is running every frame.
+	{
+		HeightFit fit;
+		CHECK(fit.Hint() == 0.0f);                       // the first frames fit
+		fit.EndFrame(300.0f, 340.0f);
+		CHECK(fit.Hint() == 0.0f);
+		fit.EndFrame(300.0f, 352.0f);
+		CHECK(fit.Hint() == 0.0f);
+		fit.EndFrame(300.0f, 352.0f);                    // the fit has settled at 352
+		CHECK(fit.Hint() == 352.0f);
+		for (int i = 0; i < 100; ++i)                    // a steady window keeps its height
+		{
+			fit.EndFrame(300.0f, 352.0f);
+			CHECK(fit.Hint() == 352.0f);
+		}
+		fit.EndFrame(300.0f, 120.0f);                    // a height the player dragged to is not kept
+		CHECK(fit.Hint() == 352.0f);
+		fit.EndFrame(380.0f, 352.0f);                    // the list grew: fit again
+		CHECK(fit.Hint() == 0.0f);
+		fit.EndFrame(380.0f, 420.0f);
+		CHECK(fit.Hint() == 0.0f);
+		fit.EndFrame(380.0f, 432.0f);
+		CHECK(fit.Hint() == 432.0f);
+		fit.EndFrame(380.4f, 432.0f);                    // under half a pixel is no change
+		CHECK(fit.Hint() == 432.0f);
+	}
+
 	// The Untrack all button: only with something tracked; it opens a Yes/No popup, and only
 	// Yes asks the window to untrack.
 	{
