@@ -57,8 +57,10 @@ namespace GoToItemWindow
 		// Kept from a drag until it is saved; the saving waits for the mouse button
 		// to come up, so it is written once per resize.
 		float                     g_widthBase = 0.0f;
-		GoToItemWindowView::HeightFit g_fit;
 		bool                      g_widthDirty = false;
+
+		// Fits the window height to its content; see HeightFit.
+		GoToItemWindowView::HeightFit g_fit;
 
 		// The width to save, set by the render callback and written by the tick (0 = none).
 		std::atomic<int>          g_pendingWidth{ 0 };
@@ -204,6 +206,7 @@ namespace GoToItemWindow
 			float width = 0.0f, height = 0.0f;
 			imgui->GetWindowSize(&width, &height);
 			g_fit.EndFrame(imgui->GetCursorPosY(), height);
+			g_hints.height = g_fit.Hint();   // the next frame's window size, so a change fits at once
 			const bool mouseDown = imgui->IsMouseDown(0);
 			if (mouseDown && std::fabs(width - g_hints.width) >= 1.0f)
 			{
@@ -226,7 +229,6 @@ namespace GoToItemWindow
 			const float fontScale = (std::max)(1.0f, imgui->GetFontSize() / GoToItemWindowView::kBaselineFontSize);
 			imgui->GetDisplaySize(&g_displayW, &g_displayH);
 			g_hints.width = GoToItemWindowView::WindowWidth(g_widthBase, fontScale, g_displayW);
-			g_hints.height = g_fit.Hint();
 
 			// The window is placed on the frames after it opens and then left for
 			// the player to move.
