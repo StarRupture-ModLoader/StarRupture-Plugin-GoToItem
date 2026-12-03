@@ -291,28 +291,65 @@ int main()
 	// on the edge is never blocked by a fit that is running every frame.
 	{
 		HeightFit fit;
-		CHECK(fit.Hint() == 0.0f);                       // the first frames fit
+		CHECK(fit.Hint(1.0f, 1080.0f) == 0.0f);                       // the first frames fit
 		fit.EndFrame(300.0f, 340.0f);
-		CHECK(fit.Hint() == 0.0f);
+		CHECK(fit.Hint(1.0f, 1080.0f) == 0.0f);
 		fit.EndFrame(300.0f, 352.0f);
-		CHECK(fit.Hint() == 0.0f);
+		CHECK(fit.Hint(1.0f, 1080.0f) == 0.0f);
 		fit.EndFrame(300.0f, 352.0f);                    // the fit has settled at 352
-		CHECK(fit.Hint() == 352.0f);
+		CHECK(fit.Hint(1.0f, 1080.0f) == 352.0f);
 		for (int i = 0; i < 100; ++i)                    // a steady window keeps its height
 		{
 			fit.EndFrame(300.0f, 352.0f);
-			CHECK(fit.Hint() == 352.0f);
+			CHECK(fit.Hint(1.0f, 1080.0f) == 352.0f);
 		}
 		fit.EndFrame(300.0f, 120.0f);                    // a height the player dragged to is not kept
-		CHECK(fit.Hint() == 352.0f);
+		CHECK(fit.Hint(1.0f, 1080.0f) == 352.0f);
 		fit.EndFrame(380.0f, 352.0f);                    // the list grew: fit again
-		CHECK(fit.Hint() == 0.0f);
+		CHECK(fit.Hint(1.0f, 1080.0f) == 0.0f);
 		fit.EndFrame(380.0f, 420.0f);
-		CHECK(fit.Hint() == 0.0f);
+		CHECK(fit.Hint(1.0f, 1080.0f) == 0.0f);
 		fit.EndFrame(380.0f, 432.0f);
-		CHECK(fit.Hint() == 432.0f);
+		CHECK(fit.Hint(1.0f, 1080.0f) == 432.0f);
 		fit.EndFrame(380.4f, 432.0f);                    // under half a pixel is no change
-		CHECK(fit.Hint() == 432.0f);
+		CHECK(fit.Hint(1.0f, 1080.0f) == 432.0f);
+	}
+
+	// The user-height rule: a drag on the bottom edge sets the height for good, and the window
+	// stops fitting its content.
+	{
+		HeightFit fit;
+		for (int i = 0; i < 3; ++i)
+			fit.EndFrame(300.0f, 352.0f);                // fitted at 352
+		CHECK(fit.Hint(1.0f, 1080.0f) == 352.0f);
+		CHECK(!fit.Drag(352.0f, 500.0f, false, 1.0f));   // a height with the button up is not a drag
+		CHECK(!fit.Drag(0.0f, 500.0f, true, 1.0f));      // nor is one while a fit runs (hint 0)
+		CHECK(!fit.Drag(352.0f, 352.4f, true, 1.0f));    // nor a pixel's fraction
+		CHECK(fit.userBase == 0.0f);
+		CHECK(fit.Drag(352.0f, 500.0f, true, 1.0f));     // dragged taller
+		CHECK(fit.Hint(1.0f, 1080.0f) == 500.0f);
+		fit.EndFrame(300.0f, 500.0f);
+		fit.EndFrame(900.0f, 500.0f);                    // the content grew: the height is still the player's
+		CHECK(fit.Hint(1.0f, 1080.0f) == 500.0f);
+		fit.EndFrame(100.0f, 500.0f);                    // and the content shrank
+		CHECK(fit.Hint(1.0f, 1080.0f) == 500.0f);
+		CHECK(fit.Drag(500.0f, 240.0f, true, 1.0f));     // dragged shorter
+		CHECK(fit.Hint(1.0f, 1080.0f) == 240.0f);
+		CHECK(fit.Hint(2.0f, 1080.0f) == 480.0f);        // scales with the font
+		CHECK(HeightToSave(fit.Hint(2.0f, 1080.0f), 2.0f) == 240.0f);   // the saved height is at the baseline font
+
+		// A saved height (read at start) is the hint from the first frame; none means a fit.
+		HeightFit saved;
+		saved.userBase = 420.0f;
+		CHECK(saved.Hint(1.0f, 1080.0f) == 420.0f);
+		HeightFit none;
+		CHECK(none.Hint(1.0f, 1080.0f) == 0.0f);
+
+		CHECK(WindowHeight(50.0f, 1.0f, 1080.0f) == kMinHeight);     // never shorter than the minimum
+		CHECK(WindowHeight(5000.0f, 1.0f, 900.0f) == 900.0f);        // never taller than the display
+		CHECK(WindowHeight(300.0f, 1.5f, 1080.0f) == 450.0f);
+		CHECK(WindowHeight(50.0f, 2.0f, 1080.0f) == kMinHeight * 2.0f);
+		CHECK(WindowHeight(50.0f, 2.0f, 200.0f) == kMinHeight * 2.0f);   // a tiny display never goes under the minimum
 	}
 
 	// The Untrack all button: only with something tracked; it opens a Yes/No popup, and only

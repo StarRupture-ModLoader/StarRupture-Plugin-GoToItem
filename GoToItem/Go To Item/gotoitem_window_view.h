@@ -119,22 +119,55 @@ namespace GoToItemWindowView
 		return static_cast<int>(std::lround(width / fontScale));
 	}
 
-	// Keeps the window's height fitted to its content while the player sets its width.
-	// A height of 0 in the loader's size hint makes ImGui fit the window to its content,
-	// and while it is fitting it ignores a drag on the window's edge. So Hint() is 0 only
-	// while the content's height is changing (ImGui needs two frames to settle on it) and
-	// otherwise repeats the height the fit ended at.
+	// The window's height at the baseline font size, and the shortest the player can
+	// make it. Both scale with the font, like the width.
+	constexpr float kMinHeight = 160.0f;
+
+	// The height to give the window once the player has set one (userBase, at the
+	// baseline font), scaled to the current font, never shorter than kMinHeight or
+	// taller than the display.
+	inline float WindowHeight(float userBase, float fontScale, float displayHeight)
+	{
+		const float most = (std::max)(kMinHeight * fontScale, displayHeight);
+		return (std::min)((std::max)(userBase * fontScale, kMinHeight * fontScale), most);
+	}
+
+	// The height as saved in the config: whole pixels at the baseline font.
+	inline int HeightToSave(float height, float fontScale)
+	{
+		return static_cast<int>(std::lround(height / fontScale));
+	}
+
+	// The window's height. The loader gives the window the height hint every frame, so the
+	// hint has to say what height the window should have.
+	//
+	// Until the player drags the window's bottom edge, the window fits its content. A height
+	// of 0 in the hint makes ImGui fit the window to its content, and while it is fitting it
+	// ignores a drag on the window's edge. So Hint() is 0 only while the content's height is
+	// changing (ImGui needs two frames to settle on it) and otherwise repeats the height the
+	// fit ended at.
+	//
+	// After a drag the player's height is the hint, always, and the content scrolls.
 	struct HeightFit
 	{
 		float height = 0.0f;       // the window's height when the last fit ended
 		float content = -1.0f;     // the content's height at the end of the last frame
 		int   fitFrames = 2;       // frames still to ask for a fit
+		float userBase = 0.0f;     // the height the player gave the window, at the baseline font (0 = none yet)
 
-		float Hint() const { return fitFrames > 0 ? 0.0f : height; }
+		float Hint(float fontScale, float displayHeight) const
+		{
+			if (userBase > 0.0f)
+				return WindowHeight(userBase, fontScale, displayHeight);
+			return fitFrames > 0 ? 0.0f : height;
+		}
 
-		// At the end of a frame: where the content ends and how tall the window is.
+		// At the end of a frame: where the content ends and how tall the window is. Nothing
+		// to fit once the player has set a height.
 		void EndFrame(float contentBottom, float windowHeight)
 		{
+			if (userBase > 0.0f)
+				return;
 			const bool fitted = fitFrames > 0;
 			if (std::fabs(contentBottom - content) >= 0.5f)
 			{
@@ -145,6 +178,19 @@ namespace GoToItemWindowView
 				--fitFrames;
 			if (fitted)
 				height = windowHeight;
+		}
+
+		// A drag on the window's bottom edge: the mouse is down and the window is not the
+		// height the hint gave it (hintUsed, which is 0 while a fit runs; ImGui does not
+		// take a drag then). ImGui keeps the height in whole pixels, so a difference under
+		// one pixel is not a drag. The height it ends at becomes the player's height.
+		// Returns true when the drag moved the height.
+		bool Drag(float hintUsed, float windowHeight, bool mouseDown, float fontScale)
+		{
+			if (!mouseDown || hintUsed <= 0.0f || std::fabs(windowHeight - hintUsed) < 1.0f)
+				return false;
+			userBase = windowHeight / fontScale;
+			return true;
 		}
 	};
 

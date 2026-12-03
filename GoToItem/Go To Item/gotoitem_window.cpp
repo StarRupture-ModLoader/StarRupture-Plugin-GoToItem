@@ -59,11 +59,15 @@ namespace GoToItemWindow
 		float                     g_widthBase = 0.0f;
 		bool                      g_widthDirty = false;
 
-		// Fits the window height to its content; see HeightFit.
+		// The window's height: fitted to its content until the player drags the bottom
+		// edge, then the height the player gave it (see HeightFit). Saved like the width.
 		GoToItemWindowView::HeightFit g_fit;
+		bool                      g_heightDirty = false;
 
-		// The width to save, set by the render callback and written by the tick (0 = none).
+		// The width and height to save, set by the render callback and written by the
+		// tick (0 = none).
 		std::atomic<int>          g_pendingWidth{ 0 };
+		std::atomic<int>          g_pendingHeight{ 0 };
 
 		// The browse list as the view wants it: map entries first, then ore, then the
 		// items, each by name. The window opens on the places; items come by search.
@@ -194,20 +198,22 @@ namespace GoToItemWindow
 						row.tracked = action.op == Op::Track;
 		}
 
-		// Follows a drag on the window's edge: the width it ends at becomes the window's
-		// width (the hint is applied every frame, so it must follow the drag) and, once
-		// the mouse button is up, is handed to the tick to be saved. Called at the end
-		// of the frame, inside the window. ImGui keeps the width in whole pixels, so a
-		// difference under one pixel is the hint's fraction, not a drag, and a width is
-		// only taken while the mouse button is down. The height follows the content
-		// (see HeightFit), so the hint never holds the window in a fit that blocks the drag.
+		// Follows a drag on the window's edge: the size it ends at becomes the window's size
+		// (the hints are applied every frame, so they must follow the drag) and, once the
+		// mouse button is up, is handed to the tick to be saved. Called at the end of the
+		// frame, inside the window. ImGui keeps the size in whole pixels, so a difference
+		// under one pixel is the hint's fraction, not a drag, and a size is only taken
+		// while the mouse button is down. The height fits the content until the player has
+		// set one (see HeightFit).
 		void TrackResize(IModLoaderImGui* imgui, float fontScale)
 		{
 			float width = 0.0f, height = 0.0f;
 			imgui->GetWindowSize(&width, &height);
-			g_fit.EndFrame(imgui->GetCursorPosY(), height);
-			g_hints.height = g_fit.Hint();   // the next frame's window size, so a change fits at once
 			const bool mouseDown = imgui->IsMouseDown(0);
+			if (g_fit.Drag(g_hints.height, height, mouseDown, fontScale))
+				g_heightDirty = true;
+			g_fit.EndFrame(imgui->GetCursorPosY(), height);
+			g_hints.height = g_fit.Hint(fontScale, g_displayH);   // the next frame's window size, so a change fits at once
 			if (mouseDown && std::fabs(width - g_hints.width) >= 1.0f)
 			{
 				g_widthBase = width / fontScale;
@@ -218,6 +224,11 @@ namespace GoToItemWindow
 				const float settled = GoToItemWindowView::WindowWidth(g_widthBase, fontScale, g_displayW);
 				g_pendingWidth.store((std::max)(1, GoToItemWindowView::WidthToSave(settled, fontScale)));
 				g_widthDirty = false;
+			}
+			if (g_heightDirty && !mouseDown)
+			{
+				g_pendingHeight.store((std::max)(1, GoToItemWindowView::HeightToSave(g_hints.height, fontScale)));
+				g_heightDirty = false;
 			}
 		}
 
@@ -351,6 +362,9 @@ namespace GoToItemWindow
 			const int width = g_pendingWidth.exchange(0);
 			if (width > 0)
 				GoToItemConfig::SaveWindowWidth(width);
+			const int height = g_pendingHeight.exchange(0);
+			if (height > 0)
+				GoToItemConfig::SaveWindowHeight(height);
 		}
 
 		void OnWindowKeyPressed(EModKey, EModKeyEvent)
@@ -374,9 +388,12 @@ namespace GoToItemWindow
 		g_widthBase = static_cast<float>(GoToItemConfig::GetWindowWidth());
 		g_widthDirty = false;
 		g_pendingWidth.store(0);
+		g_heightDirty = false;
+		g_pendingHeight.store(0);
 		g_hints.width = GoToItemWindowView::WindowWidth(g_widthBase, 1.0f, g_displayW);
 		g_fit = GoToItemWindowView::HeightFit();
-		g_hints.height = g_fit.Hint();
+		g_fit.userBase = static_cast<float>(GoToItemConfig::GetWindowHeight());
+		g_hints.height = g_fit.Hint(1.0f, g_displayH);
 		g_hints.pos_x = -1.0f;
 		g_hints.pos_y = -1.0f;
 		g_hints.pivot_x = 0.5f;

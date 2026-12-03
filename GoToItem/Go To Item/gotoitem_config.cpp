@@ -25,6 +25,7 @@ namespace GoToItemConfig
 
 	// The window width as last read or written (-1 = not yet).
 	static int s_widthWritten = -1;
+	static int s_heightWritten = -1;
 
 	static void WriteIfChanged(Written& last, const char* name, const std::string& value)
 	{
@@ -114,6 +115,23 @@ namespace GoToItemConfig
 			return;
 		s_self->config->WriteInt(s_self, "Window", "Width", width);
 		s_widthWritten = width;
+	}
+
+	int GetWindowHeight()
+	{
+		if (!s_self)
+			return 0;
+		const int height = s_self->config->ReadInt(s_self, "Window", "Height", 0);
+		s_heightWritten = height;
+		return height > 0 ? height : 0;
+	}
+
+	void SaveWindowHeight(int height)
+	{
+		if (!s_self || height < 0 || height == s_heightWritten)
+			return;
+		s_self->config->WriteInt(s_self, "Window", "Height", height);
+		s_heightWritten = height;
 	}
 
 	void Load(GoToItemState::State& state)

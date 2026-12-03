@@ -10,8 +10,9 @@
 // Tracked.Items is empty, then written empty), Tracked.Targets holds the MAP and ORE targets as
 // "kind:key" pairs separated by ';' (kind in decimal; a place is never kept), and
 // Tracked.ColorOverrides holds "ItemKey=AARRGGBB" pairs separated by ';'. Window.Width
-// is the width the player gave the Go to Item window, in pixels at the baseline font
-// size (0 = none yet); it is written once, when a resize ends.
+// is the width and Window.Height the height the player gave the Go to Item window, in
+// pixels at the baseline font size (0 = none yet; no height means the window fits its
+// content); each is written once, when a resize ends.
 //
 // The two visible settings are read once at start and again whenever the settings
 // page changes them (RegisterLive), so nothing reads the config file per frame:
@@ -75,6 +76,7 @@ namespace GoToItemConfig
 			"Colours picked for items, as ItemKey=AARRGGBB pairs separated by semicolons (empty = none)"
 		},
 		{ "Window", "Width", ConfigValueType::Hidden, "0", "Width of the Go to Item window after the player resized it (0 = the default width)" },
+		{ "Window", "Height", ConfigValueType::Hidden, "0", "Height of the Go to Item window after the player resized it (0 = fitted to its content)" },
 	};
 
 	static const ConfigSchema SCHEMA = {
@@ -92,6 +94,10 @@ namespace GoToItemConfig
 	// when the value is the one last written.
 	int GetWindowWidth();
 	void SaveWindowWidth(int width);
+
+	// The same for the window's height (0 = none: the window fits its content).
+	int GetWindowHeight();
+	void SaveWindowHeight(int height);
 
 	// Hands the saved tracked items, targets and colour overrides to the state as
 	// quiet commands (restored, not written back). Items stay even when the game has
