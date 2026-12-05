@@ -233,7 +233,7 @@ namespace GoToItemWindowView
 	float DrawWidthGrip(IModLoaderImGui* imgui, WidthGrip& grip, float contentBottom, float fontScale)
 	{
 		constexpr int kMouseCursorResizeEW = 4;
-		constexpr int kColSeparatorHovered = 28;   // ImGuiCol_SeparatorHovered, ImGui's own edge colours
+		constexpr int kColSeparatorHovered = 29;   // ImGuiCol_SeparatorHovered, ImGui's own edge colours
 		constexpr int kColSeparatorActive = 30;   // ImGuiCol_SeparatorActive
 		float windowWidth = 0.0f, windowHeight = 0.0f;
 		imgui->GetWindowSize(&windowWidth, &windowHeight);

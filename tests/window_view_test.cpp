@@ -402,7 +402,7 @@ int main()
 		fit.EndFrame(200.0f, 252.0f, room);
 		CHECK(fit.Hint(1.0f, 1080.0f) == 252.0f);
 
-		// Content taller than the room: the window stops at the room and the list scrolls.
+		// Content taller than the room: the window stops at the room and the window scrolls.
 		fit.EndFrame(1200.0f, 252.0f, room);
 		fit.EndFrame(1200.0f, 1250.0f, room);
 		fit.EndFrame(1200.0f, 1250.0f, room);
