@@ -246,6 +246,27 @@ namespace GoToItemWindowView
 		}
 	}
 
+	float DrawWidthGrip(IModLoaderImGui* imgui, WidthGrip& grip, float contentBottom, float fontScale)
+	{
+		constexpr int kMouseCursorResizeEW = 4;
+		float windowWidth = 0.0f, windowHeight = 0.0f;
+		imgui->GetWindowSize(&windowWidth, &windowHeight);
+		const float cursorX = imgui->GetCursorPosX();
+		const float cursorY = imgui->GetCursorPosY();
+		const float gripWidth = kGripWidth * fontScale;
+
+		imgui->SetCursorPos(windowWidth - gripWidth, 0.0f);
+		imgui->InvisibleButton("##GoToItem_WidthGrip", gripWidth, (std::max)(contentBottom, 1.0f));
+		const bool held = imgui->IsItemActive();
+		if (held || imgui->IsItemHovered())
+			imgui->SetMouseCursor(kMouseCursorResizeEW);
+		float dx = 0.0f, dy = 0.0f;
+		if (held)
+			imgui->GetMouseDragDelta(0, 0.0f, &dx, &dy);
+		imgui->SetCursorPos(cursorX, cursorY);
+		return grip.Update(held, dx, windowWidth);
+	}
+
 	bool UpdateMatches(const Model& model, State& state, const char* filter)
 	{
 		if (state.matchesValid && state.matchesVersion == model.rowsVersion && state.matchesFilter == filter)

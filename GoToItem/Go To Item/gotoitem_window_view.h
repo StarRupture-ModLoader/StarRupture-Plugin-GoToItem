@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -151,25 +152,47 @@ namespace GoToItemWindowView
 	// fit ended at.
 	//
 	// After a drag the player's height is the hint, always, and the content scrolls.
+	//
+	// With autoHeight (the Window.AutoHeight setting) the window always fits its content, in
+	// no more than `room`, the space below its top, and the player's height is kept but not
+	// used. The window then has no resize of its own (see WidthGrip) and so no drag on its
+	// bottom edge.
 	struct HeightFit
 	{
 		float height = 0.0f;       // the window's height when the last fit ended
 		float content = -1.0f;     // the content's height at the end of the last frame
 		int   fitFrames = 2;       // frames still to ask for a fit
 		float userBase = 0.0f;     // the height the player gave the window, at the baseline font (0 = none yet)
+		bool  autoHeight = false;  // the window fits its content whatever height the player gave it
+		float room = (std::numeric_limits<float>::max)();   // the space below the window's top; the auto height stays within it
+
+		// Turns auto height on or off. A change makes the next frames fit again, so the
+		// window takes its new height at once.
+		void SetAutoHeight(bool on)
+		{
+			if (autoHeight == on)
+				return;
+			autoHeight = on;
+			content = -1.0f;
+			fitFrames = 2;
+		}
 
 		float Hint(float fontScale, float displayHeight) const
 		{
-			if (userBase > 0.0f)
+			if (userBase > 0.0f && !autoHeight)
 				return WindowHeight(userBase, fontScale, displayHeight);
-			return fitFrames > 0 ? 0.0f : height;
+			if (fitFrames > 0)
+				return 0.0f;
+			return autoHeight ? (std::min)(height, (std::max)(room, kMinHeight * fontScale)) : height;
 		}
 
-		// At the end of a frame: where the content ends and how tall the window is. Nothing
-		// to fit once the player has set a height.
-		void EndFrame(float contentBottom, float windowHeight)
+		// At the end of a frame: where the content ends and how tall the window is, and the
+		// room below the window's top. Nothing to fit once the player has set a height,
+		// unless the window fits its content whatever the player set.
+		void EndFrame(float contentBottom, float windowHeight, float roomBelow = (std::numeric_limits<float>::max)())
 		{
-			if (userBase > 0.0f)
+			room = roomBelow;
+			if (userBase > 0.0f && !autoHeight)
 				return;
 			const bool fitted = fitFrames > 0;
 			if (std::fabs(contentBottom - content) >= 0.5f)
@@ -198,12 +221,47 @@ namespace GoToItemWindowView
 		// Returns true when the drag moved the height.
 		bool Drag(float hintUsed, float windowHeight, bool mouseDown, float fontScale)
 		{
-			if (!mouseDown || hintUsed <= 0.0f || std::fabs(windowHeight - hintUsed) < 1.0f)
+			if (autoHeight || !mouseDown || hintUsed <= 0.0f || std::fabs(windowHeight - hintUsed) < 1.0f)
 				return false;
 			userBase = windowHeight / fontScale;
 			return true;
 		}
 	};
+
+	// The window's right edge as a handle for the width, used while the window has no
+	// resize of its own (auto height: ImGui would also let the player drag the bottom edge).
+	// Update is called each frame with whether the handle is held, how far the mouse has
+	// moved since the press and the window's current width; it returns the width the drag
+	// asks for, or 0 when there is no drag.
+	struct WidthGrip
+	{
+		bool  active = false;
+		float startWidth = 0.0f;
+
+		float Update(bool held, float dragDx, float windowWidth)
+		{
+			if (!held)
+			{
+				active = false;
+				return 0.0f;
+			}
+			if (!active)
+			{
+				active = true;
+				startWidth = windowWidth;
+			}
+			return startWidth + dragDx;
+		}
+	};
+
+	// The handle's width at the baseline font: inside the window's own padding, so it never
+	// covers the content.
+	constexpr float kGripWidth = 6.0f;
+
+	// Draws the handle along the window's right edge, as tall as the content (contentBottom,
+	// the cursor's Y at the end of the content), and returns what WidthGrip::Update does.
+	// The cursor is left where it was.
+	float DrawWidthGrip(IModLoaderImGui* imgui, WidthGrip& grip, float contentBottom, float fontScale);
 
 	// What an item row says in place of its location when the server of this client
 	// has no Go to Item. Only tracked items: the server answers for those alone, and a
