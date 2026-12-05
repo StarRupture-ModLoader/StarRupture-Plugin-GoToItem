@@ -12,8 +12,6 @@ namespace GoToItemWindowView
 	{
 		// How many result rows show at once; the list scrolls for the rest.
 		constexpr int kVisibleRows = 10;
-		// How tall the tracked list gets before it scrolls, in rows.
-		constexpr int kTrackedVisibleRows = 12;
 
 		constexpr const char* kUntrackAllPopup = "Untrack all?##GoToItem";
 		constexpr int kWindowFlagAlwaysAutoResize = 1 << 6;
@@ -59,23 +57,11 @@ namespace GoToItemWindowView
 				return;
 			}
 
-			// The list sits in a region that scrolls when it is taller than
-			// kTrackedVisibleRows. Its height is what the table took last frame (the
-			// cursor is at the table's end), so it fits the rows with no scrollbar.
+			// The list is part of the window's own scrolling: one scroll for the whole
+			// window, not a region of its own.
 			const float rowHeight = GoToItemRows::RowHeight(imgui, hooks);
-			const float spacing = imgui->GetFrameHeightWithSpacing() - imgui->GetFrameHeight();
-			const bool childOpen = imgui->BeginChild("##GoToItem_TrackedList", 0.0f,
-				ScrollHeight(state.trackedHeight, kTrackedVisibleRows * (rowHeight + spacing)), false);
-			if (!childOpen)
-			{
-				imgui->EndChild();
-				return;
-			}
 			if (!imgui->BeginTable("##GoToItem_Tracked", 5, 0))
-			{
-				imgui->EndChild();
 				return;
-			}
 			imgui->TableSetupColumn("##tick", GoToItemRows::kColumnWidthFixed, 0.0f);
 			imgui->TableSetupColumn("##swatch", GoToItemRows::kColumnWidthFixed, 0.0f);
 			imgui->TableSetupColumn("##target", GoToItemRows::kColumnWidthStretch, 1.0f);
@@ -150,8 +136,6 @@ namespace GoToItemWindowView
 				imgui->PopID();
 			}
 			imgui->EndTable();
-			state.trackedHeight = imgui->GetCursorPosY();
-			imgui->EndChild();
 		}
 
 		// What the list callbacks need; passed through PluginSearchList::Draw.
@@ -249,6 +233,8 @@ namespace GoToItemWindowView
 	float DrawWidthGrip(IModLoaderImGui* imgui, WidthGrip& grip, float contentBottom, float fontScale)
 	{
 		constexpr int kMouseCursorResizeEW = 4;
+		constexpr int kColSeparatorHovered = 28;   // ImGuiCol_SeparatorHovered, ImGui's own edge colours
+		constexpr int kColSeparatorActive = 30;   // ImGuiCol_SeparatorActive
 		float windowWidth = 0.0f, windowHeight = 0.0f;
 		imgui->GetWindowSize(&windowWidth, &windowHeight);
 		const float cursorX = imgui->GetCursorPosX();
@@ -263,7 +249,16 @@ namespace GoToItemWindowView
 		imgui->InvisibleButton("##GoToItem_WidthGrip", gripWidth, (std::max)(contentBottom, 1.0f));
 		const bool held = imgui->IsItemActive();
 		if (held || imgui->IsItemHovered())
+		{
+			// The loader shows the game's own cursor over a game menu, so this cursor
+			// is not always seen; the handle lights up the way ImGui's own window edge does.
 			imgui->SetMouseCursor(kMouseCursorResizeEW);
+			float minX = 0.0f, minY = 0.0f, maxX = 0.0f, maxY = 0.0f;
+			imgui->GetItemRectMin(&minX, &minY);
+			imgui->GetItemRectMax(&maxX, &maxY);
+			imgui->DL_AddRectFilled(imgui->GetWindowDrawList(), minX, minY, maxX, maxY,
+				imgui->GetColorU32FromCol(held ? kColSeparatorActive : kColSeparatorHovered, 1.0f), 0.0f, 0);
+		}
 		float dx = 0.0f, dy = 0.0f;
 		if (held)
 			imgui->GetMouseDragDelta(0, 0.0f, &dx, &dy);

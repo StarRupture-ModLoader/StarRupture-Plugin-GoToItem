@@ -78,7 +78,6 @@ namespace GoToItemWindowView
 		std::string pickerKey;               // the tracked target whose location list is open
 		uint32_t    pickerKind = kKindItem;
 		std::string status;                  // why the last click did nothing; cleared when the filter text changes
-		float       trackedHeight = 0.0f;    // what the tracked list took last frame; sizes its scrolling region
 		bool        untrackAll = false;      // Yes was clicked in the Untrack all popup; the window clears it once it has untracked the rows
 		bool        closeConfirm = false;    // the window was closed: the Untrack all popup, if still open, closes on the next draw
 
@@ -310,14 +309,6 @@ namespace GoToItemWindowView
 	inline bool Full(const Model& model)
 	{
 		return TrackingCount(model) >= model.maxTracked;
-	}
-
-	// The height of the tracked list's scrolling region: what the list took last frame,
-	// at most maxHeight; the most before it has been measured. The list scrolls when
-	// it is taller, so up to 64 trackers never overflow the window.
-	inline float ScrollHeight(float contentHeight, float maxHeight)
-	{
-		return contentHeight > 0.0f ? (std::min)(contentHeight, maxHeight) : maxHeight;
 	}
 
 	// Fills state.matches for `filter` when it or the model's rows changed since the

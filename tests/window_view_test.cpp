@@ -75,10 +75,6 @@ namespace
 
 int main()
 {
-	CHECK(ScrollHeight(0.0f, 300.0f) == 300.0f);          // not measured yet: the most
-	CHECK(ScrollHeight(120.0f, 300.0f) == 120.0f);        // short list: no scrolling
-	CHECK(ScrollHeight(900.0f, 300.0f) == 300.0f);        // long list: capped, it scrolls
-
 	CHECK(KindHint(kKindItem, "Item_Fuel").empty());
 	CHECK(KindHint(kKindMap, "poi.Cave") == "Point of interest");
 	CHECK(KindHint(kKindMap, "building.BaseCore") == "Building");
