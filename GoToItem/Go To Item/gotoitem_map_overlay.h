@@ -1,6 +1,9 @@
 #pragma once
 // A local copy of the SDK's plugin_map_overlay.h, in its own namespace, until
-// the SDK release this plugin builds against ships that header.
+// the SDK release this plugin builds against ships that header. One difference,
+// which is better for a large base and is offered back to the SDK header: the
+// position of each game marker in the building list is remembered (see
+// gotoitem_handle_index.h), not searched for each tick.
 //
 // MapOverlay: turn any world point into a pixel on the game's open full map,
 // so a plugin can draw its own marks over it. Factored out of BetterDrone's
@@ -27,8 +30,9 @@
 //   Sample runs on the game thread and is the only place a UObject is touched.
 //   It writes a plain-data Snapshot; the plugin hands it to its render
 //   callback under its own lock. ToPixel, PushClip and PopClip are arithmetic
-//   and ImGui calls only. Nothing is kept past the tick: the map, its widgets
-//   and the replication helper are looked up again each Sample.
+//   and ImGui calls only. No object is kept past the tick: the map, its widgets
+//   and the replication helper are looked up again each Sample. Only handle
+//   numbers and list positions are remembered (g_refIndex, g_buildingIndex).
 //
 // A fault while reading: Sample itself does not catch an access violation, so
 // a plugin may wrap its whole tick in its own __try as BetterDrone does.
@@ -322,7 +326,7 @@ namespace GoToItemMapOverlay
 		inline int32_t g_refSerial = 0;
 
 		// Tick only. Where each widget's handle sits in the building markers, so the
-		// walk above does not search the whole array per widget per tick.
+		// walk in CheckReferences does not search the whole array per widget per tick.
 		inline GoToItemHandleIndex::Cache g_buildingIndex;
 
 		// A building marker's widget sits with its top-left corner on the
@@ -499,7 +503,7 @@ namespace GoToItemMapOverlay
 
 		SDK::UCrUW_MapMenu* map = ActiveLocalMap();
 		if (!map)
-			Detail::g_buildingIndex.Reset();
+			Detail::g_buildingIndex.Reset(); // cheap when already empty
 		SDK::UCrUW_MapMenuMapArea* area = PluginMap::ValueOr(Fields::MapMenuMapArea, map);
 		SDK::UCrMapMenuDevSettings* settings = SDK::UCrMapMenuDevSettings::GetDefaultObj();
 		auto* terrainWidget = PluginMap::ValueOr(Fields::MapTerrain, area);

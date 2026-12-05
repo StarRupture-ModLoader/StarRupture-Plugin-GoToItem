@@ -191,6 +191,7 @@ static void TestSignalNameFilter()
 	CHECK(!full.Matches(SignalNameFilter::kMaxRejected + 5, otherText));
 	CHECK(full.Matches(5000, wantedText));
 	CHECK(full.Matches(5000, otherText));
+	CHECK(textCalls == 2); // the unseen name and the first 5000 asked; the second 5000 was remembered
 }
 
 int main()

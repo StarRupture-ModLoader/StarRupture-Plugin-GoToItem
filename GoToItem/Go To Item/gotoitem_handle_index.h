@@ -7,7 +7,9 @@
 // compared against the handle again on every use, so a stale one is never
 // trusted. Game thread.
 
+#include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <unordered_map>
 
 namespace GoToItemHandleIndex
@@ -18,22 +20,36 @@ namespace GoToItemHandleIndex
 	class Cache
 	{
 	public:
-		// Once per sample, with the array's current length. Forgets everything
-		// when the length changed (the marker set changed) or after kRefreshEvery
-		// samples, so a handle that was missing gets looked for again.
+		// Once per sample, with the array's current length. When the length
+		// changed (the marker set changed) or after kRefreshEvery samples, forgets
+		// the handles that were not found, so they are looked for again. A found
+		// position stays: it is checked against the handle on every use. A miss
+		// can still go unseen for up to kRefreshEvery samples when one marker is
+		// swapped for another with the count unchanged.
 		void Begin(int32_t count)
 		{
-			if (count != m_count || ++m_age >= kRefreshEvery || m_found.size() > kMaxEntries)
+			if (m_found.size() > kMaxEntries)
 			{
 				m_found.clear();
-				m_count = count;
-				m_age   = 0;
 			}
+			else if (count != m_count || ++m_age >= kRefreshEvery)
+			{
+				for (auto it = m_found.begin(); it != m_found.end();)
+					it = it->second < 0 ? m_found.erase(it) : std::next(it);
+			}
+			else
+			{
+				return;
+			}
+			m_count = count;
+			m_age   = 0;
 		}
 
 		// Forgets everything, e.g. when the map is closed.
 		void Reset()
 		{
+			if (m_count == -1 && m_found.empty())
+				return;
 			m_found.clear();
 			m_count = -1;
 			m_age   = 0;

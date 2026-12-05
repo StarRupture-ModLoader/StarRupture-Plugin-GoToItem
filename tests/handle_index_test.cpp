@@ -5,6 +5,7 @@
 #include "gotoitem_handle_index.h"
 
 #include <cstdio>
+#include <utility>
 #include <vector>
 
 using namespace GoToItemHandleIndex;
@@ -89,6 +90,19 @@ static void TestCountChangeAndRefreshForgetMisses()
 	CHECK(c.Find(5, 1, 2, At(v)) == 1);
 }
 
+static void TestFoundPositionSurvivesCountChange()
+{
+	std::vector<H> v = { {1, 1}, {2, 1} };
+	Cache c;
+	c.Begin(2);
+	CHECK(c.Find(2, 1, 2, At(v)) == 1);
+	v.push_back({ 3, 1 });
+	g_reads = 0;
+	c.Begin(3);                            // count changed, the found position stays
+	CHECK(c.Find(2, 1, 3, At(v)) == 1);
+	CHECK(g_reads == 1);
+}
+
 static void TestReset()
 {
 	std::vector<H> v = { {1, 1} };
@@ -107,6 +121,7 @@ int main()
 	TestRepeatIsCheap();
 	TestStaleHintIsNotTrusted();
 	TestCountChangeAndRefreshForgetMisses();
+	TestFoundPositionSurvivesCountChange();
 	TestReset();
 	std::printf(g_fail ? "FAILED: %d\n" : "OK\n", g_fail);
 	return g_fail ? 1 : 0;
