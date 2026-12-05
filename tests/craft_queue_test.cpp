@@ -161,6 +161,38 @@ static void TestThreads()
 	CHECK(drained == accepted.load());
 }
 
+static void TestSignalNameFilter()
+{
+	SignalNameFilter filter;
+	int textCalls = 0;
+	auto wantedText = [&] { ++textCalls; return true; };
+	auto otherText = [&] { ++textCalls; return false; };
+
+	// A name not met before asks for its text once, then is answered by number.
+	CHECK(!filter.Matches(11, otherText));
+	CHECK(!filter.Matches(11, otherText));
+	CHECK(!filter.Matches(12, otherText));
+	CHECK(textCalls == 2);
+	CHECK(filter.Matches(99, wantedText));
+	CHECK(filter.Matches(99, wantedText));
+	CHECK(filter.Matches(99, otherText));
+	CHECK(!filter.Matches(11, wantedText));
+	CHECK(textCalls == 3);
+
+	// None is never wanted and never asks.
+	CHECK(!filter.Matches(0, wantedText));
+	CHECK(textCalls == 3);
+
+	// Past the remembered names, a new name still gets the right answer from its text.
+	SignalNameFilter full;
+	for (uint64_t n = 1; n <= SignalNameFilter::kMaxRejected + 10; ++n)
+		CHECK(!full.Matches(n, otherText));
+	textCalls = 0;
+	CHECK(!full.Matches(SignalNameFilter::kMaxRejected + 5, otherText));
+	CHECK(full.Matches(5000, wantedText));
+	CHECK(full.Matches(5000, otherText));
+}
+
 int main()
 {
 	TestOrderAndEmpty();
@@ -170,6 +202,7 @@ int main()
 	TestStaleSkippedByCaller();
 	TestClear();
 	TestThreads();
+	TestSignalNameFilter();
 
 	std::printf(g_fail ? "FAILED: %d check(s)\n" : "craft_queue_test: all checks passed\n", g_fail);
 	return g_fail ? 1 : 0;

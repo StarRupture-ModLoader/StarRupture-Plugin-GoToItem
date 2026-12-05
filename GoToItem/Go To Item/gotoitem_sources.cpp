@@ -118,6 +118,7 @@ namespace GoToItemSources
 		uintptr_t                g_signalEntityAddr             = 0;
 
 		SignalEntityFn g_originalSignalEntity = nullptr;
+		GoToItemSources::SignalNameFilter g_signalFilter;
 		HookHandle     g_signalEntityHook     = nullptr;
 
 		// Crafters are stationary, but bases get built, deconstructed and renamed,
@@ -431,7 +432,12 @@ namespace GoToItemSources
 			if (!self || g_role.load(std::memory_order_relaxed) == RoleClient || !GoToItemFields::Sources.On())
 				return;
 
-			if (signalName.ToString() != "CraftingItemComplete")
+			// Mass signals every entity state change, so the name is compared as its
+			// 64-bit FName; the text is built only for a name not seen before.
+			uint64_t signalId = 0;
+			static_assert(sizeof(signalId) == sizeof(signalName), "FName is the 8-byte index and number");
+			std::memcpy(&signalId, &signalName, sizeof(signalId));
+			if (!g_signalFilter.Matches(signalId, [&] { return signalName.ToString() == "CraftingItemComplete"; }))
 				return;
 
 			// This may not be the game thread, so no game object is read or called

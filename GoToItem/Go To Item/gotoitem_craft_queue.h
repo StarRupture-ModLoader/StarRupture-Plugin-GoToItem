@@ -5,7 +5,9 @@
 // that reads the game happens when the tick drains the queue. Plain data, no SDK
 // or UObject types, so it can be unit-tested outside the game.
 
+#include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
@@ -86,5 +88,47 @@ namespace GoToItemSources
 		std::array<CraftEvent, kCapacity> m_events{};
 		size_t m_head = 0;
 		size_t m_count = 0;
+	};
+
+	// Tells the one signal name the hook wants from the rest by its 64-bit FName
+	// (comparison index and number), so a signal costs a few integer compares and
+	// no string. The engine has no name-from-string call here, so the name is learned
+	// from its text the first time it is seen, and each other name is remembered as
+	// not wanted the first time it is seen. Only a name not met before pays for the
+	// text. Any thread; a lost race only costs one extra text check.
+	class SignalNameFilter
+	{
+	public:
+		static constexpr size_t kMaxRejected = 128;
+
+		// True when the name is the wanted one. isWanted() gives the answer from the
+		// name's text and is called only for a name not met before.
+		template <class IsWanted>
+		bool Matches(uint64_t name, IsWanted&& isWanted)
+		{
+			if (name == 0)
+				return false;
+			if (name == m_wanted.load(std::memory_order_relaxed))
+				return true;
+			const size_t count = std::min<size_t>(m_rejectedCount.load(std::memory_order_acquire), kMaxRejected);
+			for (size_t i = 0; i < count; ++i)
+				if (m_rejected[i].load(std::memory_order_relaxed) == name)
+					return false;
+
+			if (isWanted())
+			{
+				m_wanted.store(name, std::memory_order_relaxed);
+				return true;
+			}
+			const size_t slot = m_rejectedCount.fetch_add(1, std::memory_order_acq_rel);
+			if (slot < kMaxRejected)
+				m_rejected[slot].store(name, std::memory_order_relaxed);
+			return false;
+		}
+
+	private:
+		std::atomic<uint64_t> m_wanted{ 0 };
+		std::atomic<size_t>   m_rejectedCount{ 0 };
+		std::array<std::atomic<uint64_t>, kMaxRejected> m_rejected{};
 	};
 }
