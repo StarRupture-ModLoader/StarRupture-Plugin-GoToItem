@@ -449,6 +449,10 @@ int main()
 		CHECK(grip.Update(true, -30.0f, 460.0f) == 370.0f);           // and narrower than the start
 		CHECK(grip.Update(false, 0.0f, 370.0f) == 0.0f);              // released
 		CHECK(grip.Update(true, 10.0f, 370.0f) == 380.0f);            // the next drag starts from 370
+
+		// The handle sits on the window's edge, or left of a scrollbar when there is one.
+		CHECK(GripLeft(400.0f, 392.0f, false, 6.0f) == 394.0f);
+		CHECK(GripLeft(400.0f, 378.0f, true, 6.0f) == 378.0f);
 	}
 
 	// The Untrack all button: only with something tracked; it opens a Yes/No popup, and only

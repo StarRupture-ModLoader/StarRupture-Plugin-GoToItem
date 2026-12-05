@@ -258,6 +258,14 @@ namespace GoToItemWindowView
 	// covers the content.
 	constexpr float kGripWidth = 6.0f;
 
+	// Where the handle starts (window-local X). Along the window's edge, unless the window
+	// has a vertical scrollbar: that would cover the handle, so it moves to the content's
+	// right end (contentRight), in the padding left of the scrollbar.
+	inline float GripLeft(float windowWidth, float contentRight, bool hasScrollbar, float gripWidth)
+	{
+		return hasScrollbar ? contentRight : windowWidth - gripWidth;
+	}
+
 	// Draws the handle along the window's right edge, as tall as the content (contentBottom,
 	// the cursor's Y at the end of the content), and returns what WidthGrip::Update does.
 	// The cursor is left where it was.

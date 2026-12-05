@@ -255,7 +255,11 @@ namespace GoToItemWindowView
 		const float cursorY = imgui->GetCursorPosY();
 		const float gripWidth = kGripWidth * fontScale;
 
-		imgui->SetCursorPos(windowWidth - gripWidth, 0.0f);
+		float availX = 0.0f, availY = 0.0f;
+		imgui->GetContentRegionAvail(&availX, &availY);
+		const bool hasScrollbar = imgui->GetScrollMaxY() > 0.0f;
+
+		imgui->SetCursorPos(GripLeft(windowWidth, cursorX + availX, hasScrollbar, gripWidth), 0.0f);
 		imgui->InvisibleButton("##GoToItem_WidthGrip", gripWidth, (std::max)(contentBottom, 1.0f));
 		const bool held = imgui->IsItemActive();
 		if (held || imgui->IsItemHovered())
