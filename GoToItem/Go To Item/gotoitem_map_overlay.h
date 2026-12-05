@@ -35,6 +35,7 @@
 // SampleGuarded catches it for a plugin that has no such guard; on false, hide
 // the overlay and stop sampling until RELOAD.
 
+#include "gotoitem_handle_index.h"
 #include "plugin_interface.h"
 #include "plugin_map.h"
 
@@ -320,6 +321,10 @@ namespace GoToItemMapOverlay
 		inline int32_t g_refIndex  = -1;
 		inline int32_t g_refSerial = 0;
 
+		// Tick only. Where each widget's handle sits in the building markers, so the
+		// walk above does not search the whole array per widget per tick.
+		inline GoToItemHandleIndex::Cache g_buildingIndex;
+
 		// A building marker's widget sits with its top-left corner on the
 		// building's world point. -1 when it is hidden, not laid out or where the
 		// transform puts it outside the canvas (Slate does not paint it there, so
@@ -377,6 +382,7 @@ namespace GoToItemMapOverlay
 				if (widgets.Num() > kMaxSaneCount || dataNum < 0 || dataNum > kMaxSaneCount)
 					return;
 
+				g_buildingIndex.Begin(dataNum);
 				int scanned = 0;
 				bool done = false;
 				for (int pass = 0; pass < 2 && !done; ++pass)
@@ -390,31 +396,39 @@ namespace GoToItemMapOverlay
 						if (pass == 1 && ++scanned > kMaxScan)
 							return false;
 
-						for (int32_t d = 0; d < dataNum; ++d)
+						// Where this handle sits in the building markers is remembered
+						// and checked again each time, not searched for each tick.
+						const int32_t d = g_buildingIndex.Find(handle.Index, handle.SerialNumber, dataNum,
+							[&](int32_t at, int32_t* index, int32_t* serial)
+							{
+								const auto* h = Fields::MarkerBuildingHandle.In(PluginMap::ElementAt(data, at, Fields::MarkerItemSize));
+								if (!h)
+									return false;
+								*index  = h->Index;
+								*serial = h->SerialNumber;
+								return true;
+							});
+						if (d >= 0)
 						{
 							const uint8_t* b = PluginMap::ElementAt(data, d, Fields::MarkerItemSize);
-							const auto* bHandle  = Fields::MarkerBuildingHandle.In(b);
 							const auto* location = Fields::MarkerLocation.In(b);
 							auto*       marker   = Fields::MarkerWidget.In(valueAt);
-							if (!bHandle || !location || !marker)
-								continue;
-							if (bHandle->Index != handle.Index || bHandle->SerialNumber != handle.SerialNumber)
-								continue;
-
-							const int r = CompareReference(*marker, location->X, location->Y, ctx, t, canvas);
-							if (r >= 0)
+							if (location && marker)
 							{
-								++*checked;
-								if (r == 1)
+								const int r = CompareReference(*marker, location->X, location->Y, ctx, t, canvas);
+								if (r >= 0)
 								{
-									++*agreed;
-									g_refIndex  = handle.Index;
-									g_refSerial = handle.SerialNumber;
+									++*checked;
+									if (r == 1)
+									{
+										++*agreed;
+										g_refIndex  = handle.Index;
+										g_refSerial = handle.SerialNumber;
+									}
+									else if (isLast)
+										g_refIndex = -1;
 								}
-								else if (isLast)
-									g_refIndex = -1;
 							}
-							break;
 						}
 
 						if (*checked >= kMaxReferences)
@@ -484,6 +498,8 @@ namespace GoToItemMapOverlay
 		Result result = { Status::NoMap, 0, nullptr };
 
 		SDK::UCrUW_MapMenu* map = ActiveLocalMap();
+		if (!map)
+			Detail::g_buildingIndex.Reset();
 		SDK::UCrUW_MapMenuMapArea* area = PluginMap::ValueOr(Fields::MapMenuMapArea, map);
 		SDK::UCrMapMenuDevSettings* settings = SDK::UCrMapMenuDevSettings::GetDefaultObj();
 		auto* terrainWidget = PluginMap::ValueOr(Fields::MapTerrain, area);
