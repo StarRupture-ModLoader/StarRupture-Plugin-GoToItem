@@ -126,13 +126,16 @@ static void TestNeedTimer()
 	timer.Touch(kLists);
 	CHECK(timer.Advance(0.016) == L);
 
-	// Wanted (the window) needs every family, every 1.5 s.
+	// Wanted (the window) needs every family: the lists and the POIs every 1.5 s, the
+	// ore every 5 s.
 	NeedTimer wanted;
 	wanted.SetWanted(true);
 	CHECK(wanted.Needed(kLists) && wanted.Needed(kPois) && wanted.Needed(kOre));
 	CHECK(wanted.Advance(0.016) == (L | P | O));
 	CHECK(wanted.Advance(1.0) == 0);
-	CHECK(wanted.Advance(0.6) == (L | P | O));
+	CHECK(wanted.Advance(0.6) == (L | P));
+	CHECK(wanted.Advance(1.6) == (L | P));
+	CHECK(wanted.Advance(1.9) == (L | P | O));
 	wanted.SetWanted(false);
 	CHECK(wanted.Advance(5.0) == 0);
 

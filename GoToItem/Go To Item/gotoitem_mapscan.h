@@ -76,6 +76,7 @@ namespace GoToItemMapScanLogic
 	constexpr double kScanSeconds = 1.5;   // between scans while needed
 	constexpr double kNeedSeconds = 3.0;   // a CopySources call keeps its family scanned this long
 	constexpr double kTrackedScanSeconds = 5.0;   // between scans while only tracked targets need a family
+	constexpr double kOreScanSeconds = 5.0;       // between ore scans: a walk of every ore entity, and the deposits do not move
 
 	// FNV-1a, 64 bit.
 	inline uint64_t Fnv1a(const void* data, size_t size, uint64_t hash = 14695981039346656037ull)
@@ -279,7 +280,8 @@ namespace GoToItemMapScanLogic
 	// When to scan, per family. The clock is the sum of the tick deltas. Wanted is set
 	// by the window (every family, kScanSeconds); a call that needs a target
 	// (CopySources) keeps that target's family going for kNeedSeconds, scanned every
-	// kTrackedScanSeconds when only tracked targets need it. The map being open (a click
+	// kTrackedScanSeconds when only tracked targets need it. The ore is the exception: it
+	// is scanned every kOreScanSeconds either way. The map being open (a click
 	// on it may track a game icon) needs the lists and the POIs, every kScanSeconds, but not
 	// the ore. The first need scans at once. Any thread.
 	class NeedTimer
@@ -314,7 +316,7 @@ namespace GoToItemMapScanLogic
 					continue;
 				}
 				m_sinceScan[f] += deltaSeconds;
-				if (m_sinceScan[f] < (Wanted(f) ? kScanSeconds : kTrackedScanSeconds))
+				if (m_sinceScan[f] < (f == kOre ? kOreScanSeconds : Wanted(f) ? kScanSeconds : kTrackedScanSeconds))
 					continue;
 				m_sinceScan[f] = 0.0;
 				due |= FamilyBit(f);
