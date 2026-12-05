@@ -1,6 +1,7 @@
 0.1.2
 Go to item 0.1.2:
 - New setting, Auto height (on by default): the window's height follows its content, so it no longer ends up too tall or too short. Turn it off to drag the bottom edge and keep your own height, as in 0.1.1. The right edge still drags the width either way.
+- Lighter on the game while the map is open and when tracking ores.
 
 0.1.1
 Go to item 0.1.1:
