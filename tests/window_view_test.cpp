@@ -375,6 +375,82 @@ int main()
 		CHECK(WindowHeight(50.0f, 2.0f, 200.0f) == kMinHeight * 2.0f);   // a tiny display never goes under the minimum
 	}
 
+	// Auto height (Window.AutoHeight): the window fits its content whatever height the player
+	// gave it, within the room below its top, and a drag on its bottom edge changes nothing.
+	{
+		const float room = 810.0f;
+		HeightFit fit;
+		fit.SetAutoHeight(true);
+		fit.userBase = 500.0f;                                         // a saved player height is kept, not used
+		CHECK(fit.Hint(1.0f, 1080.0f) == 0.0f);                       // the first frames fit
+		fit.EndFrame(300.0f, 340.0f, room);
+		fit.EndFrame(300.0f, 352.0f, room);
+		fit.EndFrame(300.0f, 352.0f, room);
+		CHECK(fit.Hint(1.0f, 1080.0f) == 352.0f);                     // fitted, not the saved 500
+		CHECK(fit.userBase == 500.0f);
+
+		// A drag does nothing: the height is not taken and the saved one is not touched.
+		CHECK(!fit.Drag(352.0f, 600.0f, true, 1.0f));
+		CHECK(fit.userBase == 500.0f && fit.Hint(1.0f, 1080.0f) == 352.0f);
+		fit.EndFrame(300.0f, 600.0f, room);                           // a window that came out taller: still the fit
+		CHECK(fit.Hint(1.0f, 1080.0f) == 352.0f);
+
+		// The content changes: the window fits again, taller and then shorter.
+		fit.EndFrame(380.0f, 352.0f, room);
+		CHECK(fit.Hint(1.0f, 1080.0f) == 0.0f);
+		fit.EndFrame(380.0f, 420.0f, room);
+		fit.EndFrame(380.0f, 432.0f, room);
+		CHECK(fit.Hint(1.0f, 1080.0f) == 432.0f);
+		fit.EndFrame(200.0f, 432.0f, room);
+		fit.EndFrame(200.0f, 252.0f, room);
+		fit.EndFrame(200.0f, 252.0f, room);
+		CHECK(fit.Hint(1.0f, 1080.0f) == 252.0f);
+
+		// Content taller than the room: the window stops at the room and the list scrolls.
+		fit.EndFrame(1200.0f, 252.0f, room);
+		fit.EndFrame(1200.0f, 1250.0f, room);
+		fit.EndFrame(1200.0f, 1250.0f, room);
+		CHECK(fit.Hint(1.0f, 1080.0f) == room);
+		fit.EndFrame(1200.0f, room, room);                            // at the cap the content no longer changes: stays
+		CHECK(fit.Hint(1.0f, 1080.0f) == room);
+		fit.room = 100.0f;                                            // never under the minimum height
+		fit.EndFrame(1200.0f, room, 100.0f);
+		CHECK(fit.Hint(1.0f, 1080.0f) == kMinHeight);
+
+		// Switching modes while the window is open.
+		HeightFit sw;
+		sw.userBase = 420.0f;                                         // a height the player set (auto off)
+		CHECK(sw.Hint(1.0f, 1080.0f) == 420.0f);
+		sw.SetAutoHeight(true);                                       // on: fit again at once, the saved height is ignored
+		CHECK(sw.Hint(1.0f, 1080.0f) == 0.0f);
+		sw.EndFrame(300.0f, 420.0f, room);
+		sw.EndFrame(300.0f, 352.0f, room);
+		sw.EndFrame(300.0f, 352.0f, room);
+		CHECK(sw.Hint(1.0f, 1080.0f) == 352.0f && sw.userBase == 420.0f);
+		sw.SetAutoHeight(true);                                       // the same mode again changes nothing
+		CHECK(sw.Hint(1.0f, 1080.0f) == 352.0f);
+		sw.SetAutoHeight(false);                                      // off: the player's saved height comes back
+		CHECK(sw.Hint(1.0f, 1080.0f) == 420.0f);
+		CHECK(sw.Drag(420.0f, 500.0f, true, 1.0f));                   // and a drag takes the height again
+		CHECK(sw.Hint(1.0f, 1080.0f) == 500.0f);
+		HeightFit noSaved;                                            // off with no saved height: the 0.1.1 fit
+		noSaved.SetAutoHeight(true);
+		noSaved.SetAutoHeight(false);
+		CHECK(noSaved.Hint(1.0f, 1080.0f) == 0.0f);
+	}
+
+	// The width handle: a press records the window's width, a drag asks for that plus how far
+	// the mouse moved, a release ends it, and the next press starts from the then current width.
+	{
+		WidthGrip grip;
+		CHECK(grip.Update(false, 0.0f, 400.0f) == 0.0f);              // not held: no drag
+		CHECK(grip.Update(true, 0.0f, 400.0f) == 400.0f);             // pressed
+		CHECK(grip.Update(true, 60.0f, 400.0f) == 460.0f);            // dragged wider
+		CHECK(grip.Update(true, -30.0f, 460.0f) == 370.0f);           // and narrower than the start
+		CHECK(grip.Update(false, 0.0f, 370.0f) == 0.0f);              // released
+		CHECK(grip.Update(true, 10.0f, 370.0f) == 380.0f);            // the next drag starts from 370
+	}
+
 	// The Untrack all button: only with something tracked; it opens a Yes/No popup, and only
 	// Yes asks the window to untrack.
 	{

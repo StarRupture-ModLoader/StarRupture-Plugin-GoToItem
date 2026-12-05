@@ -62,6 +62,7 @@ namespace GoToItemWindow
 		// The window's height: fitted to its content until the player drags the bottom
 		// edge, then the height the player gave it (see HeightFit). Saved like the width.
 		GoToItemWindowView::HeightFit g_fit;
+		GoToItemWindowView::WidthGrip g_grip;
 		bool                      g_heightDirty = false;
 
 		// The width and height to save, set by the render callback and written by the
@@ -210,11 +211,25 @@ namespace GoToItemWindow
 			float width = 0.0f, height = 0.0f;
 			imgui->GetWindowSize(&width, &height);
 			const bool mouseDown = imgui->IsMouseDown(0);
-			if (g_fit.Drag(g_hints.height, height, mouseDown, fontScale))
+			const bool autoHeight = g_fit.autoHeight;
+			const float contentBottom = imgui->GetCursorPosY();
+			if (autoHeight)
+			{
+				// No resize of the window's own: the handle on its right edge drags the width.
+				const float asked = GoToItemWindowView::DrawWidthGrip(imgui, g_grip, contentBottom, fontScale);
+				if (asked > 0.0f)
+				{
+					g_widthBase = asked / fontScale;
+					g_widthDirty = true;
+				}
+			}
+			else if (g_fit.Drag(g_hints.height, height, mouseDown, fontScale))
 				g_heightDirty = true;
-			g_fit.EndFrame(imgui->GetCursorPosY(), height);
+			float windowX = 0.0f, windowY = 0.0f;
+			imgui->GetWindowPos(&windowX, &windowY);
+			g_fit.EndFrame(contentBottom, height, (std::max)(0.0f, g_displayH - windowY));
 			g_hints.height = g_fit.Hint(fontScale, g_displayH);   // the next frame's window size, so a change fits at once
-			if (mouseDown && std::fabs(width - g_hints.width) >= 1.0f)
+			if (!autoHeight && mouseDown && std::fabs(width - g_hints.width) >= 1.0f)
 			{
 				g_widthBase = width / fontScale;
 				g_widthDirty = true;
@@ -240,6 +255,14 @@ namespace GoToItemWindow
 			const float fontScale = (std::max)(1.0f, imgui->GetFontSize() / GoToItemWindowView::kBaselineFontSize);
 			imgui->GetDisplaySize(&g_displayW, &g_displayH);
 			g_hints.width = GoToItemWindowView::WindowWidth(g_widthBase, fontScale, g_displayW);
+
+			// Auto height: the window has no resize of its own, so its bottom edge cannot be
+			// dragged; the width has a handle of ours (TrackResize).
+			g_fit.SetAutoHeight(GoToItemConfig::GetAutoHeight());
+			if (g_fit.autoHeight)
+				g_hints.extra_window_flags |= PluginWindowFlags_NoResize;
+			else
+				g_hints.extra_window_flags &= ~PluginWindowFlags_NoResize;
 
 			// The window is placed on the frames after it opens and then left for
 			// the player to move.
@@ -321,6 +344,7 @@ namespace GoToItemWindow
 		{
 			if (g_open.exchange(true))
 				return;
+			GoToItemConfig::RefreshAutoHeight();
 			g_placeFrames.store(2);
 			g_focusFilter.store(true);
 			g_resetStatus.store(true);

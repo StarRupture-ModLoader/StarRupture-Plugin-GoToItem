@@ -12,13 +12,14 @@
 // Tracked.ColorOverrides holds "ItemKey=AARRGGBB" pairs separated by ';'. Window.Width
 // is the width and Window.Height the height the player gave the Go to Item window, in
 // pixels at the baseline font size (0 = none yet; no height means the window fits its
-// content); each is written once, when a resize ends.
+// content); each is written once, when a resize ends. Window.AutoHeight (default on) keeps
+// the window's height fitted to its content whatever height the player gave it.
 //
-// The two visible settings are read once at start and again whenever the settings
+// The three visible settings are read once at start and again whenever the settings
 // page changes them (RegisterLive), so nothing reads the config file per frame:
 // General.HideLocationsInFog (default on) leaves locations still in fog out of the
 // list, the locators and the map marks, and General.TrackerSize (50 to 200, default
-// 100) scales the on-screen locator.
+// 100) scales the on-screen locator, as well as the Window.AutoHeight above.
 
 namespace GoToItemConfig
 {
@@ -45,6 +46,13 @@ namespace GoToItemConfig
 			"Size of the on-screen locator, in percent (50 to 200)",
 			50.0f,
 			200.0f
+		},
+		{
+			"Window",
+			"AutoHeight",
+			ConfigValueType::Boolean,
+			"true",
+			"Auto height: the window's height follows its content. Turn it off to drag the bottom edge and keep the height you set"
 		},
 		{
 			"Menu",
@@ -95,6 +103,14 @@ namespace GoToItemConfig
 	int GetWindowWidth();
 	void SaveWindowWidth(int width);
 
+	// Whether the window's height follows its content (Window.AutoHeight, default on),
+	// as last read or changed on the settings page; safe to call every frame.
+	bool GetAutoHeight();
+
+	// Reads Window.AutoHeight from the config again, for a loader that does not tell
+	// the plugin when the settings page changes it: called when the window opens.
+	void RefreshAutoHeight();
+
 	// The same for the window's height (0 = none: the window fits its content).
 	int GetWindowHeight();
 	void SaveWindowHeight(int height);
@@ -104,7 +120,7 @@ namespace GoToItemConfig
 	// no source for them yet.
 	void Load(GoToItemState::State& state);
 
-	// Applies the two visible settings as they are now and, where the loader can tell
+	// Applies the visible settings as they are now and, where the loader can tell
 	// (RegisterOnConfigChanged), again whenever the settings page changes one, so a
 	// change shows without a restart. An older loader applies it at the next start.
 	void RegisterLive(IPluginSelf* self);

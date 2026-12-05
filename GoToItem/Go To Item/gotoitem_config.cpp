@@ -4,6 +4,7 @@
 #include "gotoitem_pins_math.h"
 #include "Plugin Core/Helpers/plugin_helpers.h"
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -27,6 +28,14 @@ namespace GoToItemConfig
 	static int s_widthWritten = -1;
 	static int s_heightWritten = -1;
 
+	// Window.AutoHeight, set at start and by the settings page, read by the window each frame.
+	static std::atomic<bool> s_autoHeight{ true };
+
+	static bool ParseBool(const char* text)
+	{
+		return _stricmp(text, "true") == 0 || _stricmp(text, "yes") == 0 || strcmp(text, "1") == 0;
+	}
+
 	static void WriteIfChanged(Written& last, const char* name, const std::string& value)
 	{
 		if (last.known && last.value == value)
@@ -49,17 +58,25 @@ namespace GoToItemConfig
 			return;
 		state.SetHideFogged(s_self->config->ReadBool(s_self, "General", "HideLocationsInFog", true));
 		GoToItemPins::SetTrackerPercent(s_self->config->ReadInt(s_self, "General", "TrackerSize", GoToItemPinsMath::kTrackerPercentDefault));
+		s_autoHeight = s_self->config->ReadBool(s_self, "Window", "AutoHeight", true);
 	}
 
 	// The settings page changed a value: take it from the callback's text, not the file.
 	static void OnConfigChanged(const char* section, const char* key, const char* newValue)
 	{
-		if (!section || !key || !newValue || _stricmp(section, "General") != 0)
+		if (!section || !key || !newValue)
+			return;
+		if (_stricmp(section, "Window") == 0)
+		{
+			if (_stricmp(key, "AutoHeight") == 0)
+				s_autoHeight = ParseBool(newValue);
+			return;
+		}
+		if (_stricmp(section, "General") != 0)
 			return;
 		if (_stricmp(key, "HideLocationsInFog") == 0)
 		{
-			GoToItemState::Instance().SetHideFogged(
-				_stricmp(newValue, "true") == 0 || _stricmp(newValue, "yes") == 0 || strcmp(newValue, "1") == 0);
+			GoToItemState::Instance().SetHideFogged(ParseBool(newValue));
 		}
 		else if (_stricmp(key, "TrackerSize") == 0)
 		{
@@ -115,6 +132,17 @@ namespace GoToItemConfig
 			return;
 		s_self->config->WriteInt(s_self, "Window", "Width", width);
 		s_widthWritten = width;
+	}
+
+	bool GetAutoHeight()
+	{
+		return s_autoHeight;
+	}
+
+	void RefreshAutoHeight()
+	{
+		if (s_self)
+			s_autoHeight = s_self->config->ReadBool(s_self, "Window", "AutoHeight", true);
 	}
 
 	int GetWindowHeight()
