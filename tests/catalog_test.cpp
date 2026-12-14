@@ -40,6 +40,20 @@ int main()
 		CHECK(key == "bd_frontier" && tier == 1);
 	}
 
+	// The same names spelled with other capitals read the same way.
+	{
+		std::string key;
+		int tier = 0;
+		ParseBuildingAssetName("BD_CRAFTERTIER2", key, tier);
+		CHECK(key == "bd_crafter" && tier == 2);
+		ParseBuildingAssetName("bd_crafter_tier_3", key, tier);
+		CHECK(key == "bd_crafter" && tier == 3);
+		ParseBuildingAssetName("bd_something_t3", key, tier);
+		CHECK(key == "bd_something" && tier == 3);
+		ParseBuildingAssetName("BD_FRONTIER", key, tier);
+		CHECK(key == "bd_frontier" && tier == 1);
+	}
+
 	// A tier written into a localized name is dropped.
 	{
 		CHECK(StripTierFromDisplayName("Fabricator Tier 2") == "Fabricator");

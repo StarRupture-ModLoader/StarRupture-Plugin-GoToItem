@@ -291,7 +291,7 @@ static void TestGameWorld()
 	CHECK(!IsGameWorldName("Map_MainMenu"));
 	CHECK(!IsGameWorldName("Untitled"));
 	CHECK(!IsGameWorldName(""));
-	CHECK(!IsGameWorldName("chimeramain"));
+	CHECK(IsGameWorldName("chimeramain"));
 }
 
 static void TestMapFlag()

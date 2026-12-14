@@ -5,6 +5,7 @@
 #include "gotoitem_catalog.h"
 #include "gotoitem_config.h"
 #include "gotoitem_fields.h"
+#include "gotoitem_names.h"
 #include "gotoitem_net.h"
 #include "gotoitem_state.h"
 #include "gotoitem_window_view.h"

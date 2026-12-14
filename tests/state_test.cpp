@@ -168,6 +168,25 @@ int main()
 	CHECK(HashKey("") == 2166136261u);
 	CHECK(HashKey("a") == 0xE40C292Cu);   // FNV-1a 32 of "a"
 
+	// A key that differs only in capitals is the same target, and the saved
+	// spelling is what gets written back, resolved or not.
+	{
+		State s;
+		CHECK(s.Submit(Cmd(CommandType::Track, "a")) == GOTO_OK);
+		CHECK(s.Submit(Cmd(CommandType::Track, "NoSuchItem")) == GOTO_OK);
+		CHECK(s.Submit(Cmd(CommandType::Track, "A")) == GOTO_ALREADY_TRACKED);
+		CHECK(s.IsTracked("A") && s.IsTracked("nosuchitem"));
+		CHECK(s.Submit(Cmd(CommandType::SetColor, "A", 0, 0xFF112233)) == GOTO_OK);
+		s.Tick(Cam(), provider);
+		auto snap = s.GetSnapshot();
+		CHECK(snap->tracked.size() == 2 && snap->tracked[0].colorRgba == 0xFF112233);
+		PersistData saved;
+		CHECK(s.ConsumePersist(saved));
+		CHECK(saved.tracked == (std::vector<std::string>{ "a", "NoSuchItem" }));
+		CHECK(s.Submit(Cmd(CommandType::Untrack, "A")) == GOTO_OK);
+		CHECK(!s.IsTracked("a"));
+	}
+
 	// Tracking: results, limit, order, colours.
 	{
 		State s;

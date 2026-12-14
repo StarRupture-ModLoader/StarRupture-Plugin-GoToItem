@@ -40,6 +40,7 @@
 // the overlay and stop sampling until RELOAD.
 
 #include "gotoitem_handle_index.h"
+#include "gotoitem_names.h"
 #include "plugin_interface.h"
 #include "plugin_map.h"
 
