@@ -216,7 +216,7 @@ namespace GoToItemRecipes
 
 					// Buildings without real recipes yet ship a placeholder recipe.
 					const std::string recipeName = recipe->GetName();
-					if (recipeName.find("Placeholder") != std::string::npos)
+					if (ToLowerAscii(recipeName).find("placeholder") != std::string::npos)
 						continue;
 
 					SDK::UAuItemDataBase* output = OutputItemOf(recipe);

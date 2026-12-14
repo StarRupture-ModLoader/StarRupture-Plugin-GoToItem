@@ -12,6 +12,7 @@
 // Packets are fixed-size POD (the loader sends sizeof(T)), so a list is a fixed
 // array plus a count, and the sources of one item may span several packets.
 
+#include "gotoitem_names.h"
 #include "gotoitem_sources_store.h"
 #include "gotoitem_state.h"
 
@@ -332,7 +333,7 @@ namespace GoToItemNet
 					std::vector<GoToItemState::SourceData> sources;
 					for (const GoToItemSources::LocalItemSources& item : local)
 					{
-						if (item.itemKey == p.keys[i])
+						if (GoToItem::SameName(item.itemKey, p.keys[i]))
 						{
 							sources = item.sources;
 							break;

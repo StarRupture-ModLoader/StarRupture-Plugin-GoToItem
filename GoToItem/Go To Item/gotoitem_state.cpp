@@ -1,4 +1,5 @@
 #include "gotoitem_state.h"
+#include "gotoitem_names.h"
 
 #include <algorithm>
 #include <chrono>
@@ -291,7 +292,7 @@ namespace GoToItemState
 	State::EntryList::iterator State::FindEntry(EntryList& entries, uint32_t kind, const std::string& key)
 	{
 		return std::find_if(entries.begin(), entries.end(),
-			[&](const Entry& e) { return e.kind == kind && e.itemKey == key; });
+			[&](const Entry& e) { return e.kind == kind && GoToItem::SameName(e.itemKey, key); });
 	}
 
 	int State::Count(const EntryList& entries)
@@ -444,7 +445,7 @@ namespace GoToItemState
 				return GOTO_BAD_ARGUMENT;
 			const uint32_t value = command.colorRgba ? (command.colorRgba | 0xFF000000u) : 0u;
 			auto it = std::find_if(model.overrides.begin(), model.overrides.end(),
-				[&](const ColorOverride& o) { return o.itemKey == command.itemKey; });
+				[&](const ColorOverride& o) { return GoToItem::SameName(o.itemKey, command.itemKey); });
 			if (value == 0)
 			{
 				if (it != model.overrides.end())
@@ -485,7 +486,7 @@ namespace GoToItemState
 			{
 				// The key can never come back, so its colour override goes with it.
 				model.overrides.erase(std::remove_if(model.overrides.begin(), model.overrides.end(),
-					[&](const ColorOverride& o) { return o.itemKey == it->itemKey; }), model.overrides.end());
+					[&](const ColorOverride& o) { return GoToItem::SameName(o.itemKey, it->itemKey); }), model.overrides.end());
 			}
 			changed = other != entries.end();
 			entries.erase(other, entries.end());
@@ -517,7 +518,7 @@ namespace GoToItemState
 	{
 		std::lock_guard<std::mutex> lock(m_queueMutex);
 		return std::any_of(m_projected.entries.begin(), m_projected.entries.end(),
-			[&](const Entry& e) { return e.kind == kind && e.itemKey == key; });
+			[&](const Entry& e) { return e.kind == kind && GoToItem::SameName(e.itemKey, key); });
 	}
 
 	bool State::HasRoom() const
@@ -627,7 +628,7 @@ namespace GoToItemState
 			view.colorRgba = PaletteColor(entry.slot);
 			for (const ColorOverride& o : m_live.overrides)
 			{
-				if (o.itemKey == entry.itemKey)
+				if (GoToItem::SameName(o.itemKey, entry.itemKey))
 				{
 					view.colorRgba = o.colorRgba;
 					break;

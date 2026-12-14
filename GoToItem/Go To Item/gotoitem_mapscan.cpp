@@ -51,7 +51,7 @@ namespace GoToItemMapScan
 			std::string             name;
 			std::vector<SourceData> entries;
 		};
-		using Categories = std::map<std::string, CategoryData>;
+		using Categories = std::map<std::string, CategoryData, GoToItem::NameLess>;
 
 		// The game's icon id and name for a MAP category, kept once its asset is loaded.
 		struct Asset
@@ -63,7 +63,7 @@ namespace GoToItemMapScan
 
 		std::mutex      g_lock;
 		Categories      g_cats;
-		std::map<std::string, Asset> g_assets;
+		std::map<std::string, Asset, GoToItem::NameLess> g_assets;
 		bool            g_scanned = false;
 		NeedTimer       g_need;
 		IPluginSelf*    g_self = nullptr;
@@ -169,7 +169,7 @@ namespace GoToItemMapScan
 			else if (StartsWith(key, "building."))
 			{
 				const std::string name = key.substr(9);
-				asset = AssetOf(R::DevBuildingCategories.In(owner), [&](const SDK::FName& k) { return k.ToString() == name; });
+				asset = AssetOf(R::DevBuildingCategories.In(owner), [&](const SDK::FName& k) { return GoToItem::SameName(k.ToString(), name); });
 			}
 			return (asset && asset->IsA(SDK::UCrMapMenuCategoryData::StaticClass())) ? asset : nullptr;
 		}

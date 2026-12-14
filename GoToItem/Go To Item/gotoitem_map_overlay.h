@@ -182,7 +182,7 @@ namespace GoToItemMapOverlay
 					continue;
 
 				SDK::UCommonActivatableWidgetContainerBase* stack = layers[l].Value();
-				if (stack && layers[l].Key().TagName.ToString() == tag)
+				if (stack && GoToItem::SameName(layers[l].Key().TagName.ToString(), tag))
 					return stack;
 			}
 		}

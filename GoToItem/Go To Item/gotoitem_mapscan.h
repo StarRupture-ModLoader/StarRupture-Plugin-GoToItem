@@ -6,6 +6,7 @@
 // the same empty calls. Game thread: Init, Shutdown, OnSessionLoaded, Tick. Any
 // thread: the queries below, which read the cache Tick keeps.
 
+#include "gotoitem_names.h"
 #include "gotoitem_state.h"
 
 #include <algorithm>
@@ -154,7 +155,7 @@ namespace GoToItemMapScanLogic
 	// empty name while loading) has a different player controller and game state, so the
 	// scan leaves its objects alone.
 	constexpr const char* kGameWorldName = "ChimeraMain";
-	inline bool IsGameWorldName(const std::string& name) { return name == kGameWorldName; }
+	inline bool IsGameWorldName(const std::string& name) { return GoToItem::SameName(name, kGameWorldName); }
 
 	// What to do with bMapMenuOpen this tick. hasFlag is true only for the local player's
 	// ACrPlayerControllerBase with the flag's row; any other controller (the main menu's is

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gotoitem_fields.h"
+#include "gotoitem_names.h"
 
 #include <string>
 
@@ -18,7 +19,7 @@ namespace GoToItem
 			return key;
 
 		key = item && item->Class ? item->Class->GetName() : std::string();
-		if (key.size() > 2 && key.compare(key.size() - 2, 2, "_C") == 0)
+		if (key.size() > 2 && GoToItem::SameName(key.substr(key.size() - 2), "_C"))
 			key.resize(key.size() - 2);
 		return key;
 	}

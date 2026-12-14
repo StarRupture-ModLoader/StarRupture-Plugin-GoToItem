@@ -177,7 +177,7 @@ namespace
 	{
 		for (const ItemView& item : snapshot.tracked)
 		{
-			if (item.kind == kind && item.itemKey == key)
+			if (item.kind == kind && GoToItem::SameName(item.itemKey, key))
 				return &item;
 		}
 		return nullptr;
@@ -362,7 +362,7 @@ namespace
 			return item->colorRgba;
 		for (const ColorOverride& o : snapshot->overrides)
 		{
-			if (o.itemKey == key)
+			if (GoToItem::SameName(o.itemKey, key))
 				return o.colorRgba;
 		}
 		return 0;

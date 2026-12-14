@@ -1,6 +1,7 @@
 #include "gotoitem_catalog.h"
 #include "gotoitem_fields.h"
 #include "gotoitem_itemkey.h"
+#include "gotoitem_names.h"
 #include "gotoitem_recipes.h"
 #include "Plugin Core/Helpers/plugin_helpers.h"
 
@@ -15,6 +16,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <map>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -56,7 +58,8 @@ namespace GoToItemCatalog
 		// Read from any thread.
 		std::mutex                             g_mutex;
 		std::vector<Item>                      g_items;
-		std::unordered_map<std::string, size_t> g_index; // key -> g_items position
+		using KeyIndex = std::map<std::string, size_t, GoToItem::NameLess>;
+		KeyIndex g_index; // key -> g_items position
 		std::atomic<State>                     g_state{ State::Loading };
 		std::atomic<uint32_t>                  g_version{ 0 };
 
@@ -125,7 +128,7 @@ namespace GoToItemCatalog
 
 		// Stores the state, and the list when there is one, in one step under the
 		// lock, so a reader never sees one without the other.
-		void SetState(State state, std::vector<Item>* items, std::unordered_map<std::string, size_t>* index)
+		void SetState(State state, std::vector<Item>* items, KeyIndex* index)
 		{
 			std::lock_guard<std::mutex> lock(g_mutex);
 			if (items)
@@ -172,7 +175,7 @@ namespace GoToItemCatalog
 			});
 
 			std::vector<Item> items;
-			std::unordered_map<std::string, size_t> index;
+			KeyIndex index;
 			for (Item& item : g_building)
 			{
 				if (index.emplace(item.key, items.size()).second)
@@ -304,7 +307,7 @@ namespace GoToItemCatalog
 		g_attempts = 0;
 		g_retryTimer = 0.0f;
 		std::vector<Item> none;
-		std::unordered_map<std::string, size_t> noIndex;
+		KeyIndex noIndex;
 		SetState(State::Loading, &none, &noIndex);
 		(void)onGameThread;
 	}

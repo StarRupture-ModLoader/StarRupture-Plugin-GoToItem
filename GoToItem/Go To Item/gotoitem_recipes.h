@@ -52,16 +52,21 @@ namespace GoToItemRecipes
 		// Case-sensitive: asset names are PascalCase, and this must not match inside
 		// words like "Frontier".
 		static const std::regex kTierWord(R"(_?Tier_?(\d*))");
-		static const std::regex kTierShort(R"(_T(\d+)(?=_|$))");
+		// For a name the game spells in another case this run; it needs an
+		// underscore or a number, so a plain "Frontier" is not a tier.
+		static const std::regex kTierAnyCase(R"((?:_Tier_?(\d*)|Tier_?(\d+))(?=_|$))", std::regex::icase);
+		static const std::regex kTierShort(R"(_T(\d+)(?=_|$))", std::regex::icase);
 
 		std::string key = std::regex_replace(assetName, kVariantSuffix, "");
 		int tier = 1;
 
 		std::smatch match;
-		if (std::regex_search(key, match, kTierWord) || std::regex_search(key, match, kTierShort))
+		if (std::regex_search(key, match, kTierWord) || std::regex_search(key, match, kTierAnyCase)
+			|| std::regex_search(key, match, kTierShort))
 		{
-			if (match[1].matched && match[1].length() > 0)
-				tier = (std::max)(1, std::atoi(match[1].str().c_str()));
+			const auto& digits = match.size() > 2 && match[2].matched ? match[2] : match[1];
+			if (digits.matched && digits.length() > 0)
+				tier = (std::max)(1, std::atoi(digits.str().c_str()));
 			key = match.prefix().str() + match.suffix().str();
 		}
 

@@ -219,7 +219,7 @@ static void ProvideBrowseRows(std::vector<GoToItemState::BrowseRow>& out)
 	GoToItemCatalog::CopyAll(items, catalogState);
 
 	// A joined client only has the sources of the items it tracks; the rest stay unknown.
-	std::unordered_map<std::string, float> nearest;
+	std::map<std::string, float, GoToItem::NameLess> nearest;
 	if (at.valid && !items.empty())
 	{
 		std::vector<GoToItemSources::LocalItemSources> all;

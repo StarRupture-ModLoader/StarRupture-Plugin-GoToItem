@@ -163,7 +163,7 @@ namespace GoToItemNet
 		SourceAssembler           g_assembler;
 		ServerSilenceWatch        g_silence;             // under g_clientMutex
 		std::atomic<bool>         g_serverSilent{ false };   // mirrors g_silence.Silent(); written only under g_clientMutex
-		std::set<std::string>     g_heldKeys;      // the items we hold a server answer for
+		std::set<std::string, GoToItem::NameLess> g_heldKeys;   // the items we hold a server answer for
 		size_t                    g_windowOffset = 0;   // game thread: where the next window of keys starts
 		float                     g_rotateTimer = 0.0f;
 		size_t                    g_pickTurn = 0;       // game thread: which pick of each item the request names
@@ -214,7 +214,8 @@ namespace GoToItemNet
 				std::lock_guard<std::mutex> lock(g_clientMutex);
 				for (auto it = g_heldKeys.begin(); it != g_heldKeys.end();)
 				{
-					if (std::find(tracked.begin(), tracked.end(), *it) == tracked.end())
+					if (std::none_of(tracked.begin(), tracked.end(),
+						[&](const std::string& key) { return GoToItem::SameName(key, *it); }))
 					{
 						dropped.push_back(*it);
 						it = g_heldKeys.erase(it);

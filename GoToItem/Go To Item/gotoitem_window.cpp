@@ -195,7 +195,7 @@ namespace GoToItemWindow
 			// Show the new tick at once; the next browse snapshot confirms it.
 			if (action.op == Op::Track || action.op == Op::Untrack)
 				for (GoToItemWindowView::BrowseRow& row : g_model.rows)
-					if (row.kind == action.kind && row.key == action.key)
+					if (row.kind == action.kind && GoToItem::SameName(row.key, action.key))
 						row.tracked = action.op == Op::Track;
 		}
 

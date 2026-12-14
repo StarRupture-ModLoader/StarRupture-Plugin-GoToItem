@@ -437,7 +437,7 @@ namespace GoToItemSources
 			uint64_t signalId = 0;
 			static_assert(sizeof(signalId) == sizeof(signalName), "FName is the 8-byte index and number");
 			std::memcpy(&signalId, &signalName, sizeof(signalId));
-			if (!g_signalFilter.Matches(signalId, [&] { return signalName.ToString() == "CraftingItemComplete"; }))
+			if (!g_signalFilter.Matches(signalId, [&] { return GoToItem::SameName(signalName.ToString(), "CraftingItemComplete"); }))
 				return;
 
 			// This may not be the game thread, so no game object is read or called

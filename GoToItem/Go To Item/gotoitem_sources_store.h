@@ -5,6 +5,7 @@
 // types, so the logic can be unit-tested outside the game. Not thread-safe: the
 // owner holds a lock around every call.
 
+#include "gotoitem_names.h"
 #include "gotoitem_state.h"
 
 #include <algorithm>
@@ -616,12 +617,12 @@ namespace GoToItemSources
 		std::unordered_map<uint64_t, Base> m_bases;
 		std::unordered_map<uint64_t, Machine> m_machines;
 		// Per item, the machines that made it, each with the id of the recipe it crafted.
-		std::map<std::string, std::map<uint64_t, std::string>> m_itemMachines;
+		std::map<std::string, std::map<uint64_t, std::string>, GoToItem::NameLess> m_itemMachines;
 		// Per machine, what it makes or holds now; per item, the machines that do.
 		std::unordered_map<uint64_t, Standing> m_standing;
-		std::map<std::string, std::set<uint64_t>> m_standingItems;
+		std::map<std::string, std::set<uint64_t>, GoToItem::NameLess> m_standingItems;
 		// Per item, the Cargo Receivers the game lists as set to receive it.
-		std::map<std::string, std::map<uint64_t, Receiver>> m_receivers;
-		std::map<std::string, std::vector<GoToItemState::SourceData>> m_remote;
+		std::map<std::string, std::map<uint64_t, Receiver>, GoToItem::NameLess> m_receivers;
+		std::map<std::string, std::vector<GoToItemState::SourceData>, GoToItem::NameLess> m_remote;
 	};
 }

@@ -1,5 +1,6 @@
 #include "gotoitem_window_view.h"
 #include "gotoitem_browse_match.h"
+#include "gotoitem_names.h"
 #include "plugin_interface.h"
 
 #include <algorithm>
@@ -330,7 +331,7 @@ namespace GoToItemWindowView
 				continue;
 			state.status.clear();
 			for (BrowseRow& browse : model.rows)
-				if (browse.kind == row.kind && browse.key == row.key)
+				if (browse.kind == row.kind && GoToItem::SameName(browse.key, row.key))
 					browse.tracked = false;
 		}
 	}
