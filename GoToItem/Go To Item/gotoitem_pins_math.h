@@ -1,15 +1,13 @@
 #pragma once
 
-// The projection behind the screen pins: a world point to a screen position, in
-// camera space, from the camera's location, rotation and field of view. Plain
-// doubles, no SDK or ImGui types, so it can be unit-tested outside the game.
-// Below Project: the locator layout (arrow, distance label and icon on one line
-// through the target), the distance text and the icon's fallback letter.
-//
-// Unreal's convention: left handed, X forward, Y right, Z up, rotations in
-// degrees (pitch up is positive, yaw turns toward +Y). The field of view is the
-// horizontal one, as the camera manager reports it. The aspect ratio is the
-// screen's own width over height.
+/// @file
+/// The projection and layout behind the screen pins: a world point to a screen position from the camera's location, rotation and field
+/// of view (Project), then the locator layout of arrow, distance label and icon on one line through the target (Locate), the distance
+/// text and the icon's fallback letter. Plain doubles, no SDK or ImGui types, so it can be tested outside the game, and safe on any
+/// thread.
+///
+/// Unreal's convention: left handed, X forward, Y right, Z up, rotations in degrees (pitch up is positive, yaw turns toward +Y). The
+/// field of view is the horizontal one, as the camera manager reports it. The aspect ratio is the screen's own width over height.
 
 #include <algorithm>
 #include <cmath>
@@ -17,37 +15,42 @@
 #include <cstdio>
 #include <string>
 
+/// Projection, locator layout and distance text for the screen pins.
 namespace GoToItemPinsMath
 {
+	/// Pi.
 	constexpr double kPi = 3.14159265358979323846;
 
-	// A point closer than this in front of the camera counts as not in front of
-	// it (world units, cm): the division by depth is not trusted below it.
+	/// A point closer than this in front of the camera counts as not in front of it (world units, cm): the division by depth is not
+	/// trusted below it.
 	constexpr double kNearPlane = 1.0;
 
+	/// A camera: where it is, how it is turned and how wide it sees.
 	struct Pose
 	{
-		double x = 0.0, y = 0.0, z = 0.0; // camera location
+		double x = 0.0, y = 0.0, z = 0.0; ///< Camera location.
 		double pitchDeg = 0.0, yawDeg = 0.0, rollDeg = 0.0;
-		double fovDeg = 90.0; // horizontal
+		double fovDeg = 90.0; ///< Horizontal.
 	};
 
+	/// Where a world point lands on the screen.
 	struct Result
 	{
-		bool  valid    = false;   // false: the inputs cannot give a position
-		bool  inFront  = false;   // in front of the near plane
-		bool  onScreen = false;   // inside the screen inset by the margin, at its real position
-		float x = 0.0f, y = 0.0f; // screen position in pixels; on the edge (inset by the margin) when not onScreen
-		float arrowRad = 0.0f;    // screen direction toward the target, 0 = right, pi/2 = down
-		float depth    = 0.0f;    // distance along the view direction, cm (negative behind)
+		bool  valid    = false;   ///< False when the point could not be projected.
+		bool  inFront  = false;   ///< In front of the near plane.
+		bool  onScreen = false;   ///< Inside the screen inset by the margin, at its real position.
+		float x = 0.0f, y = 0.0f; ///< Screen pixels; on the inset edge when not onScreen.
+		float arrowRad = 0.0f;    ///< Screen direction toward the target, 0 = right, pi/2 = down.
+		float depth    = 0.0f;    ///< Distance along the view direction, cm (negative behind).
 	};
 
-	// The camera's forward, right and up axes (Unreal's FRotationMatrix).
+	/// The camera's forward, right and up unit axes, as Unreal's FRotationMatrix gives them.
 	struct Axes
 	{
 		double fx, fy, fz, rx, ry, rz, ux, uy, uz;
 	};
 
+	/// The camera axes for a rotation in degrees.
 	inline Axes AxesOf(double pitchDeg, double yawDeg, double rollDeg)
 	{
 		const double d2r = kPi / 180.0;
@@ -67,11 +70,13 @@ namespace GoToItemPinsMath
 		return a;
 	}
 
-	// Project the world point (tx, ty, tz) for a screen of width x height pixels.
-	// A point that is behind the camera, or off the screen, is moved to the screen
-	// edge, inset by margin pixels, along the direction the player has to turn to
-	// face it; arrowRad then points that way. A point exactly behind the camera
-	// goes to the bottom edge.
+	/// Projects a world point onto a screen. A point behind the camera, or off the screen, is moved to the screen edge, inset by
+	/// `margin`, along the direction the player has to turn to face it; arrowRad then points that way. A point exactly behind the
+	/// camera goes to the bottom edge.
+	/// @param tx, ty, tz World point, cm.
+	/// @param width, height Screen size, pixels.
+	/// @param margin Inset of the edge, pixels; treated as 0 when negative or too large for the screen.
+	/// @return valid is false for a screen of 1 pixel or less, a field of view outside 1 to 179 degrees, or values that are not finite.
 	inline Result Project(const Pose& pose, double tx, double ty, double tz, float width, float height, float margin)
 	{
 		Result out;
@@ -138,36 +143,39 @@ namespace GoToItemPinsMath
 
 	// ---- The locator ---------------------------------------------------------------
 
-	// The tracker size setting, in percent of the normal locator.
-	constexpr int kTrackerPercentMin     = 50;
-	constexpr int kTrackerPercentMax     = 200;
+	/// Smallest Tracker size setting, in percent of the normal locator.
+	constexpr int kTrackerPercentMin = 50;
+	/// Largest Tracker size setting, in percent.
+	constexpr int kTrackerPercentMax = 200;
+	/// Tracker size when the setting is not changed, in percent.
 	constexpr int kTrackerPercentDefault = 100;
 
+	/// The Tracker size kept within its limits.
 	inline int ClampTrackerPercent(int percent)
 	{
 		return percent < kTrackerPercentMin ? kTrackerPercentMin : percent > kTrackerPercentMax ? kTrackerPercentMax : percent;
 	}
 
-	// The factor the font size is multiplied by before MetricsFor: the one place the
-	// tracker size takes effect, so every part of the locator and its label scale together.
+	/// The factor the font size is multiplied by before MetricsFor: the one place the Tracker size takes effect, so every part of the
+	/// locator and its label scale together.
 	inline float TrackerScale(int percent)
 	{
 		return static_cast<float>(ClampTrackerPercent(percent)) / 100.0f;
 	}
 
-	// Every size of the locator, from the font size alone. The icon disc is 0.95 of
-	// the font size times 1.3, the one disc every target gets.
+	/// Every size of the locator, in pixels, all derived from the font size.
 	struct Metrics
 	{
-		float fontSize       = 0.0f; // the size the distance label is drawn at
-		float iconRadius     = 0.0f;
-		float arrowLen       = 0.0f; // tip to base
-		float arrowHalfWidth = 0.0f; // base corner to the axis
-		float gap            = 0.0f; // between arrow, label and icon
-		float edge           = 0.0f; // the arrow tip's distance from the screen edge
-		float outline        = 0.0f; // width of the dark outline and the text shadow
+		float fontSize       = 0.0f; ///< The size the distance label is drawn at.
+		float iconRadius     = 0.0f; ///< Radius of the icon disc.
+		float arrowLen       = 0.0f; ///< Tip to base.
+		float arrowHalfWidth = 0.0f; ///< Base corner to the axis.
+		float gap            = 0.0f; ///< Between arrow, label and icon.
+		float edge           = 0.0f; ///< The arrow tip's distance from the screen edge.
+		float outline        = 0.0f; ///< Width of the dark outline and the text shadow.
 	};
 
+	/// The locator sizes for a font size. Every target gets the same disc.
 	inline Metrics MetricsFor(float fontSize)
 	{
 		Metrics m;
@@ -181,23 +189,25 @@ namespace GoToItemPinsMath
 		return m;
 	}
 
-	// Where each part goes. (dirX, dirY) is the unit vector the arrow points along.
+	/// Where each part of a locator goes, in screen pixels. (dirX, dirY) is the unit vector the arrow points along.
 	struct Layout
 	{
 		bool  valid    = false;
-		bool  atTarget = false; // the tip sits on the target point (on screen); else on the screen edge
+		bool  atTarget = false; ///< The tip sits on the target point (on screen); else on the screen edge.
 		float dirX = 0.0f, dirY = 1.0f;
 		float tipX = 0.0f, tipY = 0.0f;
-		float baseX = 0.0f, baseY = 0.0f;                         // centre of the arrow's base
-		float labelX = 0.0f, labelY = 0.0f;                       // centre of the label; unused when there is no label
-		float iconX = 0.0f, iconY = 0.0f;                         // centre of the icon disc
-		float minX = 0.0f, minY = 0.0f, maxX = 0.0f, maxY = 0.0f; // every part, with its outline
+		float baseX = 0.0f, baseY = 0.0f;                         ///< Centre of the arrow's base.
+		float labelX = 0.0f, labelY = 0.0f;                       ///< Centre of the label; unused when there is no label.
+		float iconX = 0.0f, iconY = 0.0f;                         ///< Centre of the icon disc.
+		float minX = 0.0f, minY = 0.0f, maxX = 0.0f, maxY = 0.0f; ///< Bounds of every part, with its outline.
 	};
 
+	/// Helpers of Locate.
 	namespace detail
 	{
-		// The parts along the line from the tip back toward the icon: arrow, gap,
-		// label (its extent along the line), gap, icon. Sets the bounds too.
+		/// Places the parts along the line from the tip back toward the icon (arrow, gap, label, gap, icon) and sets the bounds. A
+		/// label with no width or height is left out.
+		/// @param dx, dy Unit vector the arrow points along.
 		inline void Place(Layout& l, float tipX, float tipY, float dx, float dy, const Metrics& m, float labelW, float labelH)
 		{
 			l.dirX              = dx;
@@ -242,11 +252,13 @@ namespace GoToItemPinsMath
 			l.maxY = y1 + m.outline;
 		}
 
+		/// Whether the layout's bounds are within a screen of this size.
 		inline bool Inside(const Layout& l, float width, float height)
 		{
 			return l.minX >= 0.0f && l.minY >= 0.0f && l.maxX <= width && l.maxY <= height;
 		}
 
+		/// Moves every part and the bounds by (dx, dy) pixels.
 		inline void Shift(Layout& l, float dx, float dy)
 		{
 			l.tipX += dx;
@@ -264,16 +276,16 @@ namespace GoToItemPinsMath
 		}
 	}
 
-	// The locator for a world point. labelW and labelH are the distance text's size
-	// in pixels (0 for no label).
-	//   On screen: the tip is on the target, the arrow points down at it, the label
-	//   is above the arrow and the icon above the label. That needs room above and
-	//   beside the target; with none, the target counts as at the edge.
-	//   Off screen, or behind the camera: the tip is where the ray from the screen
-	//   centre toward the target meets the screen edge (inset by Metrics::edge), the
-	//   arrow points out along that ray, and the label and then the icon follow it
-	//   toward the centre. The group is moved inside the screen if a corner of it
-	//   would stick out.
+	/// The locator for a world point.
+	///
+	/// On screen, the tip is on the target, the arrow points down at it, the label is above the arrow and the icon above the label.
+	/// That needs room above and beside the target; with none, the target counts as at the edge.
+	///
+	/// Off screen, or behind the camera, the tip is where the ray from the screen centre toward the target meets the screen edge (inset
+	/// by Metrics::edge), the arrow points out along that ray, and the label and then the icon follow it toward the centre. The group
+	/// is moved inside the screen if a corner of it would stick out.
+	/// @param labelW, labelH Size of the distance text in pixels; 0 for no label.
+	/// @return valid is false when Project gives none.
 	inline Layout Locate(const Pose& pose, double tx, double ty, double tz, float width, float height, const Metrics& m, float labelW,
 	                     float labelH)
 	{
@@ -319,8 +331,9 @@ namespace GoToItemPinsMath
 		return l;
 	}
 
-	// "85 m" under a kilometre, "1.2 km" up to ten, then whole kilometres. Empty for
-	// an unknown (negative or not finite) distance.
+	/// Writes a distance as "85 m" under a kilometre, "1.2 km" up to ten, then whole kilometres. An unknown (negative or not finite)
+	/// distance gives an empty string.
+	/// @param buffer Receives the text, truncated to fit; nothing is written when it is null or size is 0.
 	inline void FormatDistance(float meters, char* buffer, size_t size)
 	{
 		if (!buffer || size == 0) return;
@@ -338,9 +351,9 @@ namespace GoToItemPinsMath
 			std::snprintf(buffer, size, "%d km", static_cast<int>(meters / 1000.0f + 0.5f));
 	}
 
-	// The first character of a name, upper-cased when it is ASCII: what an icon disc
-	// shows when the target has no icon. A multi-byte UTF-8 character comes whole.
-	// Empty when the name is empty or starts with a space.
+	/// The first character of a name, what an icon disc shows when the target has no icon: upper-cased when ASCII, and a multi-byte
+	/// UTF-8 character whole.
+	/// @return Empty when the name is empty or starts with a space or control character.
 	inline std::string FirstLetter(const std::string& name)
 	{
 		if (name.empty()) return std::string();

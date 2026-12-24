@@ -1,18 +1,16 @@
 #pragma once
 
-// Which locator arrows and which full-map marks a tracked target gets, from its
-// picks and sources in the snapshot. Plain logic with no ImGui or game types, so
-// it can be unit-tested outside the game. The pins (gotoitem_pins.cpp) and the map
-// marks (gotoitem_mapmarks.cpp) both read it, so an arrow and its mark agree.
+/// @file
+/// Which locator arrows and which full-map marks a tracked target gets, from its picks and sources in the snapshot. Plain logic with no
+/// ImGui or game types, so it can be tested outside the game. The pins (gotoitem_pins.cpp) and the map marks (gotoitem_mapmarks) both
+/// read it, so an arrow and its mark agree. Safe on any thread that holds the snapshot.
 
 #include "gotoitem_state.h"
 
 namespace GoToItemPins
 {
-	// Calls emit(x, y, z, meters) for each locator arrow a target gets: one per
-	// located pick, or, when it has none, one at its nearest source (sources are
-	// nearest first). A target with neither gets no arrow. Both the pins and the map
-	// marks read this, so an arrow and its mark always agree.
+	/// Calls emit(x, y, z, meters) for each locator arrow a target gets: one per located pick, or, when no pick is located, one at its
+	/// nearest source (sources are nearest first). A target with neither gets no arrow.
 	template <class Emit>
 	inline void ForEachArrow(const GoToItemState::ItemView& item, Emit&& emit)
 	{
@@ -30,19 +28,17 @@ namespace GoToItemPins
 		}
 	}
 
-	// How a location looks on the full map. Picked and Nearest both have an arrow:
-	// Picked is a location the player ticked, Nearest the one the arrow goes to
-	// while nothing is ticked.
+	/// How a location looks on the full map. Picked and Nearest both have an arrow.
 	enum class MarkStyle
 	{
-		Plain,
-		Nearest,
-		Picked
+		Plain,   ///< Neither picked nor the arrow's target.
+		Nearest, ///< Where the arrow goes while no location is ticked.
+		Picked   ///< A location the player ticked.
 	};
 
-	// Calls emit(key, x, y, style) for every location of a target the map shows: each
-	// listed source, and each located pick the sources do not show (it dropped out
-	// of the list, and keeps its last known spot). `key` is the location key.
+	/// Calls emit(key, x, y, style) for every location of a target the map shows: each listed source, and each located pick the sources
+	/// do not show (it dropped out of the list and keeps its last known spot).
+	/// @param emit `key` is the location key.
 	template <class Emit>
 	inline void ForEachLocatedMark(const GoToItemState::ItemView& item, Emit&& emit)
 	{
@@ -70,8 +66,7 @@ namespace GoToItemPins
 		}
 	}
 
-	// Calls emit(x, y, style) for every location of a target the map shows (see
-	// ForEachLocatedMark).
+	/// Calls emit(x, y, style) for every location of a target the map shows (see ForEachLocatedMark).
 	template <class Emit>
 	inline void ForEachMark(const GoToItemState::ItemView& item, Emit&& emit)
 	{
