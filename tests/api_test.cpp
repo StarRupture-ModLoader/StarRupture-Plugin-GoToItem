@@ -224,9 +224,20 @@ static bool   IsFoggedAt(double x, double)
 {
 	return x >= g_fogFromX;
 }
+static bool g_fogReadable = true;
+static int  g_fogBegins   = 0;
+static int  g_fogEnds     = 0;
 static bool FogReadable()
 {
-	return true;
+	return g_fogReadable;
+}
+static void FogBegin()
+{
+	++g_fogBegins;
+}
+static void FogEnd()
+{
+	++g_fogEnds;
 }
 static void TickFog()
 {
@@ -235,6 +246,8 @@ static void TickFog()
 	provider.DisplayName = &DisplayName;
 	provider.IsFogged    = &IsFoggedAt;
 	provider.FogReadable = &FogReadable;
+	provider.FogBegin    = &FogBegin;
+	provider.FogEnd      = &FogEnd;
 	Camera camera;
 	camera.valid = true;
 	Instance().Tick(camera, provider);
@@ -1145,7 +1158,15 @@ int main()
 			TickFog();
 			GoToSource list[8];
 			CHECK(api->ListSources("Iron", list, sizeof(GoToSource), 8) == 2 && !find(list, 2, 3));
+			g_fogBegins = g_fogEnds = 0;
 			CHECK(api->ListTargetSources(GOTO_KIND_MAP, "poi.Cave", list, sizeof(GoToSource), 8, &count) == GOTO_OK && count == 2);
+			CHECK(g_fogBegins == 1 && g_fogEnds == 1);
+
+			// fog that cannot be read leaves the list whole, and the bracket still closes
+			g_fogReadable = false;
+			CHECK(api->ListTargetSources(GOTO_KIND_MAP, "poi.Cave", nullptr, 0, 0, &count) == GOTO_OK && count == 3);
+			CHECK(g_fogBegins == 2 && g_fogEnds == 2);
+			g_fogReadable = true;
 
 			// off the game thread the fog is not read, so nothing is filtered
 			uint32_t    offCount = 0;

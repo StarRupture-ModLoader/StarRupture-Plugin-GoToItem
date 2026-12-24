@@ -204,8 +204,9 @@ namespace GoToItemState
 		/// caller's lease has not run out).
 		void (*CopyBrowseRows)(std::vector<BrowseRow>& out) = nullptr;
 		/// "Hide locations in fog": whether the player's fog can be read right now, and
-		/// whether a world point (x, y) is in it. Game thread. FogReadable is asked at
-		/// most once a tick and only while the option is on; IsFogged only while it returned true.
+		/// whether a world point (x, y) is in it. Game thread. Tick asks FogReadable at
+		/// most once, DropFogged once per list, both only while the option is on. IsFogged
+		/// is asked only while FogReadable returned true.
 		bool (*FogReadable)()                = nullptr;
 		bool (*IsFogged)(double x, double y) = nullptr;
 		/// Optional pair around a run of the two above, so the run shares one look at the
