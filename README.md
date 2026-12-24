@@ -25,11 +25,11 @@ A StarRupture plugin built on the StarRupture ModLoader. Search for an item, a b
    ![The full map with tracked targets: each location's mark is the item's icon on a circle in its color](images/gti-map.jpg)
 
 5. A target points at its nearest location. To point at others, click **Locations** on its row in the Tracked list. Each location has a checkbox: tick as many as you like and each gets its own locator and map mark. **Only** picks one location and drops the rest. Tick **Nearest** to go back. Each pick counts toward the 64. Picks last the session: they are not saved, and a plugin reload drops them.
-6. Three settings are on the **Config** tab of the Mod Loader window. **Hide locations in fog** (on by default) leaves out locations in parts of the map you have not explored yet. They get no locator, no map mark and do not count as the nearest. They come back as you uncover the map. Turn it off to see every location. When the game does not give the plugin your map fog, nothing is hidden. In multiplayer the server picks the 16 nearest locations before the fog is applied, so a target whose 16 nearest are all in fog shows no location. **Tracker size (%)** (50 to 200, 100 by default) scales the whole locator: icon, arrow and distance. **Auto height** (on by default) makes the window's height follow its content. Turn it off to drag the bottom edge or a corner and keep the height you set. With it on, only the right edge drags, for the width.
+6. Three other settings are on the **Config** tab of the Mod Loader window. **Hide locations in fog** (on by default) leaves out locations in parts of the map you have not explored yet. They get no locator, no map mark and do not count as the nearest. They come back as you uncover the map. Turn it off to see every location. When the game does not give the plugin your map fog, nothing is hidden. In multiplayer the server picks the 16 nearest locations before the fog is applied, so a target whose 16 nearest are all in fog shows no location. **Tracker size (%)** (50 to 200, 100 by default) scales the whole locator: icon, arrow and distance. **Auto height** (on by default) makes the window's height follow its content. Turn it off to drag the bottom edge or a corner and keep the height you set. With it on, only the right edge drags, for the width.
 
 ### Turning parts off
 
-The same Config tab has a **Features** section with seven switches, all on by default. A change applies right away, with no reload. Turning a part off deletes nothing you have saved.
+The same Config tab has a **Features** section with seven switches, all on by default. A change applies within a few seconds, with no reload. Turning a part off deletes nothing you have saved.
 
 | Switch | Turned off |
 |---|---|
@@ -37,13 +37,15 @@ The same Config tab has a **Features** section with seven switches, all on by de
 | `MapMarks` | No marks on the full map, no **Ctrl+click** and no map hint. |
 | `CargoReceivers` | Cargo Receivers are not listed. |
 | `StandingMachines` | Machines that are full, idle or stalled are not listed for that reason. |
-| `MapEntries` | Buildings, points of interest, dead bodies, drones, map pins and other players are not listed. Ones you already track stay in the Tracked list with no location. |
-| `OreDeposits` | Ore deposits are not listed. Ore you already track stays in the Tracked list with no location. |
+| `MapEntries` | Buildings, points of interest, dead bodies, drones, map pins and other players are not listed, and **Ctrl+click** on their map icons does nothing. Ones you already track stay in the Tracked list with no location, marker or map mark. |
+| `OreDeposits` | Ore deposits are not listed. Ore you already track stays in the Tracked list with no location, marker or map mark. |
 | `PublicApi` | Other mods cannot ask Go to Item for anything, so their Go buttons hide. Its own window works as usual, and places they already marked stay until you untick them. |
 
-Item sources have no switch, so machines that finished a craft this session stay listed, whatever `StandingMachines` says.
+Locations you ticked under **Locations** come back when you turn `MapEntries` or `OreDeposits` on again. A ticked Cargo Receiver or full, idle or stalled machine keeps its marker and map mark while its switch is off, until you untick it.
 
-A dedicated server has three of these: `CargoReceivers`, `StandingMachines` and `PublicApi`. With one of the first two off on the server, or on a host, nobody who joins gets those locations. With it on there, you see them even if your own switch is off. `PublicApi` on a server only affects other mods running on the server.
+Machines that make an item are always listed, so one that finished a craft this session stays listed even with `StandingMachines` off.
+
+A dedicated server has three of these: `CargoReceivers`, `StandingMachines` and `PublicApi`. With one of the first two off on the server, or on a host, nobody who joins gets those locations, apart from ones already ticked. With it on there, you see them even if your own switch is off. `PublicApi` on a server only affects other mods running on the server.
 
 ### What you can track
 

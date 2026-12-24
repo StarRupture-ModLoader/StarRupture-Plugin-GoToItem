@@ -1,6 +1,6 @@
 Next
 Go to item Next:
-- New Features settings: seven switches, all on by default, turn off the screen markers, map marks and Ctrl+click, Cargo Receivers, full or idle machines, map entries, ore deposits or other mods' requests. Changes apply right away.
+- New Features settings: seven switches, all on by default, turn off the screen markers, map marks and Ctrl+click, Cargo Receivers, full or idle machines, map entries, ore deposits or other mods' requests. Changes apply within a few seconds.
 - A dedicated server has three of them: Cargo Receivers, full or idle machines, and other mods' requests.
 - For mod authors: with other mods' requests switched off, calls give GOTO_OFF; a map or ore target whose switch is off gives GOTO_FEATURE_OFF.
 
