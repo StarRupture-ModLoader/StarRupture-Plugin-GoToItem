@@ -1,3 +1,10 @@
+/// @file
+/// Adds the map click hint to the game's full map (see gotoitem_maphint.h). The hint is one of the game's own input
+/// hint widgets (the key icon and its text). Everything about the game's widgets is read by name through the loader
+/// (PluginLazyField). The one game call, the icon refresh, is found by name and called through ProcessEvent, so no
+/// per-build row and none of the SDK's wrapper code is linked in.
+/// @note Everything here runs on the game thread.
+
 #include "gotoitem_maphint.h"
 
 #if !defined(MODLOADER_SERVER_BUILD)
@@ -13,12 +20,6 @@
 #include "WBP_MapMenu_classes.hpp"
 
 #include <string>
-
-// The hint is one more of the game's own input hint widgets (the key icon and its
-// text), put in the panel the map's other hints sit in. Everything about the game's
-// widgets is read by name through the loader (PluginLazyField); the one game call,
-// the icon refresh, is found by name and called through ProcessEvent, so no per-build
-// row and none of the SDK's wrapper code is linked in.
 
 namespace GoToItemMapHint
 {
@@ -43,8 +44,8 @@ namespace GoToItemMapHint
 		ObjectRef<SDK::UUserWidget>             g_row;
 		bool                                    g_logged = false; // one line per session
 
-		// A box slot's layout, kept by value: the vertical and the horizontal box slot
-		// carry the same four settings.
+		/// A box slot's layout, kept by value: the vertical and the horizontal box slot carry the same four
+		/// settings.
 		struct SlotLayout
 		{
 			bool                      valid = false;
@@ -54,6 +55,8 @@ namespace GoToItemMapHint
 			SDK::EVerticalAlignment   vertical{};
 		};
 
+		/// Reads a box slot's layout.
+		/// @return `valid` false when the slot is null or not a vertical or horizontal box slot.
 		SlotLayout LayoutOf(const SDK::UPanelSlot* slot)
 		{
 			SlotLayout layout;
@@ -71,6 +74,7 @@ namespace GoToItemMapHint
 			return layout;
 		}
 
+		/// Writes the four layout settings to a box slot.
 		template <class BoxSlot>
 		void ApplyTo(BoxSlot* mine, const SlotLayout& layout)
 		{
@@ -80,6 +84,7 @@ namespace GoToItemMapHint
 			mine->SetVerticalAlignment(layout.vertical);
 		}
 
+		/// Gives a slot the copied layout. Does nothing for a null slot, an invalid layout or another kind of slot.
 		void Apply(SDK::UPanelSlot* slot, const SlotLayout& layout)
 		{
 			if (!slot || !layout.valid) return;
@@ -89,14 +94,16 @@ namespace GoToItemMapHint
 				ApplyTo(static_cast<SDK::UHorizontalBoxSlot*>(slot), layout);
 		}
 
-		// ASCII only: both texts come from literals in this plugin.
+		/// Makes game text from a string.
+		/// @pre The string is ASCII; both texts used here come from literals in this plugin.
 		SDK::FText TextOf(const std::string& text)
 		{
 			const std::wstring wide(text.begin(), text.end());
 			return SDK::UKismetTextLibrary::Conv_StringToText(SDK::FString(wide.c_str()));
 		}
 
-		// The hint already in the map's bar to copy: not null and in a panel.
+		/// A hint already in the map's bar, to copy.
+		/// @return The first of the known hints that is there and in a panel, or null.
 		Widget* FindModel(const IPluginObjectProperties* properties, SDK::UCrUW_MapMenu* map)
 		{
 			PluginLazyField<Widget*>* const candidates[] = { &g_placeMarker, &g_centerOnPlayer, &g_zoomIn };
@@ -108,22 +115,23 @@ namespace GoToItemMapHint
 			return nullptr;
 		}
 
-		// The refresh that makes the widget draw its icon from the key set on it. Found by
-		// name; null when the game has no such function.
+		/// The function that makes a hint widget draw its icon from the key set on it. Found by name.
+		/// @return Null when the class is null or the game has no such function.
 		SDK::UFunction* RefreshFunction(SDK::UClass* hintClass)
 		{
 			return hintClass ? hintClass->GetFunction("CrUW_AdvanceInputActionWidget", "OnInputSettingsApplied") : nullptr;
 		}
 
+		/// Calls the icon refresh on a hint widget.
+		/// @pre Both are non-null.
 		void Refresh(Widget* widget, SDK::UFunction* func)
 		{
 			widget->ProcessEvent(func, nullptr);
 		}
 
-		// Adds the hint to the menu's bar. Empty on success, else why not (the map then
-		// simply has no hint). The checks that need no widget come before one is created;
-		// the rest come before it is attached, so a widget that fails them is never shown
-		// and nothing keeps it alive.
+		/// Adds the hint to the menu's bar. The checks that need no widget come before one is created, and the rest
+		/// before it is attached, so a widget that fails them is never shown and nothing keeps it alive.
+		/// @return An empty string on success, else why not; the map then simply has no hint.
 		std::string AddHint(SDK::UCrUW_MapMenu* map)
 		{
 			IPluginHooks*                  hooks      = GetHooks();
@@ -198,6 +206,8 @@ namespace GoToItemMapHint
 		}
 	}
 
+	/// Looks up the open map and adds its hint if due. A failure is recorded for that menu, so it is not retried
+	/// every tick, and logged once per session.
 	void Tick()
 	{
 		SDK::UCrUW_MapMenu* map = GoToItemMapOverlay::ActiveLocalMap();
@@ -217,9 +227,9 @@ namespace GoToItemMapHint
 		g_logged = true;
 	}
 
-	// The row is taken out only while a map is open: a closed menu may already be in the
-	// garbage collector's purge, where a call on it is fatal. With no map open the state
-	// is kept, so the same menu opened again is not given a second row.
+	/// The row is taken out only while a map is open: a closed menu may already be in the garbage collector's
+	/// purge, where a call on it is fatal. With no map open the state is kept, so the same menu opened again is not
+	/// given a second row.
 	void Off()
 	{
 		if (!GoToItemMapOverlay::ActiveLocalMap()) return;
@@ -228,6 +238,7 @@ namespace GoToItemMapHint
 		g_once.Reset();
 	}
 
+	/// Off the game thread it only forgets the weak references.
 	void Shutdown(bool onGameThread)
 	{
 		if (onGameThread) Off();
