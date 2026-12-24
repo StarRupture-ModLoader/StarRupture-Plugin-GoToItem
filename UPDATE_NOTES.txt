@@ -4,6 +4,8 @@ Go to item 0.1.2:
 - The whole window scrolls as one when it is taller than the screen or than the height you set; the Tracking list no longer scrolls on its own. The grip on the right edge lights up when you point at it.
 - Lighter on the game while the map or the Go to Item window is open.
 - Tracked things and their colors no longer go missing when the game spells a name with different capitals than it did last time.
+- "Hide locations in fog" now also covers lists for items you aren't tracking. With the setting on, buildings whose known locations are all in fog can't be tracked from Codex until one is uncovered.
+- In multiplayer, 0.1.1 and 0.1.2 now work together. This needs ModLoader 1.27.0 or newer on both the player's side and the server; otherwise, update Go to Item on both.
 
 0.1.1
 Go to item 0.1.1:

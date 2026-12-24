@@ -25,7 +25,7 @@ A StarRupture plugin built on the StarRupture ModLoader. Search for an item, a b
    ![The full map with tracked targets: each location's mark is the item's icon on a circle in its color](images/gti-map.jpg)
 
 5. A target points at its nearest location. To point at others, click **Locations** on its row in the Tracked list. Each location has a checkbox: tick as many as you like and each gets its own locator and map mark. **Only** picks one location and drops the rest. Tick **Nearest** to go back. Each pick counts toward the 64. Picks last the session: they are not saved, and a plugin reload drops them.
-6. Three settings are on the **Config** tab of the Mod Loader window. **Hide locations in fog** (on by default) leaves out locations in parts of the map you have not explored yet. They get no locator, no map mark and do not count as the nearest. They come back as you uncover the map. Turn it off to see every location. When the game does not give the plugin your map fog, nothing is hidden. In multiplayer the server picks the 16 nearest locations before the fog is applied, so a target whose 16 nearest are all in fog shows no location. **Tracker size (%)** (50 to 200, 100 by default) scales the whole locator: icon, arrow and distance. **Auto height** (on by default) makes the window's height follow its content. Turn it off to drag the bottom edge or a corner and keep the height you set. With it on, only the right edge drags, for the width.
+6. Three settings are on the **Config** tab of the Mod Loader window. **Hide locations in fog** (on by default) leaves out locations in parts of the map you have not explored yet. They get no locator, no map mark and do not count as the nearest. They come back as you uncover the map. Turn it off to see every location. It also covers lists for items you aren't tracking. With the setting on, buildings whose known locations are all in fog can't be tracked from Codex until one is uncovered. When the game does not give the plugin your map fog, nothing is hidden. In multiplayer the server picks the 16 nearest locations before the fog is applied, so a target whose 16 nearest are all in fog shows no location. **Tracker size (%)** (50 to 200, 100 by default) scales the whole locator: icon, arrow and distance. **Auto height** (on by default) makes the window's height follow its content. Turn it off to drag the bottom edge or a corner and keep the height you set. With it on, only the right edge drags, for the width.
 
 ### What you can track
 
@@ -42,6 +42,8 @@ A machine shows up when it is set to make the item or holds it in its output, wh
 ## Multiplayer
 
 The host or dedicated server needs Go to Item too. If the server does not have Go to Item, or has it turned off, your tracked items show "Server needs Go to Item" in place of their location (only tracked items; the search list and map and ore entries are unchanged). Items come from the server: your client sends the items you track, and the server answers with where they are. When an item is in more than 16 places, you get the 16 nearest to you, plus the one you picked. Because the server answers only for tracked items, an item you have not ticked shows no distance in the search list. Map entries and ore deposits are found on your own game, with no help from the server. A joined client lists the ore its own game has loaded, which is the area around it. On a dedicated server, use the server download from the release page (`GoToItem-Server.dll`, saved as `GoToItem.dll` in the server's `Plugins\` folder). It has no window of its own.
+
+0.1.1 and 0.1.2 work together when the player's side and the server both run ModLoader 1.27.0 or newer. Otherwise, update Go to Item on both.
 
 ---
 
@@ -82,7 +84,7 @@ void DrawGo(IModLoaderImGui* imgui)                  // UI callback: no Go to It
 }
 ```
 
-Take the table again for each use and do not keep it: a reload frees the DLL it points into. `ResultToString` gives a short reason for a non-OK result. The header explains the rest, including how to mark a single place with `TrackPlace`.
+Take the table again for each use and do not keep it: a reload frees the DLL it points into. `ListTargetSources` is game thread only, as the header says, and **Hide locations in fog** applies to its list, tracked or not. `ResultToString` gives a short reason for a non-OK result. The header explains the rest, including how to mark a single place with `TrackPlace`.
 
 ### Showing the search list
 
