@@ -32,6 +32,8 @@ BreakTemplateDeclarations: Yes
 IncludeBlocks: Preserve
 # Never: include order matters in places (SDK headers, pre-includes), so no sorting.
 SortIncludes: Never
+# Using declarations stay where they are too: formatting changes layout only.
+SortUsingDeclarations: Never
 ReflowComments: false
 # Whitespace-only formatting: never add namespace-end comments or split string literals.
 FixNamespaceComments: false
