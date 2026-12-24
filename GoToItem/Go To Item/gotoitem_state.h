@@ -97,8 +97,7 @@ namespace GoToItemState
 		float                 nearestMeters = -1.0f;
 		/// Nearest first, at most GOTOITEM_MAX_SOURCES_PER_ITEM; every listed pick is in it (up to the cap), flagged
 		/// GOTO_SOURCE_SELECTED.
-		std::vector<SourceView>
-			sources;
+		std::vector<SourceView> sources;
 	};
 
 	/// A tracked target of kind MAP or ORE as the config keeps it. Items and places are not stored this way. `world` is the tag of the
@@ -149,7 +148,7 @@ namespace GoToItemState
 	/// Reads a Tracked.Targets value back. See FormatTargets for the format.
 	/// @param text  the config value; null gives an empty list.
 	/// @param out   replaced with the targets that could be read.
-	void        ParseTargets(const char* text, std::vector<TargetRef>& out);
+	void ParseTargets(const char* text, std::vector<TargetRef>& out);
 
 	/// A colour the user picked for an item. Kept per item key, whether or not the
 	/// item is tracked; only SetColor with 0 removes it.
@@ -194,8 +193,8 @@ namespace GoToItemState
 	{
 		void (*GetSources)(uint32_t kind, const std::string& key, std::vector<SourceData>& out) = nullptr;
 		/// The name to show for a target. An empty answer makes Tick show the key instead.
-		std::string (*DisplayName)(uint32_t kind, const std::string& key)                       = nullptr;
-		uint32_t (*IconId)(uint32_t kind, const std::string& key)                               = nullptr; ///< PluginImageId, 0 = none
+		std::string (*DisplayName)(uint32_t kind, const std::string& key) = nullptr;
+		uint32_t (*IconId)(uint32_t kind, const std::string& key)         = nullptr; ///< PluginImageId, 0 = none
 		/// Rows for the browse list (name, icon, nearest distance); State sets `tracked`
 		/// and rounds the distance to whole metres. Called on the game thread, at most
 		/// once a second, only while the window wants the list.
@@ -316,7 +315,7 @@ namespace GoToItemState
 		bool HasRoom() const;
 
 		/// @return the counter of the newest published snapshot. It moves when anything but a distance changes. Any thread.
-		uint32_t                        ChangeCounter() const { return m_changeCounter.load(std::memory_order_acquire); }
+		uint32_t ChangeCounter() const { return m_changeCounter.load(std::memory_order_acquire); }
 		/// @return the last published snapshot, never null, empty before the first Tick. Any thread; hold the pointer as long as needed.
 		std::shared_ptr<const Snapshot> GetSnapshot() const;
 
@@ -381,19 +380,19 @@ namespace GoToItemState
 
 		/// Starts somewhere that moves between loads of the DLL, so a counter value a
 		/// caller cached before a RELOAD is not seen again.
-		static uint32_t            SeedCounter();
+		static uint32_t SeedCounter();
 		/// Applies one command to a model; the queue check and Tick both use it.
 		/// @param model    changed in place.
 		/// @param command  the command.
 		/// @param changed  set to whether the model changed.
 		/// @return the GOTO_* result the API gives back.
-		static int32_t             Apply(Model& model, const Command& command, bool& changed);
+		static int32_t Apply(Model& model, const Command& command, bool& changed);
 		/// @return the entry of that kind and key (letter case ignored), or entries.end().
 		static EntryList::iterator FindEntry(EntryList& entries, uint32_t kind, const std::string& key);
 		/// @return the palette slot with the fewest trackers on it, the item's preferred one (from HashKey) on a tie.
-		static int                 FreeSlot(const EntryList& entries, const std::string& itemKey);
+		static int FreeSlot(const EntryList& entries, const std::string& itemKey);
 		/// @return the number of trackers: an entry with no picks counts as one, otherwise each pick counts.
-		static int                 Count(const EntryList& entries);
+		static int Count(const EntryList& entries);
 
 		mutable std::mutex   m_queueMutex;
 		Model                m_projected; ///< the set once the queue is applied; picks not kept
