@@ -1,16 +1,15 @@
+/// @file
+/// Marks on the game's full map for every listed location of every tracked target: the icon (or the name's first
+/// letter) on a big coloured circle with a light outline ring, placed with the map overlay helper. The locations
+/// that have a locator arrow are drawn bigger (see GoToItemPins::MarkStyle): ticked ones with an extra ring, and
+/// the nearest one while nothing is ticked.
+/// Tick (game thread) samples the map transform; Render (render thread) draws.
+/// Ctrl+click on the open full map changes what is tracked (kClickCombo). On one of the marks it toggles that
+/// location's arrow; on a game icon it tracks that spot as a place. Render notices the click, and Tick decides and
+/// applies it with the map transform it has just sampled. The deciding is plain logic (GoToItemMapClick) with no
+/// game types, so it is unit-tested outside the game.
+/// @note Client build only.
 #pragma once
-
-// Marks on the game's full map for every listed location of every tracked target: the
-// icon (or the name's first letter) on a big coloured circle with a light outline ring, placed with the
-// SDK's map overlay helper. The locations that have a locator arrow are drawn bigger
-// (see GoToItemPins::MarkStyle): ticked ones with an extra ring, the nearest one while nothing is ticked. Tick (game thread) samples the map transform from
-// the snapshot; Render (render thread) draws. Client build only.
-//
-// Ctrl+click on the open full map changes what is tracked (kClickCombo). On one of our
-// marks it toggles that location's arrow; on a game icon it tracks that spot as a place.
-// Render notices the click, Tick decides and applies it with the map transform it has
-// just sampled. The deciding is plain logic (GoToItemMapClick) with no game types, so
-// it can be unit-tested outside the game.
 
 #include "gotoitem_pins_plan.h"
 #include "gotoitem_state.h"
@@ -30,22 +29,23 @@ namespace SDK
 
 namespace GoToItemMapClick
 {
-	// The click that acts on the map, one place to change it (the loader's key name form).
+	/// The click that acts on the map, in the loader's key name form.
 	constexpr const char* kClickCombo = "Ctrl+LeftMouseButton";
 
-	constexpr float  kRadius        = 15.0f; // a mark's radius in widget units
-	constexpr float  kArrowFactor   = 1.3f;  // a mark with an arrow is this much bigger
-	constexpr double kNoticeSeconds = 2.0;   // how long the cap text stays beside the cursor
+	constexpr float  kRadius        = 15.0f; ///< a mark's radius in widget units
+	constexpr float  kArrowFactor   = 1.3f;  ///< a mark with an arrow is this much bigger
+	constexpr double kNoticeSeconds = 2.0;   ///< how long the cap text stays beside the cursor
 
-	// The map as the sampled snapshot has it: pixel = origin + world * scale.
+	/// The map as the sampled snapshot has it: pixel = origin + world * scale.
 	struct View
 	{
-		double originX = 0.0, originY = 0.0;
-		double scale = 0.0;  // pixels per world unit
-		float  dpi   = 1.0f; // pixels per widget unit
+		double originX = 0.0, originY = 0.0; ///< pixel of the world origin
+		double scale = 0.0;                  ///< pixels per world unit
+		float  dpi   = 1.0f;                 ///< pixels per widget unit
 	};
 
-	// The world point under a pixel; false while the scale is unusable.
+	/// The world point under a pixel.
+	/// @return False, with the outputs untouched, when the view's scale is not positive.
 	inline bool ToWorld(const View& view, float px, float py, double* wx, double* wy)
 	{
 		if (!(view.scale > 0.0)) return false;
@@ -54,13 +54,15 @@ namespace GoToItemMapClick
 		return true;
 	}
 
-	// A mark's radius in world units: what Render draws, so a click and the picture agree.
+	/// A mark's radius in world units. It is what Render draws, so a click and the picture agree.
+	/// @param arrow True for a mark with a locator arrow, which is drawn bigger.
+	/// @pre view.scale is positive.
 	inline double MarkRadiusWorld(const View& view, bool arrow)
 	{
 		return static_cast<double>(kRadius) * view.dpi * (arrow ? kArrowFactor : 1.0f) / view.scale;
 	}
 
-	// A game map icon the scan found, with the category it belongs to.
+	/// A game map icon the scan found, with the category it belongs to.
 	struct Entry
 	{
 		std::string               categoryKey;
@@ -68,8 +70,10 @@ namespace GoToItemMapClick
 		GoToItemState::SourceData source;
 	};
 
+	/// What a click on the map asks for.
 	struct Action
 	{
+		/// The kind of change.
 		enum class Op
 		{
 			None,
@@ -80,18 +84,19 @@ namespace GoToItemMapClick
 			TrackPlace
 		};
 		Op          op   = Op::None;
-		uint32_t    kind = GOTO_KIND_ITEM; // the target's kind (AddPick, RemovePick, Untrack)
-		std::string itemKey;               // the target key; for UntrackPlace the decimal place key
-		uint64_t    sourceKey = 0;         // AddPick, RemovePick: the location
-		std::string name;                  // TrackPlace
+		uint32_t    kind = GOTO_KIND_ITEM; ///< the target's kind (AddPick, RemovePick, Untrack)
+		std::string itemKey;               ///< the target key; for UntrackPlace the decimal place key
+		uint64_t    sourceKey = 0;         ///< AddPick, RemovePick: the location
+		std::string name;                  ///< TrackPlace: the new place's name
 		double      x = 0.0, y = 0.0, z = 0.0;
 	};
 
-	// The mark under the point. The one drawn on top wins: picked over nearest over
-	// plain (the draw order), the closest centre within a style. A picked mark is
-	// removed as a pick, or its target is untracked when it is the last pick; a nearest
-	// mark has no pick to remove, so its target is untracked; a plain one is added as
-	// a pick. A place is untracked through the places module.
+	/// The action for the mark under a world point. The mark drawn on top wins: picked over nearest over plain,
+	/// then the closest centre within a style. A picked mark is removed as a pick, or its target is untracked when
+	/// it is the last pick. A nearest mark has no pick to remove, so its target is untracked. A plain mark is added
+	/// as a pick. A place is untracked through the places module.
+	/// @return Op::None when no mark is under the point.
+	/// @pre view.scale is positive.
 	inline Action HitMark(const View& view, double wx, double wy, const std::vector<GoToItemState::ItemView>& items)
 	{
 		Action best;
@@ -129,7 +134,10 @@ namespace GoToItemMapClick
 		return best;
 	}
 
-	// The game icon nearest the point, within a plain mark's radius: track that spot.
+	/// The action for the game icon nearest the point, within a plain mark's radius: track that spot.
+	/// @return TrackPlace named after the icon, or after its category when the icon has no name; Op::None when no
+	///   icon is near.
+	/// @pre view.scale is positive.
 	inline Action HitEntry(const View& view, double wx, double wy, const std::vector<Entry>& entries)
 	{
 		const double reach    = MarkRadiusWorld(view, false);
@@ -156,8 +164,10 @@ namespace GoToItemMapClick
 		return a;
 	}
 
-	// What a click at pixel (px, py) does. Our marks come first; the game's icons are
-	// asked for (getEntries fills the vector) only when no mark is under the point.
+	/// What a click at a pixel does. The tracker's marks come first; the game's icons are looked at only when no
+	/// mark is under the point.
+	/// @param getEntries Fills the vector with the game's icons. It is called only when needed, and may be empty.
+	/// @return Op::None for a miss or an unusable view.
 	inline Action Decide(const View& view, float px, float py, const std::vector<GoToItemState::ItemView>& items,
 	                     const std::function<void(std::vector<Entry>&)>& getEntries)
 	{
@@ -170,8 +180,9 @@ namespace GoToItemMapClick
 		return HitEntry(view, wx, wy, entries);
 	}
 
-	// Sends the part of an action the state can do (a pick or an untrack); the places
-	// module does the rest. The state's own result, GOTO_BAD_ARGUMENT for the others.
+	/// Submits the part of an action the state can do: adding or removing a pick, and untracking. The places module
+	/// does the rest.
+	/// @return The state's result, or GOTO_BAD_ARGUMENT for any other action.
 	inline int32_t ApplyToState(GoToItemState::State& state, const Action& action)
 	{
 		GoToItemState::Command command;
@@ -188,13 +199,14 @@ namespace GoToItemMapClick
 		return state.Submit(command);
 	}
 
-	// The cap text: shown beside the cursor for kNoticeSeconds after a click the cap
-	// refused, and logged once until a click works again. `now` is seconds on any
-	// steady clock. OnResult runs on the game thread, Visible on the render thread.
+	/// The notice for a click the tracked limit refused: shown beside the cursor for kNoticeSeconds, and logged
+	/// once until a click works again. `now` is seconds on any steady clock.
+	/// @note OnResult runs on the game thread, Visible on the render thread.
 	class CapNotice
 	{
 	public:
-		// True when the caller should write the log line (the first refusal since a click worked).
+		/// Takes the result of a click.
+		/// @return True when the caller should write the log line: the first refusal since a click worked.
 		bool OnResult(int32_t result, double now)
 		{
 			if (result == GOTO_TRACKED_LIMIT)
@@ -205,11 +217,13 @@ namespace GoToItemMapClick
 			if (result >= 0) m_logged.store(false);
 			return false;
 		}
+		/// True while the notice should be drawn.
 		bool Visible(double now) const
 		{
 			const double at = m_shownAt.load();
 			return at >= 0.0 && now >= at && now - at < kNoticeSeconds;
 		}
+		/// Hides the notice and lets the next refusal be logged.
 		void Reset()
 		{
 			m_shownAt.store(-1.0);
@@ -224,9 +238,20 @@ namespace GoToItemMapClick
 
 namespace GoToItemMapMarks
 {
+	/// Keeps `self`, clears the fault and log state, and registers the map-open callback.
+	/// @note Call from PluginInit.
 	void Init(IPluginSelf* self);
-	// onGameThread is false at process exit or an off-thread unload: then touch no UObject.
+	/// Removes the hint, unregisters the map callback and drops the marks.
+	/// @param onGameThread False at process exit or an off-thread unload, when no UObject may be touched.
 	void Shutdown(IPluginSelf* self, bool onGameThread);
+	/// Samples the map, keeps the hint up to date, applies a waiting click and copies the marks for Render. Clears
+	/// the marks while the feature is off or no map is open. After a fault reading the map it stays off until
+	/// RELOAD.
+	/// @param world, deltaSeconds Not used.
+	/// @note Game thread only.
 	void Tick(SDK::UWorld* world, float deltaSeconds);
+	/// Draws the last sampled marks and the cap notice, and records a Ctrl+click on the map for the next Tick.
+	/// Draws nothing while no map was sampled or every feature is off.
+	/// @note Render thread. Touches no UObject.
 	void Render(IModLoaderImGui* imgui);
 }

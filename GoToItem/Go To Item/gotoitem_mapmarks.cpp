@@ -1,3 +1,11 @@
+/// @file
+/// The map marks' tick and render (see gotoitem_mapmarks.h). The map itself is the overlay helper's job
+/// (gotoitem_map_overlay.h): the transform, the active-map check, the checks against the game's own markers,
+/// clipping and dpi. This file decides what to draw where and acts on clicks.
+/// Tick (game thread) samples the map and copies the tracked sources into plain data. Render (render thread) copies
+/// that under the mutex and places each source with the sampled transform, so a mark follows a pan or zoom on the
+/// frame it happens. No UObject pointer is kept past the tick.
+
 #include "gotoitem_mapmarks.h"
 
 #if !defined(MODLOADER_SERVER_BUILD)
@@ -18,19 +26,11 @@
 #include <string>
 #include <vector>
 
-// The map itself is the SDK helper's job: the transform, the active-map check,
-// the checks against the game's own markers, clipping and dpi. This file only
-// decides what to draw where.
-//
-// Tick (game thread) samples the map and copies the tracked sources into
-// plain data. Render (render thread) copies that under the mutex and places
-// each source with the sampled transform, so a mark follows a pan or zoom on
-// the frame it happens. No UObject pointer outlives the tick.
-
 namespace GoToItemMapMarks
 {
 	namespace
 	{
+		/// One mark to draw, as plain data.
 		struct Mark
 		{
 			double                  worldX = 0.0, worldY = 0.0;
@@ -40,13 +40,14 @@ namespace GoToItemMapMarks
 			GoToItemPins::MarkStyle style = GoToItemPins::MarkStyle::Plain;
 		};
 
+		/// What Tick hands to Render.
 		struct Shared
 		{
 			GoToItemMapOverlay::Snapshot map{}; // map.valid false = draw nothing
 			std::vector<Mark>            marks;
 		};
 
-		// A Ctrl+click Render saw on the map, waiting for the next Tick to act on it.
+		/// A Ctrl+click Render saw on the map, waiting for the next Tick to act on it.
 		struct Click
 		{
 			bool  pending = false;
@@ -67,12 +68,14 @@ namespace GoToItemMapMarks
 		using GoToItemMapClick::kArrowFactor;
 		constexpr unsigned kRingColor = 0xFFF2F2F2;
 
+		/// Seconds on the steady clock, for the cap notice.
 		double NowSeconds()
 		{
 			return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 		}
 
-		// Null on a loader or build without the image library.
+		/// The loader's image library.
+		/// @return Null before Init, or on a loader or build without the library.
 		IPluginImages* Images()
 		{
 			IPluginSelf*  self  = g_self;
@@ -80,6 +83,7 @@ namespace GoToItemMapMarks
 			return hooks ? hooks->Images : nullptr;
 		}
 
+		/// Drops the marks, any waiting click and the cap notice, so Render draws nothing.
 		void Clear()
 		{
 			std::lock_guard<std::mutex> guard(g_lock);
@@ -89,14 +93,16 @@ namespace GoToItemMapMarks
 			g_capNotice.Reset();
 		}
 
-		// Where a click may act. With "Hide locations in fog" on, an icon the player has
-		// not uncovered yet is not clickable. Game thread (called from the tick).
+		/// Whether a click may act on an icon there: with "Hide locations in fog" on, an icon the player has not
+		/// uncovered is not clickable.
+		/// @note Game thread only.
 		bool EntryClickable(double x, double y)
 		{
 			return !(GoToItemState::Instance().HideFogged() && GoToItemFog::Readable() && GoToItemFog::IsFogged(x, y));
 		}
 
-		// Every game map icon the scan has, for the click's hit test.
+		/// Appends every clickable game map icon the scan has, for the click's hit test.
+		/// @note Game thread only.
 		void GatherEntries(std::vector<GoToItemMapClick::Entry>& out)
 		{
 			std::vector<GoToItemMapScan::Category> categories;
@@ -118,7 +124,9 @@ namespace GoToItemMapMarks
 			}
 		}
 
-		// Does the action; the result is what the player sees (the cap text).
+		/// Carries out a click's action, through the places module or the state.
+		/// @return A GoToResult; the cap notice is shown from it.
+		/// @note Game thread only.
 		int32_t Execute(const GoToItemMapClick::Action& action)
 		{
 			using Op = GoToItemMapClick::Action::Op;
@@ -147,8 +155,8 @@ namespace GoToItemMapMarks
 			}
 		}
 
-		// Render thread: a Ctrl+click on the map canvas, not on one of our windows, is
-		// handed to the next Tick.
+		/// Hands a Ctrl+click on the map canvas, not on one of the loader's windows, to the next Tick.
+		/// @note Render thread.
 		void DetectClick(IModLoaderImGui* ui, const GoToItemMapOverlay::Snapshot& map)
 		{
 			if (!ui->IsMouseClicked(0, false)) return;
@@ -166,7 +174,9 @@ namespace GoToItemMapMarks
 			g_click.y       = y;
 		}
 
-		// Tick: act on the click Render left, with the map as just sampled.
+		/// Acts on the click Render left, with the map as just sampled. The click is consumed even when there is no
+		/// state snapshot.
+		/// @note Game thread only.
 		void HandleClick(const GoToItemMapOverlay::Snapshot& map, const GoToItemState::Snapshot* snapshot)
 		{
 			Click click;
@@ -195,7 +205,8 @@ namespace GoToItemMapMarks
 			}
 		}
 
-		// Render thread: the cap text beside the cursor, with a shadow like the locator labels.
+		/// Draws the cap text beside the cursor while it is due, with a shadow like the locator labels.
+		/// @note Render thread.
 		void DrawCapNotice(IModLoaderImGui* ui, float dpi)
 		{
 			if (!g_capNotice.Visible(NowSeconds())) return;
@@ -212,6 +223,7 @@ namespace GoToItemMapMarks
 		}
 	}
 
+	/// See gotoitem_mapmarks.h.
 	void Init(IPluginSelf* self)
 	{
 		g_self    = self;
@@ -220,6 +232,7 @@ namespace GoToItemMapMarks
 		GoToItemMapOverlay::Init(self);
 	}
 
+	/// See gotoitem_mapmarks.h.
 	void Shutdown(IPluginSelf* self, bool onGameThread)
 	{
 		GoToItemMapHint::Shutdown(onGameThread);
@@ -228,6 +241,7 @@ namespace GoToItemMapMarks
 		g_self = nullptr;
 	}
 
+	/// A mismatch with the game's own markers is logged once until the map reads correctly again.
 	void Tick(SDK::UWorld*, float)
 	{
 		if (g_faulted || !GoToItemFields::MapMarks.On())
@@ -292,7 +306,8 @@ namespace GoToItemMapMarks
 		g_shared.marks.swap(marks);
 	}
 
-	// Marks first, so the cap text beside the cursor is not covered by one.
+	/// Draws every mark, clipped to the map canvas. Render draws the cap text after it, so no mark covers the text.
+	/// @note Render thread.
 	static void DrawMarks(IModLoaderImGui* ui, const Shared& data)
 	{
 		IPluginImages*       images = Images();
@@ -324,6 +339,7 @@ namespace GoToItemMapMarks
 		GoToItemMapOverlay::PopClip(ui, dl);
 	}
 
+	/// Works from its own copy of what Tick shared, so the lock is not held while drawing.
 	void Render(IModLoaderImGui* ui)
 	{
 		// Off (a host denied it, or nothing resolved): draw nothing, even a last frame.
