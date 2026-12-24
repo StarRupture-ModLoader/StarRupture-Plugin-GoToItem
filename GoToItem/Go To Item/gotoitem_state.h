@@ -8,6 +8,7 @@
 /// - Submit and the readers (ChangeCounter, GetSnapshot) are safe from any thread. A command is validated on the spot against the set as
 ///   it will be once the queue is applied, and applied for real by Tick on the game thread.
 /// - Tick, ConsumePersist and Reset are game thread only.
+/// - DropFogged is safe from any thread, but only filters on the thread that last ran Tick.
 /// - Readers get one immutable snapshot per tick; it is replaced as a whole. The snapshot is published before the change counter moves,
 ///   and carries the counter it was published with: once the first tick has run, a reader that read counter N and then takes the snapshot
 ///   gets one with changeCounter >= N.
@@ -20,6 +21,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace GoToItemState
@@ -206,6 +208,10 @@ namespace GoToItemState
 		/// most once a tick and only while the option is on; IsFogged only while it returned true.
 		bool (*FogReadable)()                = nullptr;
 		bool (*IsFogged)(double x, double y) = nullptr;
+		/// Optional pair around a run of the two above, so the run shares one look at the
+		/// fog. State::DropFogged calls them; Tick's caller brackets Tick itself.
+		void (*FogBegin)() = nullptr;
+		void (*FogEnd)()   = nullptr;
 	};
 
 	/// Select replaces the target's picks with that one key (0 = none, nearest mode).
@@ -345,10 +351,17 @@ namespace GoToItemState
 		/// Any thread: the option "hide locations in fog". With it on and the fog
 		/// readable, a location in fog is left out of the sources, the nearest and
 		/// the pins (a pick in fog is kept, and shows again once uncovered). It is the
-		/// plugin setting Hide locations in fog; a change is applied on the next Tick.
+		/// plugin setting Hide locations in fog; a change is applied on the next Tick,
+		/// and at once by DropFogged.
 		void SetHideFogged(bool hide);
 		/// @return the option as last set. Any thread.
 		bool HideFogged() const { return m_hideFogged.load(std::memory_order_acquire); }
+
+		/// Removes the sources in fog from a list built outside Tick, under the same
+		/// conditions as Tick, using the fog functions Tick was last given. Any thread:
+		/// reading the fog touches game objects, so off the thread that last ran Tick
+		/// (and before the first Tick) the list is left as it is.
+		void DropFogged(std::vector<SourceData>& sources) const;
 
 		/// For shutdown and tests: drops the tracked set, queue, snapshot and browse list, ends the API's lease and turns fog
 		/// hiding off. The counters and the window's SetBrowseWanted flag are kept.
@@ -421,6 +434,8 @@ namespace GoToItemState
 		std::atomic<bool>               m_browseWanted{ false };
 		std::atomic<int64_t>            m_browseLeaseUntil{ 0 }; ///< steady_clock ticks; 0 = no lease
 		std::atomic<bool>               m_hideFogged{ false };
+		std::atomic<std::thread::id>    m_tickThread{}; ///< the thread that last ran Tick
+		Provider                        m_fog;          ///< m_tickThread only: the provider Tick was last given
 		std::atomic<uint32_t>           m_changeCounter{ SeedCounter() };
 	};
 

@@ -1136,6 +1136,39 @@ int main()
 		}
 		TEST_END
 
+		TEST_BEGIN("sources_fog_filters_untracked_targets")
+		{
+			setSources({ 1, 2, 3 });
+			g_mapSources = { Src(1, 1.0), Src(2, 2.0), Src(3, 3.0) };
+			Instance().SetHideFogged(true);
+			g_fogFromX = 250.0; // location 3 is in fog
+			TickFog();
+			GoToSource list[8];
+			CHECK(api->ListSources("Iron", list, sizeof(GoToSource), 8) == 2 && !find(list, 2, 3));
+			CHECK(api->ListTargetSources(GOTO_KIND_MAP, "poi.Cave", list, sizeof(GoToSource), 8, &count) == GOTO_OK && count == 2);
+
+			// off the game thread the fog is not read, so nothing is filtered
+			uint32_t    offCount = 0;
+			std::thread other([&] { api->ListTargetSources(GOTO_KIND_MAP, "poi.Cave", nullptr, 0, 0, &offCount); });
+			other.join();
+			CHECK(offCount == 3);
+
+			// a tracked target with every location in fog stays tracked, with an empty list
+			g_fogFromX = 0.0;
+			CHECK(api->ListTargetSources(GOTO_KIND_MAP, "poi.Cave", nullptr, 0, 0, &count) == GOTO_OK && count == 0);
+			CHECK(api->TrackTarget(GOTO_KIND_MAP, "poi.Cave") == GOTO_OK);
+			TickFog();
+			CHECK(api->IsTrackedTarget(GOTO_KIND_MAP, "poi.Cave") == 1);
+			CHECK(api->ListTargetSources(GOTO_KIND_MAP, "poi.Cave", nullptr, 0, 0, &count) == GOTO_OK && count == 0);
+
+			Instance().SetHideFogged(false);
+			CHECK(api->ListSources("Iron", nullptr, 0, 0) == 3);
+			g_fogFromX = 1e30;
+			CHECK(api->UntrackTarget(GOTO_KIND_MAP, "poi.Cave") == GOTO_OK);
+			TickFog();
+		}
+		TEST_END
+
 		TEST_BEGIN("sources_unseen_pick_has_no_position")
 		{
 			setSources({ 1, 2 });

@@ -379,6 +379,8 @@ static void OnTick(float deltaSeconds)
 	provider.CopyBrowseRows = &ProvideBrowseRows;
 	provider.FogReadable    = &GoToItemFog::Readable;
 	provider.IsFogged       = &GoToItemFog::IsFogged;
+	provider.FogBegin       = &GoToItemFog::BeginTick;
+	provider.FogEnd         = &GoToItemFog::EndTick;
 	g_camera                = SampleCamera(world);
 	GoToItemFog::BeginTick();
 	state.Tick(g_camera, provider);

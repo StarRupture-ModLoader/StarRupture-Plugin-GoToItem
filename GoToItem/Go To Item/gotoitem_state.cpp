@@ -524,6 +524,23 @@ namespace GoToItemState
 		return true;
 	}
 
+	/// Moves the sources in fog behind the others, both kept in their order.
+	/// @return The first source in fog.
+	static std::vector<SourceData>::iterator PartitionFogged(std::vector<SourceData>& sources, bool (*isFogged)(double x, double y))
+	{
+		return std::stable_partition(sources.begin(), sources.end(), [isFogged](const SourceData& src) { return !isFogged(src.x, src.y); });
+	}
+
+	void State::DropFogged(std::vector<SourceData>& sources) const
+	{
+		// The thread check comes first: the other members belong to the Tick thread.
+		if (m_tickThread.load(std::memory_order_acquire) != std::this_thread::get_id()) return;
+		if (!m_hideFogged.load(std::memory_order_acquire) || !m_fog.IsFogged || !m_fog.FogReadable) return;
+		if (m_fog.FogBegin) m_fog.FogBegin();
+		if (m_fog.FogReadable()) sources.erase(PartitionFogged(sources, m_fog.IsFogged), sources.end());
+		if (m_fog.FogEnd) m_fog.FogEnd();
+	}
+
 	void State::Tick(const Camera& camera, const Provider& provider, std::chrono::steady_clock::time_point now)
 	{
 		// The queue is applied to the live set under the queue lock, and the projected
@@ -553,6 +570,10 @@ namespace GoToItemState
 			m_projected.overrides = m_live.overrides;
 		}
 
+		// Kept for DropFogged.
+		m_fog = provider;
+		m_tickThread.store(std::this_thread::get_id(), std::memory_order_release);
+
 		auto snapshot    = std::make_shared<Snapshot>();
 		snapshot->camera = camera;
 		snapshot->tracked.reserve(m_live.entries.size());
@@ -572,8 +593,7 @@ namespace GoToItemState
 			fogged.clear();
 			if (hide)
 			{
-				const auto split =
-					std::stable_partition(raw.begin(), raw.end(), [&](const SourceData& src) { return !provider.IsFogged(src.x, src.y); });
+				const auto split = PartitionFogged(raw, provider.IsFogged);
 				fogged.assign(std::make_move_iterator(split), std::make_move_iterator(raw.end()));
 				raw.erase(split, raw.end());
 			}
@@ -809,6 +829,8 @@ namespace GoToItemState
 			m_queue.clear();
 		}
 		m_live = Model();
+		m_tickThread.store(std::thread::id(), std::memory_order_release);
+		m_fog = Provider();
 		m_lastPublished.reset();
 		m_browseRows.clear();
 		m_browseLast.reset();
