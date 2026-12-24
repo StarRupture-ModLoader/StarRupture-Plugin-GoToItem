@@ -614,9 +614,10 @@ namespace GoToItemMapScan
 		// Only called while the plugin is on; Release puts the flag back when it goes off.
 		if (!world) return;
 
-		const bool playersOn = GoToItemFields::MapTargets.On();
+		// With a switch off nothing of that family is due, and a flag raised for the lists is put back below.
+		const bool playersOn = GoToItemModules::EffectiveOn(GoToItemModules::Id::MapEntries, GoToItemFields::MapTargets.On());
 		const bool poisOn    = playersOn;
-		const bool listsOn   = GoToItemFields::MapLists.On();
+		const bool listsOn   = GoToItemModules::EffectiveOn(GoToItemModules::Id::MapEntries, GoToItemFields::MapLists.On());
 		const bool oreOn     = GoToItemFields::Ore.On() || GoToItemFields::OreMass::Feature.On();
 		// A click on the open map may track a game icon, so the map being open needs the scan.
 		const bool marksOn = GoToItemModules::EffectiveOn(GoToItemModules::Id::MapMarks, GoToItemFields::MapMarks.On());
@@ -663,6 +664,7 @@ namespace GoToItemMapScan
 		std::lock_guard<std::mutex> lock(g_lock);
 		for (const auto& entry : g_cats)
 		{
+			if (!KindSwitchedOn(entry.second.kind)) continue;
 			Category category;
 			category.key    = entry.first;
 			category.kind   = entry.second.kind;
@@ -676,7 +678,7 @@ namespace GoToItemMapScan
 	void CopySources(uint32_t kind, const std::string& key, std::vector<SourceData>& out)
 	{
 		out.clear();
-		if (kind != GOTO_KIND_MAP && kind != GOTO_KIND_ORE) return;
+		if ((kind != GOTO_KIND_MAP && kind != GOTO_KIND_ORE) || !KindSwitchedOn(kind)) return;
 		g_need.Touch(FamilyOf(kind, key));
 		std::lock_guard<std::mutex> lock(g_lock);
 		auto                        it = g_cats.find(key);

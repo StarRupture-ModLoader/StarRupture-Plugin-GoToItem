@@ -71,8 +71,8 @@ namespace GoToItemSources
 	/// @param kind GOTO_KIND_MAP or GOTO_KIND_ORE; any other value gives false.
 	/// @return false while the group behind a MAP target (the things the game map
 	/// shows) or an ORE target (ore nodes) is off, because the game build lacks
-	/// something it needs or a server rule switched it off, and always on the server
-	/// build, which has neither. The answer can change during a session.
+	/// something it needs or a server rule switched it off, or the player switched its
+	/// module off, and always on the server build, which has neither. The answer can change during a session.
 	bool TargetGroupOn(uint32_t kind);
 
 	/// @return true once Tick has run with a world, the craft hook and the feature

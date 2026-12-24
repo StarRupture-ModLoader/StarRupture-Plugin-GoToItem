@@ -8,6 +8,7 @@
 /// Init, Shutdown, OnSessionLoaded and Tick are for the game thread. The queries can be called from any thread and read the
 /// cache Tick keeps.
 
+#include "gotoitem_modules_pure.h"
 #include "gotoitem_names.h"
 #include "gotoitem_state.h"
 
@@ -68,7 +69,7 @@ namespace GoToItemMapScan
 	/// @note Any thread.
 	bool HasScanned();
 
-	/// Copies every category the scan has found, empty ones excluded.
+	/// Copies every category the scan has found, empty ones excluded, and so are those whose module is switched off.
 	/// @param out Replaced; empty before the first scan.
 	/// @note Any thread.
 	void CopyCategories(std::vector<Category>& out);
@@ -76,7 +77,7 @@ namespace GoToItemMapScan
 	/// Copies the entries of one target, at most GoToItemMapScanLogic::kMaxSources, nearest first as of the last scan. The
 	/// call keeps that target's family scanned for a few seconds.
 	/// @param kind GOTO_KIND_MAP or GOTO_KIND_ORE; any other gives nothing.
-	/// @param out Replaced; empty when there are none.
+	/// @param out Replaced; empty when there are none or the kind's module is switched off.
 	/// @note Any thread.
 	void CopySources(uint32_t kind, const std::string& key, std::vector<GoToItemState::SourceData>& out);
 
@@ -192,6 +193,15 @@ namespace GoToItemMapScanLogic
 		if (StartsWith(key, "poi.")) return kPois;
 		if (StartsWith(key, "building.") || StartsWith(key, "foundable.") || key == "pin" || key == "player") return kLists;
 		return -1;
+	}
+
+	/// Tells whether the player's switches let the cached entries of a kind be shown. The cache is kept while a
+	/// switch is off, so it is filtered when read.
+	/// @param kind GOTO_KIND_MAP (1) or GOTO_KIND_ORE (2).
+	/// @note Any thread.
+	inline bool KindSwitchedOn(uint32_t kind)
+	{
+		return kind != 1 || GoToItemModules::On(GoToItemModules::Id::MapEntries);
 	}
 
 	/// True for keys that need the building, foundable or pin lists, and so bMapMenuOpen.

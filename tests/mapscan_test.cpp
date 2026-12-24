@@ -348,6 +348,19 @@ static void TestMapFlag()
 	CHECK(MapFlagStep(true, false, false, true, true, 1, true) == A::None); // never raised by us
 }
 
+/// A switched-off MapEntries module hides the scanned map entries and nothing else.
+static void TestKindSwitches()
+{
+	using GoToItemModules::Id;
+	using GoToItemModules::SetOn;
+	CHECK(KindSwitchedOn(1));
+	CHECK(KindSwitchedOn(2));
+	SetOn(Id::MapEntries, false);
+	CHECK(!KindSwitchedOn(1));
+	CHECK(KindSwitchedOn(2));
+	SetOn(Id::MapEntries, true);
+}
+
 int main()
 {
 	TestFnv();
@@ -362,6 +375,7 @@ int main()
 	TestListsNeed();
 	TestGameWorld();
 	TestMapFlag();
+	TestKindSwitches();
 	if (g_fail == 0) std::printf("mapscan_test: all passed\n");
 	return g_fail == 0 ? 0 : 1;
 }
