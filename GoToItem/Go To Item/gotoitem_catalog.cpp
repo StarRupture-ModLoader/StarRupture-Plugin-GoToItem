@@ -1,3 +1,13 @@
+/// @file
+/// Builds the item list behind gotoitem_catalog.h.
+///
+/// The list is built from the asset registry, the way the SDK's item icon helper finds items: every item is an AuItemBlueprint asset,
+/// its package is loaded and the data sits on the default object of the generated "<asset>_C" class. The unique name and the localized
+/// name are read from there. The registry scan is one call; loading the packages is spread over many ticks (at most one package that is
+/// not in memory yet per tick) so a game with hundreds of items does not hitch. The list is published first; the crafting-station scan
+/// (gotoitem_recipes.h) then runs the same way and adds each item's station text. Everything that touches an object runs on the game
+/// thread; the finished list is plain strings under a mutex.
+
 #include "gotoitem_catalog.h"
 #include "gotoitem_fields.h"
 #include "gotoitem_itemkey.h"
@@ -21,16 +31,6 @@
 #include <string>
 #include <unordered_map>
 
-// The item list is built from the asset registry, the way the SDK's item icon
-// helper finds items: every item is an AuItemBlueprint asset, its package is
-// loaded and the data sits on the default object of the generated "<asset>_C"
-// class. The unique name and the localized name are read from there. The
-// registry scan is one call; loading the packages is spread over many ticks (at
-// most one package that is not in memory yet per tick) so a game with hundreds of
-// items does not hitch. The list is published first; the crafting-station scan
-// (gotoitem_recipes) then runs the same way and adds each item's station text.
-// Everything that touches an object runs on the game thread; the finished list
-// is plain strings under a mutex.
 namespace GoToItemCatalog
 {
 	namespace
@@ -79,6 +79,8 @@ namespace GoToItemCatalog
 		PackageFullyLoadFn       g_packageFullyLoad       = nullptr;
 		LoadPackageFn            g_loadPackage            = nullptr;
 
+		/// Looks up the loader's engine functions for finding and loading packages and keeps the addresses.
+		/// @return true when all four are known; false makes a later call try again.
 		bool ResolveEngineLookupFunctions()
 		{
 			if (g_staticFindObjectByName && g_findPackage && g_packageFullyLoad && g_loadPackage) return true;
@@ -97,6 +99,9 @@ namespace GoToItemCatalog
 			return g_staticFindObjectByName && g_findPackage && g_packageFullyLoad && g_loadPackage;
 		}
 
+		/// Calls AssetRegistryHelpers::GetAssetRegistry.
+		/// @return the registry object, or null when the helpers or the function are not found, or off the thread that may flip function
+		///         flags. Game thread only; do not keep the pointer.
 		SDK::UObject* CallGetAssetRegistry()
 		{
 			SDK::UAssetRegistryHelpers* cdo = SDK::UAssetRegistryHelpers::GetDefaultObj();
@@ -117,14 +122,18 @@ namespace GoToItemCatalog
 			return parms.ReturnValue.GetObjectRef();
 		}
 
+		/// @return a lower-case copy, for sorting names without regard to case.
 		std::string ToLower(std::string s)
 		{
 			std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 			return s;
 		}
 
-		// Stores the state, and the list when there is one, in one step under the
-		// lock, so a reader never sees one without the other.
+		/// Stores the state, and the list when there is one, in one step under the lock, so a reader never sees one without the other.
+		/// Moves the version counter.
+		///
+		/// @param items  moved into the published list, or null to leave the list as it is.
+		/// @param index  moved into the key index; read only when items is not null.
 		void SetState(State state, std::vector<Item>* items, KeyIndex* index)
 		{
 			std::lock_guard<std::mutex> lock(g_mutex);
@@ -137,9 +146,9 @@ namespace GoToItemCatalog
 			g_version.fetch_add(1);
 		}
 
-		// One item data asset into g_building. Skipped: no key and blueprint items
-		// (unlock tokens). An item with no name to show stays known (its key stands
-		// in for the name); the window's list leaves it out.
+		/// Adds one item data asset to the list being built. Skipped: no key, and blueprint items (unlock tokens). An item with no name to
+		/// show stays known (its key stands in for the name); the window's list leaves it out.
+		/// @pre Game thread; item is live.
 		void AddItem(SDK::UAuItemDataBase* item)
 		{
 			const SDK::EUIItemType* type = GoToItemFields::UIItemType.In(item);
@@ -157,7 +166,7 @@ namespace GoToItemCatalog
 			g_building.push_back(std::move(entry));
 		}
 
-		// Sorts by name, drops repeated keys and publishes the list.
+		/// Sorts by name, drops repeated keys and publishes the list.
 		void Publish()
 		{
 			std::sort(g_building.begin(), g_building.end(),
@@ -181,7 +190,8 @@ namespace GoToItemCatalog
 			LOG_INFO("GoToItemCatalog: %d item(s) listed.", static_cast<int>(count));
 		}
 
-		// The list could not be built; the window says so and the API stops waiting for it.
+		/// Gives up on the build: the window says so and the API stops waiting for the list.
+		/// @param reason  text for the log warning.
 		void Fail(const char* reason)
 		{
 			LOG_WARN("GoToItemCatalog: %s; the item list is not available.", reason);
@@ -190,9 +200,8 @@ namespace GoToItemCatalog
 			SetState(State::Unavailable, nullptr, nullptr);
 		}
 
-		// A few crafting buildings' share of the station scan. At the end the text goes
-		// onto the published items in one step under the lock, and the version moves so
-		// a window copies the list again.
+		/// Runs a few crafting buildings' share of the station scan. At the end the text goes onto the published items in one step under
+		/// the lock, and the version moves so a window copies the list again. Game thread.
 		void StepStations()
 		{
 			if (!GoToItemFields::Recipes.On())
