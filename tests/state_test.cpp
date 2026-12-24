@@ -2,6 +2,7 @@
 // Build and run from a VS x64 developer prompt, in the repository root:
 //   cl /nologo /std:c++20 /EHsc /W3 /I<PluginSDK>\include /I"GoToItem\Go To Item" tests\state_test.cpp "GoToItem\Go To Item\gotoitem_state.cpp" /Fe:state_test.exe && state_test.exe
 
+#include "gotoitem_pins_plan.h"
 #include "gotoitem_state.h"
 
 #include <atomic>
@@ -101,6 +102,21 @@ static const ItemView* FindKind(const Snapshot& s, uint32_t kind, const char* ke
 	for (const ItemView& i : s.tracked)
 		if (i.kind == kind && i.itemKey == key) return &i;
 	return nullptr;
+}
+
+static bool g_kindsOff = false;
+static bool KindOff(uint32_t kind)
+{
+	return g_kindsOff && (kind == GOTO_KIND_MAP || kind == GOTO_KIND_ORE);
+}
+
+/// @return How many arrows plus map marks the target gets.
+static int ArrowsAndMarks(const ItemView& item)
+{
+	int count = 0;
+	GoToItemPins::ForEachArrow(item, [&](double, double, double, float) { ++count; });
+	GoToItemPins::ForEachMark(item, [&](double, double, GoToItemPins::MarkStyle) { ++count; });
+	return count;
 }
 
 static std::vector<BrowseRow> g_rows;
@@ -1068,6 +1084,42 @@ int main()
 			CHECK(s.Submit(KCmd(CommandType::Track, GOTO_KIND_MAP, ("poi.T" + std::to_string(i)).c_str())) == GOTO_OK);
 		CHECK(s.Submit(KCmd(CommandType::Track, GOTO_KIND_MAP, "poi.Extra")) == GOTO_TRACKED_LIMIT);
 		CHECK(s.IsTracked(GOTO_KIND_MAP, "poi.T0"));
+	}
+
+	// A ticked map or ore location loses its arrow and mark while its kind is switched off,
+	// and gets both back with the switch. Other kinds keep theirs.
+	{
+		State    s;
+		Provider switched      = kindProvider;
+		switched.IsSwitchedOff = &KindOff;
+		s.Submit(KCmd(CommandType::Track, GOTO_KIND_MAP, "poi.Cave"));
+		s.Submit(KCmd(CommandType::Track, GOTO_KIND_ORE, "ore.Iron"));
+		s.Submit(KCmd(CommandType::Track, GOTO_KIND_ITEM, "i1"));
+		s.Tick(Cam(), switched);
+		s.Submit(KCmd(CommandType::AddPick, GOTO_KIND_MAP, "poi.Cave", 2002));
+		s.Submit(KCmd(CommandType::AddPick, GOTO_KIND_ORE, "ore.Iron", 3002));
+		s.Submit(KCmd(CommandType::AddPick, GOTO_KIND_ITEM, "i1", 1002));
+		s.Tick(Cam(), switched);
+
+		g_kindsOff = true;
+		s.Tick(Cam(), switched);
+		auto snap = s.GetSnapshot();
+		for (const ItemView* view : { FindKind(*snap, GOTO_KIND_MAP, "poi.Cave"), FindKind(*snap, GOTO_KIND_ORE, "ore.Iron") })
+		{
+			CHECK(view && view->sources.empty() && !view->picks.empty() && view->selectedSourceKey == 0);
+			CHECK(view && ArrowsAndMarks(*view) == 0);
+		}
+		const ItemView* item = FindKind(*snap, GOTO_KIND_ITEM, "i1");
+		CHECK(item && ArrowsAndMarks(*item) > 0);
+
+		g_kindsOff = false;
+		s.Tick(Cam(), switched);
+		snap = s.GetSnapshot();
+		for (const ItemView* view : { FindKind(*snap, GOTO_KIND_MAP, "poi.Cave"), FindKind(*snap, GOTO_KIND_ORE, "ore.Iron") })
+		{
+			CHECK(view && view->picks.size() == 2 && view->picks[0].located && view->picks[1].located);
+			CHECK(view && ArrowsAndMarks(*view) == 4);
+		}
 	}
 
 	std::printf(g_fail ? "FAILED: %d check(s)\n" : "state_test: all checks passed\n", g_fail);

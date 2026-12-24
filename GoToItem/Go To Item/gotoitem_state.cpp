@@ -568,7 +568,9 @@ namespace GoToItemState
 		for (Entry& entry : m_live.entries)
 		{
 			raw.clear();
-			if (provider.GetSources) provider.GetSources(entry.kind, entry.itemKey, raw);
+			// Asked once, so the sources and the picks agree even when the switch flips during the tick.
+			const bool off = provider.IsSwitchedOff && provider.IsSwitchedOff(entry.kind);
+			if (!off && provider.GetSources) provider.GetSources(entry.kind, entry.itemKey, raw);
 			fogged.clear();
 			if (hide)
 			{
@@ -634,10 +636,11 @@ namespace GoToItemState
 					pv.listed = false;
 					pv.name.clear();
 				}
-				pv.located = pick.located && !inFog;
+				// A switched off kind is shown the same way, so no locator or map mark is drawn for it.
+				pv.located = pick.located && !inFog && !off;
 				// A pick with no location shown carries no position, so nothing reading the
 				// snapshot can draw it or leak where a fogged location is. The real spot stays
-				// in the entry and comes back when the fog lifts.
+				// in the entry and comes back when the fog lifts or the switch is turned back on.
 				if (pv.located)
 				{
 					pv.x = pick.x;

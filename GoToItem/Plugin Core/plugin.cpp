@@ -167,6 +167,12 @@ static void ProvideSources(uint32_t kind, const std::string& key, std::vector<Go
 	}
 }
 
+/// @return True for a map entry or ore target whose switch is off. The other kinds are never switched off as a whole.
+static bool IsKindSwitchedOff(uint32_t kind)
+{
+	return (kind == GOTO_KIND_MAP || kind == GOTO_KIND_ORE) && !GoToItemMapScanLogic::KindSwitchedOn(kind);
+}
+
 /// @return The shown name of a target, from the part that owns its kind; empty for an unknown kind.
 static std::string ProvideName(uint32_t kind, const std::string& key)
 {
@@ -307,7 +313,7 @@ constexpr float kWorldWaitSeconds = 10.0f;
 static void SubmitWorld(SDK::UWorld* world);
 static void SubmitUnknownWorld();
 
-/// One engine tick: applies the module switches, finishes a pending world tag, runs the resync gate and the parts, samples the
+/// One engine tick: re-reads the module switches on a server and logs each change, finishes a pending world tag, runs the resync gate and the parts, samples the
 /// camera, ticks the state and saves what changed. While no feature group is on it still handles the
 /// pending world tag and the resync gate, then only releases the map scan's changes once and lets the pins
 /// and map marks clear themselves.
@@ -381,6 +387,7 @@ static void OnTick(float deltaSeconds)
 	provider.CopyBrowseRows = &ProvideBrowseRows;
 	provider.FogReadable    = &GoToItemFog::Readable;
 	provider.IsFogged       = &GoToItemFog::IsFogged;
+	provider.IsSwitchedOff  = &IsKindSwitchedOff;
 	g_camera                = SampleCamera(world);
 	GoToItemFog::BeginTick();
 	state.Tick(g_camera, provider);

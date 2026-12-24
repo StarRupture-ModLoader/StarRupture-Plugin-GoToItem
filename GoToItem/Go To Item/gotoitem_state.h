@@ -71,7 +71,8 @@ namespace GoToItemState
 
 	/// One picked location of a target. A pick whose key is in the current source list
 	/// takes its position from there (`located`, `listed`); otherwise it keeps the last
-	/// position it had until the player unticks it.
+	/// position it had until the player unticks it. While the switch of its target's kind is off it is shown with no location,
+	/// and the kept position comes back with the switch.
 	struct PickView
 	{
 		uint64_t    key     = 0;
@@ -206,6 +207,9 @@ namespace GoToItemState
 		/// most once a tick and only while the option is on; IsFogged only while it returned true.
 		bool (*FogReadable)()                = nullptr;
 		bool (*IsFogged)(double x, double y) = nullptr;
+		/// Whether the player has switched off every location of a kind. Such a target gets no sources, and its picks keep
+		/// their kept position but show none. Asked once per target per tick. Null means no kind is off.
+		bool (*IsSwitchedOff)(uint32_t kind) = nullptr;
 	};
 
 	/// Select replaces the target's picks with that one key (0 = none, nearest mode).
@@ -265,7 +269,7 @@ namespace GoToItemState
 	/// each pick that is not in it (the list is capped, and a pick can be a place no longer
 	/// listed), flagged SELECTED, nearest first with those that have no distance last. A
 	/// ticked location is never left out. A pick with no location shown (not seen yet, or
-	/// in fog with "hide locations in fog" on) has x, y, z = 0 and distanceMeters < 0.
+	/// in fog with "hide locations in fog" on, or switched off) has x, y, z = 0 and distanceMeters < 0.
 	void SourcesWithPicks(const ItemView& item, std::vector<SourceView>& out);
 
 	/// How many entries SourcesWithPicks gives for the item.
