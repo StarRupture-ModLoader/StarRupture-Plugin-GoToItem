@@ -1,9 +1,11 @@
 #pragma once
 
-// The crafts the game signalled and the tick has yet to look at. The craft hook
-// may run on any thread, so it only writes an entity handle here; everything
-// that reads the game happens when the tick drains the queue. Plain data, no SDK
-// or UObject types, so it can be unit-tested outside the game.
+/// @file
+/// The crafts the game signalled and the tick has yet to look at. The craft hook
+/// may run on any thread, so it only writes an entity handle here; everything
+/// that reads the game happens when the tick drains the queue. Also holds the
+/// filter the hook uses to pick out its signal name. Plain data, no SDK or
+/// UObject types, so it can be unit-tested outside the game.
 
 #include <algorithm>
 #include <array>
@@ -15,9 +17,9 @@
 
 namespace GoToItemSources
 {
-	// A crafter that signalled a finished craft. The world key is the world's
-	// address as a plain number, only compared with the tick's world, never read
-	// through.
+	/// A crafter that signalled a finished craft. index and serial are the two
+	/// halves of its entity handle. The world key is the world's address as a plain
+	/// number, only compared with the tick's world, never read through.
 	struct CraftEvent
 	{
 		uint32_t  index    = 0;
@@ -30,16 +32,20 @@ namespace GoToItemSources
 		}
 	};
 
+	/// A fixed-size ring of finished crafts, safe to use from any thread.
 	class CraftQueue
 	{
 	public:
-		// A busy base finishes a few hundred crafts between two ticks at most; more
-		// than this is dropped, newest first.
+		/// A busy base finishes a few hundred crafts between two ticks at most; more
+		/// than this is dropped, newest first.
 		static constexpr size_t kCapacity = 256;
 
-		// False when the queue is full and the event was dropped. An event equal to
-		// one already waiting is not added again (the crafter is read once per tick
-		// however many crafts it finished), which counts as success.
+		/// Adds a finished craft. An event equal to one already waiting is not added
+		/// again (the crafter is read once per tick however many crafts it
+		/// finished), which counts as success.
+		///
+		/// @return false when the queue is full and the event was dropped.
+		/// @note Any thread. Takes the lock and scans the waiting events.
 		bool Push(uint32_t index, uint32_t serial, uintptr_t worldKey)
 		{
 			const CraftEvent            event{ index, serial, worldKey };
@@ -54,8 +60,11 @@ namespace GoToItemSources
 			return true;
 		}
 
-		// Hands the oldest events to fn, at most maxCount of them, and removes them.
-		// fn runs outside the lock. Returns how many were handed over.
+		/// Hands the oldest events to fn, at most maxCount of them, and removes them.
+		/// fn takes a const CraftEvent& and runs on the calling thread outside the
+		/// lock, so it may call Push.
+		///
+		/// @return how many events were handed over.
 		template <typename Fn>
 		size_t Drain(size_t maxCount, Fn&& fn)
 		{
@@ -74,6 +83,7 @@ namespace GoToItemSources
 			return taken.size();
 		}
 
+		/// Drops every waiting event.
 		void Clear()
 		{
 			std::lock_guard<std::mutex> lock(m_mutex);
@@ -88,19 +98,24 @@ namespace GoToItemSources
 		size_t                            m_count = 0;
 	};
 
-	// Tells the one signal name the hook wants from the rest by its 64-bit FName
-	// (comparison index and number), so a signal costs a few integer compares and
-	// no string. The engine has no name-from-string call here, so the name is learned
-	// from its text the first time it is seen, and each other name is remembered as
-	// not wanted the first time it is seen. Only a name not met before pays for the
-	// text. Any thread; a lost race only costs one extra text check.
+	/// Tells the one signal name the hook wants from the rest by its 64-bit FName
+	/// (comparison index and number), so a signal costs a few integer compares and
+	/// no string. The engine has no name-from-string call here, so the name is
+	/// learned from its text the first time it is seen, and each other name is
+	/// remembered as not wanted the first time it is seen. Only a name not met
+	/// before pays for the text. Any thread; a lost race only costs one extra text
+	/// check.
 	class SignalNameFilter
 	{
 	public:
+		/// How many unwanted names are remembered. Names past this pay for the text
+		/// check every time.
 		static constexpr size_t kMaxRejected = 128;
 
-		// True when the name is the wanted one. isWanted() gives the answer from the
-		// name's text and is called only for a name not met before.
+		/// @param name the 64-bit FName; 0 never matches.
+		/// @param isWanted gives the answer from the name's text and is called only
+		/// for a name not remembered yet.
+		/// @return true when the name is the wanted one.
 		template <class IsWanted>
 		bool Matches(uint64_t name, IsWanted&& isWanted)
 		{
