@@ -163,7 +163,7 @@ cd StarRupture-Plugin-GoToItem
 tools\Build.ps1
 ```
 
-This builds the client and server DLLs into `build\Client Release\Plugins\` and `build\Server Release\Plugins\`, then runs the tests. If your SDKs are somewhere else, pass `-GameSdkRoot` and `-PluginSdkRoot`. `.github/workflows/release.yml` names the SDK versions releases are built with.
+This builds the client and server DLLs into `build\Client Release\Plugins\` and `build\Server Release\Plugins\`, then runs the tests. If your SDKs are somewhere else, pass `-GameSdkRoot` and `-PluginSdkRoot`. `.github/workflows/release.yml` names the SDK refs releases are built from.
 
 | Option | What it does |
 |---|---|
@@ -173,7 +173,7 @@ This builds the client and server DLLs into `build\Client Release\Plugins\` and 
 
 A Release build also runs:
 
-- `tools\check-source.ps1`, which lists problems in the source. A missing doc comment fails it and the Release build; other findings do not. It reads extra patterns from the optional `SOURCE_CHECK_WORDS` environment variable.
+- `tools\check-source.ps1`, which lists problems in the source. A missing doc comment fails it and the Release build; other findings do not. It reads extra patterns, one regular expression per line, from the file named by the optional `SOURCE_CHECK_WORDS` environment variable.
 - `tools\format-check.ps1`, which fails the build on a formatting finding. It is skipped when clang-format is not on your PATH.
 - `doxygen Doxyfile`, skipped when Doxygen is not on your PATH.
 

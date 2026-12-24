@@ -6,13 +6,13 @@ Short rules for C++ in this repo. Tools: `.clang-format` (layout), `.editorconfi
 
 Doxygen `///`.
 
-- Every declaration in a header has one. Every non-trivial function in a .cpp has one, file-local helpers included (keep those brief).
+- Every declaration in a header has one. So does every function in a .cpp, file-local helpers included (keep those brief), unless a header already documents it or it is an `override`.
 - Each comment has a one-sentence summary line, then as needed:
   - `@param` and `@return` where not obvious;
   - `@pre` for preconditions;
   - `@note` for the thread or phase contract, for example `Game thread only.`
 - Say what a caller must know: what a failure return means (`null`, `false`, `-1`) and why a non-obvious rule exists. Do not repeat the name or restate the code.
-- Every file opens with `/// @file` and a short paragraph on what it holds. It goes at the very top, above `#pragma once` and the includes.
+- Every source file outside `tests/` opens with `/// @file` and a short paragraph on what it holds. It goes before the includes: first in a .cpp, first or right after `#pragma once` in a header. The check looks in the first 20 lines.
 - `tools/check-source.ps1` reports a source file without `/// @file` and a function with no `///` directly above it. Either one fails the check, and with it a Release build.
 
 Header function:

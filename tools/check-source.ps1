@@ -200,7 +200,7 @@ foreach ($fn in $found)
     $styleHits += ('{0}:{1}: [style] function {2} has no "///" comment directly above it' -f $fn.File, $fn.Line, $fn.Name)
 }
 
-$styleHits | ForEach-Object { Write-Host ("warning: {0}" -f $_) }
+$styleHits | ForEach-Object { Write-Host ("error: {0}" -f $_) }
 if ($styleHits.Count -gt 0) {
     Write-Host ("check-source: {0} style finding(s)" -f $styleHits.Count)
 }
