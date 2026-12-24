@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  GoToItemTests : the console tests, one program per tests\<name>_test.cpp.
+  Not part of the solution build. tools\Build.ps1 builds and runs every one; for one:
+
+    msbuild tests\GoToItemTests.vcxproj /p:Configuration=Release /p:Platform=x64 /p:TestName=fog_test
+    build\tests\fog_test.exe
+
+  A test that needs a plugin source file lists it below.
+-->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{4B8E1F27-9C3A-4D65-B1F0-6A2D83E54C97}</ProjectGuid>
+    <RootNamespace>GoToItemTests</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <OutDir>$(MSBuildThisFileDirectory)..\build\tests\</OutDir>
+    <IntDir>$(MSBuildThisFileDirectory)..\build\obj\tests\$(TestName)\</IntDir>
+    <TargetName>$(TestName)</TargetName>
+    <PluginSDKInclude Condition="'$(PluginSDKInclude)' == ''">$(MSBuildThisFileDirectory)..\..\StarRupture-Plugin-SDK\include</PluginSDKInclude>
+    <PluginSources>$(MSBuildThisFileDirectory)..\GoToItem\Go To Item\</PluginSources>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <Optimization>Disabled</Optimization>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <PreprocessorDefinitions>_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(PluginSDKInclude);$(PluginSources);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(TestName)' == 'window_view_test'">
+    <ClCompile>
+      <PreprocessorDefinitions>PLUGIN_NEEDS_INTERFACE=77;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="$(TestName).cpp" />
+    <ClCompile Include="$(PluginSources)gotoitem_api.cpp" Condition="'$(TestName)' == 'api_test'" />
+    <ClCompile Include="$(PluginSources)gotoitem_window_view.cpp" Condition="'$(TestName)' == 'window_view_test'" />
+    <ClCompile Include="$(PluginSources)gotoitem_state.cpp" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(TestName)', '^(api|fog|mapclick|net|pins|sources|state)_test$'))" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

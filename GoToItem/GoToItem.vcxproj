@@ -148,6 +148,17 @@
       <ModuleDefinitionFile>$(ProjectDir)Plugin Core\GoToItem.def</ModuleDefinitionFile>
     </Link>
   </ItemDefinitionGroup>
+  <!-- Opt-in strict warnings (tools\Build.ps1 -Strict): Level4 warnings as errors on this plugin's own files, SDK code stays quiet. -->
+  <PropertyGroup Condition="'$(GoToItemStrict)' == '1'">
+    <ExternalIncludePath>$(StarRuptureSDKConfigDir);$(PluginSDKInclude);$(ExternalIncludePath)</ExternalIncludePath>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(GoToItemStrict)' == '1'">
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
+      <TreatWarningAsError>true</TreatWarningAsError>
+    </ClCompile>
+  </ItemDefinitionGroup>
   <!-- ===== Source files ===== -->
   <ItemGroup>
     <ClCompile Include="$(StarRuptureSDKSourceDir)Basic.cpp">
@@ -209,6 +220,12 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="Plugin Core\GoToItem.def" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(GoToItemStrict)' == '1'">
+    <ClCompile Update="$(StarRuptureSDKSourceDir)*.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+    </ClCompile>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

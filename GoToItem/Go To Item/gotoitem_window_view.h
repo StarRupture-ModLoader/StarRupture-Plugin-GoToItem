@@ -207,10 +207,10 @@ namespace GoToItemWindowView
 
 		// Keeps the player's height within the room below the window's top, so the bottom
 		// edge and the grip are on screen when the window opens. A height that fits is kept.
-		void LimitTo(float room, float fontScale)
+		void LimitTo(float roomBelow, float fontScale)
 		{
 			if (userBase > 0.0f)
-				userBase = (std::min)(userBase, (std::max)(room / fontScale, kMinHeight));
+				userBase = (std::min)(userBase, (std::max)(roomBelow / fontScale, kMinHeight));
 		}
 
 		// A drag on the window's bottom edge: the mouse is down and the window is not the
