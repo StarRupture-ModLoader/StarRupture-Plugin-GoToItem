@@ -95,8 +95,10 @@ namespace GoToItemState
 		uint64_t              selectedSourceKey = 0; ///< the nearest pick that is in the source list; 0 with none
 		std::vector<PickView> picks;                 ///< every pick: nearest first, those with no distance last
 		float                 nearestMeters = -1.0f;
+		/// Nearest first, at most GOTOITEM_MAX_SOURCES_PER_ITEM; every listed pick is in it (up to the cap), flagged
+		/// GOTO_SOURCE_SELECTED.
 		std::vector<SourceView>
-			sources; ///< nearest first, at most GOTOITEM_MAX_SOURCES_PER_ITEM; every listed pick is in it (up to the cap), flagged GOTO_SOURCE_SELECTED
+			sources;
 	};
 
 	/// A tracked target of kind MAP or ORE as the config keeps it. Items and places are not stored this way. `world` is the tag of the
@@ -342,6 +344,7 @@ namespace GoToItemState
 		/// the pins (a pick in fog is kept, and shows again once uncovered). It is the
 		/// plugin setting Hide locations in fog; a change is applied on the next Tick.
 		void SetHideFogged(bool hide);
+		/// @return the option as last set. Any thread.
 		bool HideFogged() const { return m_hideFogged.load(std::memory_order_acquire); }
 
 		/// Test and shutdown: forget everything.
