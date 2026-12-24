@@ -17,8 +17,6 @@ namespace GoToItemBrowseMatch
 	/// process has set.
 	inline std::string ToLower(const std::string& text)
 	{
-		// ASCII letters only: bytes of a multi-byte character are left as they are, whatever
-		// locale the process has set.
 		std::string out(text);
 		for (char& c : out)
 		{
@@ -71,7 +69,7 @@ namespace GoToItemBrowseMatch
 		std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return Before(a, b); });
 	}
 
-	/// How well a row fits a search; a lower value is better. A row's tier is that of its weakest word, and kNoMatch leaves it out.
+	/// How well a row fits a search; among matches, a lower value is better. A row's tier is that of its weakest word, and kNoMatch leaves it out.
 	enum Tier : uint8_t
 	{
 		kNoMatch    = 0, ///< Left out.
@@ -157,8 +155,8 @@ namespace GoToItemBrowseMatch
 		return (std::min)(whole, weakest);
 	}
 
-	/// The indexes of the rows that match and that `keep(row)` accepts, best tier first and in the rows' own order within a tier. One
-	/// pass over the rows plus one over the hits. `Row` has `lowerName` and `lowerHint`.
+	/// The indexes of the rows that match and that `keep(row)` accepts, best tier first and in the rows' own order within a tier. Two
+	/// passes over the rows. `Row` has `lowerName` and `lowerHint`.
 	/// @param lowerTerm The search text, already in lower case.
 	template <class Row, class Keep>
 	std::vector<uint32_t> RankedHits(const std::vector<Row>& rows, const std::string& lowerTerm, Keep keep)

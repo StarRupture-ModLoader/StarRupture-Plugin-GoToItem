@@ -2,8 +2,8 @@
 
 /// @file
 /// The drawing of the search window, on plain data: no API calls and no plugin state. The rows go through the SDK's shared drawer
-/// (plugin_go_to_item_rows.h). The window code fills a Model from the plugin's API and runs Draw each frame; Draw reports what the
-/// player clicked in an Action. Keeping it plain lets the preview harness render the same code with sample data. The sizing helpers
+/// (plugin_go_to_item_rows.h). The window code fills a Model from the plugin's state and runs Draw each frame; Draw reports what the
+/// player clicked in an Action. Keeping it plain lets the same code run outside the game with sample data. The sizing helpers
 /// (HeightFit, WidthGrip and the width and height functions) use no ImGui, so they can be tested on their own.
 ///
 /// The draw functions belong on the render callback, inside an ImGui window.
@@ -86,7 +86,7 @@ namespace GoToItemWindowView
 		GoToItemSearchList::State list;                   ///< The filter text and the highlight.
 		std::string               pickerKey;              ///< The tracked target whose location list is open; empty for none.
 		uint32_t                  pickerKind = kKindItem; ///< The kind that goes with pickerKey.
-		std::string               status;                 ///< Why the last click did nothing; cleared when the filter text changes.
+		std::string               status;                 ///< Why a click did nothing; cleared by a good click, filter change or reopening.
 		bool                      untrackAll   = false;   ///< Yes was clicked in the Untrack all popup; cleared by UntrackAll.
 		bool                      closeConfirm = false;   ///< The window was closed: an open Untrack all popup closes on the next draw.
 
@@ -274,8 +274,9 @@ namespace GoToItemWindowView
 	/// @note Render callback, inside the window.
 	float DrawWidthGrip(IModLoaderImGui* imgui, WidthGrip& grip, float contentBottom, float fontScale);
 
-	/// What an item row says in place of its location when this client's server has no Go to Item. Only tracked items: the server
-	/// answers for those alone, while a map target or ore is read on the client itself.
+	/// What a row says when this client's server has no Go to Item (in place of the hint in the results, of the location line in the
+	/// tracked list). Only tracked items: the server answers for those alone, while a map target or ore is read on the client
+	/// itself.
 	constexpr const char* kServerNeedsText = "Server needs Go to Item";
 	/// Whether a row shows kServerNeedsText: a tracked item with no location on a server without Go to Item.
 	inline bool ServerNeedsNote(const Model& model, uint32_t kind, bool tracked, bool hasLocation)

@@ -4,8 +4,8 @@
 /// never saved. When its actor is gone it stays where the actor was last seen.
 /// PlaceBook holds the open places with no game types. gotoitem_places.cpp wires it to the tracked state and the
 /// game. The server build compiles the same calls and refuses Track.
-/// @note Init, Shutdown, OnSessionLoaded, Tick and Track run on the game thread. The other calls may come from any
-///   thread and read the list Tick keeps.
+/// @note Init, OnSessionLoaded, Tick and Track run on the game thread. Shutdown may also run off it and touches
+///   no UObject. The other calls may come from any thread.
 #pragma once
 
 #include "gotoitem_state.h"
@@ -35,7 +35,7 @@ namespace GoToItemPlaces
 		std::string iconItemKey;               ///< item whose icon the place shows; empty for none
 		double      x = 0.0, y = 0.0, z = 0.0; ///< world position, cm; follows the actor when there is one
 		int32_t     actorIndex  = -1;          ///< object index of the followed actor; -1 for a fixed point
-		int32_t     actorSerial = -1;          ///< serial number the caller gave with the index
+		int32_t     actorSerial = -1;          ///< serial number the caller gave with the index; stored, never checked
 	};
 
 	/// Asked for each place that follows an actor (actorIndex >= 0). Fills the actor's position and returns true,

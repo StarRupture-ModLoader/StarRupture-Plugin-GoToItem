@@ -1,9 +1,9 @@
 /// @file
 /// Adds the map click hint to the game's full map (see gotoitem_maphint.h). The hint is one of the game's own input
 /// hint widgets (the key icon and its text). Everything about the game's widgets is read by name through the loader
-/// (PluginLazyField). The one game call, the icon refresh, is found by name and called through ProcessEvent, so no
-/// per-build row and none of the SDK's wrapper code is linked in.
-/// @note Everything here runs on the game thread.
+/// (PluginLazyField). The one call into the game's own widget classes, the icon refresh, is found by name and
+/// called through ProcessEvent, so it needs no per-build row and no SDK wrapper code for those classes.
+/// @note Runs on the game thread, except Shutdown, which may also run off it.
 
 #include "gotoitem_maphint.h"
 
@@ -207,7 +207,7 @@ namespace GoToItemMapHint
 	}
 
 	/// Looks up the open map and adds its hint if due. A failure is recorded for that menu, so it is not retried
-	/// every tick, and logged once per session.
+	/// every tick. Only the first attempt since load is logged.
 	void Tick()
 	{
 		SDK::UCrUW_MapMenu* map = GoToItemMapOverlay::ActiveLocalMap();

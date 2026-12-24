@@ -4,7 +4,8 @@
 /// in, so it looks like them.
 /// The combo parsing and the once-per-menu bookkeeping carry no game types and are unit-tested outside the game.
 /// The widget work is in gotoitem_maphint.cpp.
-/// @note Client build only. Tick, Off and Shutdown run on the game thread.
+/// @note Client build only. Tick and Off run on the game thread. Shutdown may also run off it, and then only
+///   forgets its references.
 #pragma once
 
 #include <cctype>
@@ -103,14 +104,10 @@ namespace GoToItemMapHint
 		return combo.modifier + " + " + key + ": " + kActionText;
 	}
 
-	// Add the hint once per menu instance. `Ref` is a weak reference (ObjectRef) with
-	// default construction and ==. Due says whether the menu in front of us still needs
-	// its hint: it is not the one handled, or the hint added to it is gone (the old
-	// menu's slot was reused by a new one). Game thread only.
-	template <class Ref>
-	/// Remembers which map menu has been given its hint, so it is added once per menu.
-	/// `Ref` is a weak reference to the menu (ObjectRef) with default construction and ==.
+	/// Tracks the map menu last given its hint, so that each menu gets it only once.
+	/// `Ref` is a weak menu reference, such as ObjectRef, that has == and a default value.
 	/// @note Game thread only.
+	template <class Ref>
 	class MenuOnce
 	{
 	public:

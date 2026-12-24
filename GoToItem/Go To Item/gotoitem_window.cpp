@@ -3,8 +3,9 @@
 /// out what the view reports as clicked, and saves the size the player gave the window.
 ///
 /// Threads: RenderWidget and what it calls (RefreshModel, RebuildRows, RefreshTracked, RunAction, TrackResize) run on the render
-/// callback. OnTick runs on the game tick and does the config writes. The key callbacks, Open and Close only set atomics, call loader
-/// hooks and tell the state whether the browse list is wanted. No UObject is touched here.
+/// callback. OnTick runs on the game tick and does the config writes. The key callbacks, Open and Close touch no UObject or
+/// render-side data: they set atomics, the input capture token and the Escape flag, call loader hooks, refresh the cached AutoHeight
+/// setting and tell the state whether the browse list is wanted. OnTick and Shutdown also call Close.
 
 #include "gotoitem_window.h"
 
@@ -105,9 +106,9 @@ namespace GoToItemWindow
 			model.rowsVersion = browse.version;
 		}
 
-		/// Rebuilds the model's tracked targets, with their icons and distances, from the tracker's snapshot. Does nothing while the
-		/// snapshot is the one already used, so distances follow the player, and a place (which is not in the browse list) gets its
-		/// icon too.
+		/// Rebuilds the model's tracked targets, with their icons and distances, whenever the tracker publishes a new snapshot, so
+		/// distances follow the player and a place (which is not in the browse list) gets its icon too. Does nothing while the
+		/// snapshot is the one already used.
 		/// @note Render callback.
 		void RefreshTracked()
 		{
@@ -209,7 +210,8 @@ namespace GoToItemWindow
 		/// they must follow the drag) and, once the mouse button is up, is handed to the tick to be saved, one write per resize.
 		///
 		/// ImGui keeps the size in whole pixels, so a difference under one pixel is the hint's fraction and not a drag, and a size is
-		/// only taken while the button is down. The height fits the content until the player sets one (see HeightFit).
+		/// only taken while the button is down. With AutoHeight on, the height always fits the content and only the width grip resizes;
+		/// with it off, the height fits until the player sets one (see HeightFit).
 		/// @pre Called at the end of the frame, inside the window, on the render callback.
 		void TrackResize(IModLoaderImGui* imgui, float fontScale)
 		{
