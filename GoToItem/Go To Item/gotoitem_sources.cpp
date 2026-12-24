@@ -658,15 +658,16 @@ namespace GoToItemSources
 		/// kStandingPerTick of them each tick; the next pass starts
 		/// kStandingIntervalSeconds after the last one finished reading. Each machine's
 		/// list replaces its last one, so an item it no longer makes or holds drops
-		/// out; a demolished machine drops through Sweep. When the group goes off the
-		/// standing lists are cleared.
+		/// out; a demolished machine drops through Sweep. When the group or the
+		/// StandingMachines switch goes off the standing lists are cleared.
 		///
 		/// @param deltaSeconds time since the last tick.
 		/// @pre Game thread.
 		void SeedStanding(SDK::UWorld* world, float deltaSeconds)
 		{
-			const bool on = g_role.load(std::memory_order_relaxed) == RoleLocal && GoToItemFields::Standing.On() && g_isEntityValid &&
-			                g_craftingFragmentStaticStruct && g_getFragmentDataPtr;
+			const bool on = g_role.load(std::memory_order_relaxed) == RoleLocal &&
+			                GoToItemModules::EffectiveOn(GoToItemModules::Id::StandingMachines, GoToItemFields::Standing.On()) &&
+			                g_isEntityValid && g_craftingFragmentStaticStruct && g_getFragmentDataPtr;
 			if (!on)
 			{
 				if (g_standingWasOn)
