@@ -1,3 +1,11 @@
+/// @file
+/// The map scan: reads the map menu lists, points of interest and ore from the running game on the game thread, keeps a
+/// plain copy by category under a mutex and answers the queries from it. The server build compiles the same calls doing
+/// nothing.
+///
+/// What the scan reads is listed in gotoitem_fields.h (MapRows, OreResource); each read goes through the loader's rows. No
+/// object pointer outlives the tick that fetched it, apart from type and function lookups.
+
 #include "gotoitem_mapscan.h"
 
 #if defined(MODLOADER_SERVER_BUILD)
@@ -51,11 +59,6 @@ namespace GoToItemMapScan
 #include <unordered_map>
 #include <vector>
 
-// What the scan reads is listed in gotoitem_fields.h (MapRows, OreResource); each
-// read goes through the loader's rows. Tick (game thread) fetches every object
-// afresh, copies plain data and drops the pointers; the queries read the copy
-// under a mutex.
-
 namespace GoToItemMapScan
 {
 	namespace
@@ -92,12 +95,14 @@ namespace GoToItemMapScan
 		// GoToItem raised bMapMenuOpen and has not put it back. Game thread only.
 		bool g_raisedMapOpen = false;
 
+		/// UI state callback: records whether the game map is open. Game thread.
 		void OnUiState(uint64_t, uint64_t newState, void*)
 		{
 			g_mapOpen.store((newState & PLUGIN_UI_MAP) != 0);
 		}
 
-		// The array a container member of the map helper holds, or null.
+		/// The array a container member of the map helper holds.
+		/// @return Null when the loader has no row for either member.
 		template <class Container, class Array, class Helper>
 		const Array* ArrayIn(const PluginField<Container>& container, const PluginField<Array>& array, const Helper* helper)
 		{
@@ -105,6 +110,10 @@ namespace GoToItemMapScan
 			return held ? array.In(static_cast<const void*>(held)) : nullptr;
 		}
 
+		/// Appends one entry to its category, creating the category on first use.
+		/// @param locationKey Source key of the entry, stable between scans.
+		/// @param x World position, cm (y and z likewise).
+		/// @param name The entry's own name; empty takes the category's.
 		void Add(Categories& cats, const std::string& key, uint32_t kind, uint64_t locationKey, double x, double y, double z,
 		         const std::string& name)
 		{
@@ -123,6 +132,7 @@ namespace GoToItemMapScan
 			cat.entries.push_back(std::move(source));
 		}
 
+		/// An FText as a string. Game thread only.
 		std::string TextOf(const SDK::FText& text)
 		{
 			return SDK::UKismetTextLibrary::Conv_TextToString(text).ToString();
@@ -137,10 +147,10 @@ namespace GoToItemMapScan
 			using Value = V;
 		};
 
-		// The value of a map of soft pointers whose key `isKey` accepts, when its asset is
-		// loaded. The pairs are stepped at the stride the engine's own layout rule gives
-		// for the compiled key and value sizes, and the view refuses a map whose memory
-		// does not fit it, so a build with another layout reads nothing.
+		/// The value of a map of soft pointers whose key `isKey` accepts. The pairs are stepped at the stride the engine's
+		/// own layout rule gives for the compiled key and value sizes, and the view refuses a map whose memory does not fit
+		/// it, so a build with another layout reads nothing.
+		/// @return Null when there is no such key or its asset is not loaded.
 		template <class Map, class Pred>
 		const SDK::UCrMapMenuCategoryData* AssetOf(const Map* map, Pred&& isKey)
 		{
@@ -154,7 +164,8 @@ namespace GoToItemMapScan
 			return value ? reinterpret_cast<const Value*>(value)->Get() : nullptr;
 		}
 
-		// The category asset the game keeps for a MAP key, or null while it is not loaded.
+		/// The category asset the game keeps for a MAP key. Game thread only.
+		/// @return Null while it is not loaded.
 		const SDK::UCrMapMenuCategoryData* CategoryAsset(const std::string& key)
 		{
 			namespace R                          = GoToItemFields::MapRows;
@@ -197,7 +208,8 @@ namespace GoToItemMapScan
 			return (asset && asset->IsA(SDK::UCrMapMenuCategoryData::StaticClass())) ? asset : nullptr;
 		}
 
-		// The icon id of the asset's brush texture through the loader, 0 when it has none.
+		/// The loader's image id for the asset's brush texture. Game thread only.
+		/// @return 0 when there is no texture or no image library.
 		uint32_t IconOfAsset(const SDK::UCrMapMenuCategoryData* asset)
 		{
 			namespace R           = GoToItemFields::MapRows;
@@ -210,9 +222,10 @@ namespace GoToItemMapScan
 			return images->FromTexture(g_self, static_cast<SDK::UTexture2D*>(*resource));
 		}
 
-		// Looks up the game's icon and name for each MAP category not resolved yet, and
-		// puts the game's name on the category. Game thread. A category whose asset is
-		// not loaded is asked again at the next scan.
+		/// Looks up the game's icon and name for each MAP category not resolved yet, and puts the game's name on the
+		/// category and on the entries that carried the made-up one. A category whose asset is not loaded is asked again at
+		/// the next scan.
+		/// @note Game thread only.
 		void ApplyAssets(Categories& cats)
 		{
 			if (!GoToItemFields::MapIcons.On()) return;
@@ -258,8 +271,10 @@ namespace GoToItemMapScan
 			}
 		}
 
-		// Icon of a target; the caller holds g_lock. An ore node shows its resource's item
-		// icon when the resource is an item; a MAP entry shows the game's category icon.
+		/// The icon of a target. An ore node shows its resource's item icon when the resource is an item; a MAP entry shows
+		/// the game's category icon.
+		/// @return 0 when unknown.
+		/// @pre The caller holds g_lock.
 		uint32_t IconOf(uint32_t kind, const std::string& key)
 		{
 			if (kind == GOTO_KIND_ORE && WellFormed(kind, key) && g_self) return GoToItemIcons::ItemIcon(g_self, key.substr(4));
@@ -271,9 +286,9 @@ namespace GoToItemMapScan
 			return 0;
 		}
 
-		// The local player's controller, or null when it is not an ACrPlayerControllerBase
-		// (the main menu's is a smaller class: a game member read or written on it lands in
-		// other objects' memory).
+		/// The local player's controller. The main menu's controller is a smaller class, and a game member read or written
+		/// on it lands in other objects' memory, so it is refused.
+		/// @return Null when it is not an ACrPlayerControllerBase. Valid for this tick only.
 		SDK::ACrPlayerControllerBase* LocalController(SDK::UWorld* world)
 		{
 			SDK::APlayerController* pc = SDK::UGameplayStatics::GetPlayerController(world, 0);
@@ -281,7 +296,11 @@ namespace GoToItemMapScan
 			return static_cast<SDK::ACrPlayerControllerBase*>(pc);
 		}
 
-		// The lists carry X,Y only: they take the local player's Z.
+		/// Adds the map menu's buildings, foundables, players and personal pins. The lists carry X and Y only, so entries
+		/// take the local player's Z. The local player is left out.
+		/// @param lists Include buildings, foundables and pins.
+		/// @param players Include other players.
+		/// @note Game thread only.
 		void ScanLists(SDK::UWorld* world, Categories& cats, bool lists, bool players)
 		{
 			if (!world->GameState || !world->GameState->IsA(SDK::ACrGameStateBase::StaticClass())) return;
@@ -351,6 +370,7 @@ namespace GoToItemMapScan
 				}
 		}
 
+		/// Adds the points of interest the game map shows, named by whether they are discovered. Game thread only.
 		void ScanPois(SDK::UWorld* world, Categories& cats)
 		{
 			namespace R = GoToItemFields::MapRows;
@@ -374,8 +394,10 @@ namespace GoToItemMapScan
 			}
 		}
 
-		// The target key of an ore resource given as a class ("ore." plus the item key, as
-		// the item lists name it). Empty when the class has no name.
+		/// The target key of an ore resource given as a class: "ore." plus the item key, as the item lists name it, or plus
+		/// the class name without one.
+		/// @param resourceClass Not null.
+		/// @return Empty when the class has no name.
 		std::string OreKeyOf(const SDK::UClass* resourceClass)
 		{
 			std::string item;
@@ -385,15 +407,18 @@ namespace GoToItemMapScan
 			return item.empty() ? std::string() : "ore." + item;
 		}
 
+		/// Appends one ore deposit; an empty key is ignored. Position in cm.
 		void AddOre(Categories& cats, const std::string& key, double x, double y, double z)
 		{
 			if (key.empty()) return;
 			Add(cats, key, GOTO_KIND_ORE, PositionKey(key, x, y), x, y, z, std::string());
 		}
 
-		// ACrOreMassBaseActor's resource, asked through the reflected interface function
-		// (CrMassMineableInterface::GetResource): found by name, so no per-build row. The
-		// SDK's own wrapper is not linked into this plugin. Null when the call is missing.
+		/// What an ACrOreMassBaseActor yields, asked through the reflected interface function
+		/// (CrMassMineableInterface::GetResource): found by name, so no per-build row. The SDK's own wrapper is not linked
+		/// into this plugin.
+		/// @return Null when the call is missing or the function flags may not be changed on this thread.
+		/// @note Game thread only.
 		const SDK::UCrItemDataBase* OreActorResource(SDK::ACrOreMassBaseActor* actor)
 		{
 			if (!GoToItemFields::MayFlipFunctionFlags()) return nullptr;
@@ -412,8 +437,8 @@ namespace GoToItemMapScan
 			return parms.ReturnValue;
 		}
 
-		// The ore actors the world has loaded: the meteor chunks, and the deposit actors
-		// (ACrOreMassBaseActor and its subclasses) the game spawns around the player.
+		/// Adds the ore actors the world has loaded: the meteor chunks, and the deposit actors (ACrOreMassBaseActor and its
+		/// subclasses) the game spawns around the player. Game thread only.
 		void ScanOreActors(SDK::UWorld* world, Categories& cats)
 		{
 			SDK::TArray<SDK::AActor*> actors;
@@ -441,9 +466,8 @@ namespace GoToItemMapScan
 			}
 		}
 
-		// The ore deposits as Mass entities: every entity with the ore tag and a transform
-		// the world has spawned (a client sees its replication bubble). Nothing here is
-		// kept past the call: the handles and the fragments are read and dropped.
+		/// Adds the ore deposits that exist as Mass entities: every entity with the ore tag and a transform (a client sees
+		/// its replication bubble). The handles and fragments are read and dropped within the call. Game thread only.
 		void ScanOreMass(SDK::UWorld* world, Categories& cats)
 		{
 			namespace M = GoToItemFields::MassQuery;
@@ -481,7 +505,7 @@ namespace GoToItemMapScan
 			}
 		}
 
-		// The ore actors and the Mass entities see the same deposits: one entry per position.
+		/// Adds both ore sources and merges them into one entry per deposit. Game thread only.
 		void ScanOre(SDK::UWorld* world, Categories& cats)
 		{
 			// The Mass entities first: they outlive the actors, so a deposit keeps one position.
@@ -491,8 +515,12 @@ namespace GoToItemMapScan
 				if (entry.second.kind == GOTO_KIND_ORE) DedupeNear(entry.second.entries);
 		}
 
-		// bMapMenuOpen: set while the lists are needed, only on solo and host.
-		// Back to false only when GoToItem raised it and the map is closed.
+		/// Keeps bMapMenuOpen set while the lists are needed, on solo and listen host only, and puts it back to false only
+		/// when the scan raised it and the map is surely closed.
+		/// @param world This tick's world; may be null.
+		/// @param needed The lists are needed.
+		/// @param scanDue The lists are scanned this tick.
+		/// @note Game thread only.
 		void UpdateMapMenuOpen(SDK::UWorld* world, bool needed, bool scanDue)
 		{
 			if (!needed && !g_raisedMapOpen) return;
@@ -567,7 +595,8 @@ namespace GoToItemMapScan
 		UpdateMapMenuOpen(world, false, false);
 	}
 
-	// The local pawn's ground position, false when there is none.
+	/// The local pawn's ground position, cm.
+	/// @return False, leaving x and y alone, when there is no pawn.
 	static bool PawnXY(SDK::UWorld* world, double& x, double& y)
 	{
 		SDK::ACrPlayerControllerBase* pc   = LocalController(world);
