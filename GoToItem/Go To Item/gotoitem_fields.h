@@ -37,7 +37,8 @@
 
 namespace GoToItemFields
 {
-	/// Catalog rows: an item data asset's unique name.
+	/// Catalog rows: an item data asset's unique name, its localized name and its type (blueprint items are unlock tokens, not things a
+	/// base makes).
 	inline auto UniqueItemName = GOTOITEM_FIELD(UAuItemDataBase, UniqueItemName);
 	inline auto ItemName       = GOTOITEM_FIELD(UAuItemDataBase, ItemName);
 	inline auto UIItemType     = GOTOITEM_FIELD(UAuItemDataBase, UIItemType);
