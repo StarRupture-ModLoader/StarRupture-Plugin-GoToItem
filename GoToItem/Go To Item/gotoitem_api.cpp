@@ -1,3 +1,8 @@
+/// @file
+/// The function table behind GoToItem_GetApi. Each entry checks its arguments, then queues a change
+/// for the game tick through GoToItemState or reads the latest snapshot. It touches no game object,
+/// so it needs no particular thread; plugin_go_to_item.h tells callers to use the game thread.
+
 #include "gotoitem_api.h"
 #include "gotoitem_browse_match.h"
 #include "gotoitem_state.h"
@@ -30,20 +35,22 @@ namespace
 	// struct grows to later.
 	constexpr size_t kPlaceMinSize = offsetof(GoToPlace, actorSerial) + sizeof(int32_t);
 
-	// Counts one API call in and out, so Close can wait for the callers that are
-	// still inside this DLL. It is counted in before the active flag is read, so a
-	// call Close does not see has not yet looked at the flag and will find it off.
+	/// Counts one API call in and out, so Close can wait for the callers that are still inside this
+	/// DLL. A call is counted in before the open flag is read, so a call that Close does not see has
+	/// not yet looked at the flag and will find it off. Every entry holds one for its whole body.
 	struct CallScope
 	{
+		/// Counts the call in.
 		CallScope() { g_inFlight.fetch_add(1, std::memory_order_seq_cst); }
+		/// Counts the call out.
 		~CallScope() { g_inFlight.fetch_sub(1, std::memory_order_seq_cst); }
 		CallScope(const CallScope&)            = delete;
 		CallScope& operator=(const CallScope&) = delete;
 	};
 
-	// The gate every call that returns a result code goes through, v1 and v2:
-	// GOTO_NOT_READY while the table is closed, GOTO_OFF while GoToItem is turned
-	// off, else GOTO_OK. Calls that return a count or a value give 0 while off.
+	/// The check every call that returns a result code makes first.
+	/// @return GOTO_NOT_READY while the table is closed, GOTO_OFF while Go to Item is turned off, else
+	/// GOTO_OK.
 	int32_t Gate()
 	{
 		if (!g_active.load(std::memory_order_acquire)) return GOTO_NOT_READY;
@@ -52,7 +59,9 @@ namespace
 		return GOTO_OK;
 	}
 
-	// Reads the caller's key. GOTO_OK, or the reason it is no use.
+	/// Gate, then reads the caller's item key into `out`.
+	/// @return GOTO_OK, a Gate result, GOTO_BAD_ARGUMENT for a null key, or GOTO_UNKNOWN_ITEM for an
+	/// empty key or one of GOTOITEM_KEY_CHARS characters or more.
 	int32_t ReadKey(const char* itemKey, std::string& out)
 	{
 		if (int32_t r = Gate(); r != GOTO_OK) return r;
@@ -62,8 +71,11 @@ namespace
 		return GOTO_OK;
 	}
 
-	// A version-2 key: the gate, then the kind and the key's length. For ITEM the
-	// result is what the v1 call gives. The text is copied to `out`.
+	/// Gate, then checks a version-2 kind and key and copies the key to `out`. For the item kind the
+	/// result matches what the version-1 call gives.
+	/// @return GOTO_OK, a Gate result, GOTO_UNKNOWN_TARGET for a kind past GOTO_KIND_PLACE,
+	/// GOTO_BAD_ARGUMENT for a null key, or for an empty or over-long key GOTO_UNKNOWN_ITEM (item kind)
+	/// or GOTO_UNKNOWN_TARGET (other kinds).
 	int32_t ReadTarget(uint32_t kind, const char* key, std::string& out)
 	{
 		if (int32_t r = Gate(); r != GOTO_OK) return r;
@@ -74,12 +86,12 @@ namespace
 		return GOTO_OK;
 	}
 
-	// A MAP or ORE key. A target already in the tracked set always passes, so it can
-	// be untracked after the map stopped showing it. Otherwise: GOTO_FEATURE_OFF when
-	// the group behind the kind is off (or this is the server build), GOTO_UNKNOWN_TARGET
-	// when the key is not of a shape the map scan makes, else GOTO_OK. The scan's
-	// cache is not asked, so a target with no entries yet is tracked and shows "no
-	// location yet", the way an item does.
+	/// Checks a MAP or ORE key. The scan's cache is not asked, so a target with no entries yet can be
+	/// tracked and shows "no location yet", the way an item does.
+	/// @param allowTracked Let a key already in the tracked set pass, so it can still be worked on
+	/// after the map stopped showing it.
+	/// @return GOTO_OK; GOTO_FEATURE_OFF when the group behind the kind is off (always on the server
+	/// build); or GOTO_UNKNOWN_TARGET for a key the map scan would not make.
 	int32_t CheckMapKey(uint32_t kind, const std::string& key, bool allowTracked)
 	{
 		if (allowTracked && Instance().IsTracked(kind, key)) return GOTO_OK;
@@ -88,8 +100,8 @@ namespace
 		return GOTO_OK;
 	}
 
-	// A PLACE key: the decimal text of a key TrackPlace gave, open now or still in
-	// the tracked set.
+	/// Checks a PLACE key: the decimal text of a key TrackPlace gave.
+	/// @return GOTO_OK when that place is open or still in the tracked set, else GOTO_UNKNOWN_TARGET.
 	int32_t CheckPlaceKey(const std::string& key)
 	{
 		uint64_t placeKey = 0;
@@ -98,24 +110,28 @@ namespace
 		return GOTO_OK;
 	}
 
-	// The key check of a MAP, ORE or PLACE target for a call that works on one that
-	// may be tracked already (untrack, sources, select).
+	/// The key check for a MAP, ORE or PLACE target in a call that works on one that may already be
+	/// tracked (untrack, sources, select).
+	/// @return As CheckPlaceKey or CheckMapKey.
 	int32_t CheckTrackedTargetKey(uint32_t kind, const std::string& key)
 	{
 		return kind == GOTO_KIND_PLACE ? CheckPlaceKey(key) : CheckMapKey(kind, key, true);
 	}
 
+	/// True for the two kinds the map scan supplies, MAP and ORE.
 	bool IsMapKind(uint32_t kind)
 	{
 		return kind == GOTO_KIND_MAP || kind == GOTO_KIND_ORE;
 	}
 
-	// Any non-empty key is known until the catalog is loaded.
+	/// @return False only when the item catalog is loaded and lacks the key: any key passes until then.
 	bool IsKnownItem(const std::string& key)
 	{
 		return !GoToItemCatalog::Loaded() || GoToItemCatalog::Known(key);
 	}
 
+	/// Copies `text` into a fixed buffer, cut to capacity - 1 bytes and zero-filled to the end.
+	/// @pre capacity is at least 1.
 	void CopyText(char* dst, size_t capacity, const std::string& text)
 	{
 		const size_t n = text.size() < capacity - 1 ? text.size() : capacity - 1;
@@ -123,10 +139,14 @@ namespace
 		memset(dst + n, 0, capacity - n);
 	}
 
-	// Copies up to max records, each written into a temporary of our own size and
-	// then cut to the caller's element size. The slot offset i * elementSize is formed in
-	// 64 bits and capacity * elementSize is never formed, so a huge capacity cannot wrap.
 	static_assert(sizeof(size_t) >= 8, "slot offsets must not wrap");
+	/// Copies up to `max` records to the caller's array. Each record is built at our own size, then cut
+	/// to the caller's element size. The slot offset i * elementSize is formed in 64 bits and
+	/// capacity * elementSize is never formed, so a huge capacity cannot wrap.
+	/// @param out The caller's array, or null to only count.
+	/// @param elementSize The caller's struct size and array stride. Below 4 nothing is written.
+	/// @param fill Called as fill(index, record) on a zeroed record whose size field is set.
+	/// @return `total`, which can be more than the number written.
 	template <class Record, class Fill>
 	uint32_t CopyOut(Record* out, uint32_t elementSize, uint32_t max, size_t total, Fill fill)
 	{
@@ -146,6 +166,7 @@ namespace
 		return static_cast<uint32_t>(total);
 	}
 
+	/// Copies one source view into the API's record.
 	void FillSource(const SourceView& view, GoToSource& out)
 	{
 		out.flags           = view.flags;
@@ -158,6 +179,8 @@ namespace
 		CopyText(out.name, sizeof(out.name), view.name);
 	}
 
+	/// @return The tracked entry of this kind and key (case ignored) in `snapshot`, or null. The
+	/// pointer lives as long as the snapshot.
 	const ItemView* FindTracked(const Snapshot& snapshot, uint32_t kind, const std::string& key)
 	{
 		for (const ItemView& item : snapshot.tracked)
@@ -169,6 +192,8 @@ namespace
 
 	// ---- the table ----------------------------------------------------------
 
+	/// See GoToItemApi::GetChangeCounter.
+	/// @return The state's change counter, or 0 while closed or turned off.
 	uint32_t Api_GetChangeCounter()
 	{
 		CallScope scope;
@@ -178,6 +203,10 @@ namespace
 		return Instance().ChangeCounter();
 	}
 
+	/// Whether an item can be located now. See GoToItemApi::CanTrack.
+	/// @return GOTO_OK when a source is known, or on a joined client where the server is only asked
+	/// once the item is tracked. Else a ReadKey result, GOTO_FEATURE_OFF, GOTO_NOT_READY with no world,
+	/// GOTO_UNKNOWN_ITEM or GOTO_NO_LOCATION_YET. Changes nothing.
 	int32_t Api_CanTrack(const char* itemKey)
 	{
 		CallScope   scope;
@@ -193,6 +222,10 @@ namespace
 		return GoToItemNet::IsRemoteClient() ? GOTO_OK : GOTO_NO_LOCATION_YET;
 	}
 
+	/// Queues tracking an item; it shows in the lists after the next tick, but IsTracked sees it at once.
+	/// Needs no world and no known source.
+	/// @return GOTO_OK, GOTO_ALREADY_TRACKED, GOTO_TRACKED_LIMIT, GOTO_FEATURE_OFF, GOTO_UNKNOWN_ITEM
+	/// or a ReadKey result.
 	int32_t Api_TrackItem(const char* itemKey)
 	{
 		CallScope   scope;
@@ -206,6 +239,8 @@ namespace
 		return Instance().Submit(command);
 	}
 
+	/// Queues removing an item. Works also while item lookup is off on this game build.
+	/// @return GOTO_OK, GOTO_NOT_TRACKED or a ReadKey result.
 	int32_t Api_UntrackItem(const char* itemKey)
 	{
 		CallScope   scope;
@@ -217,6 +252,8 @@ namespace
 		return Instance().Submit(command);
 	}
 
+	/// Queues removing every tracked item. Map, ore and place targets stay. Does nothing while closed
+	/// or turned off.
 	void Api_ClearTracked()
 	{
 		CallScope scope;
@@ -228,6 +265,8 @@ namespace
 		Instance().Submit(command);
 	}
 
+	/// @return 1 when the item is tracked, 0 when not or when the call fails for any other reason
+	/// (closed, bad key), and GOTO_OFF while turned off. Compare with 1.
 	int32_t Api_IsTracked(const char* itemKey)
 	{
 		CallScope     scope;
@@ -238,6 +277,9 @@ namespace
 		return Instance().IsTracked(key) ? 1 : 0;
 	}
 
+	/// Copies the tracked items (not the map, ore or place targets) from the latest snapshot, at most
+	/// one tick old. See GoToItemApi::ListTracked.
+	/// @return The number of tracked items, which can exceed `max`; 0 while closed or turned off.
 	uint32_t Api_ListTracked(GoToTrackedItem* out, uint32_t elementSize, uint32_t max)
 	{
 		CallScope scope;
@@ -263,7 +305,11 @@ namespace
 					   });
 	}
 
-	// The sources of one target, as ListSources and ListTargetSources give them.
+	/// The locations of one target, as ListSources and ListTargetSources give them. A tracked target
+	/// gives the snapshot's list with its ticked locations; any other is built now from the source,
+	/// place or map-scan cache by the same rules.
+	/// @return The total number of locations, which can exceed `max`.
+	/// @pre The caller has checked the kind and key and holds a CallScope.
 	uint32_t ListTargetSourcesOf(uint32_t kind, const std::string& key, GoToSource* out, uint32_t elementSize, uint32_t max)
 	{
 		const auto snapshot = Instance().GetSnapshot();
@@ -293,6 +339,9 @@ namespace
 		return CopyOut(out, elementSize, max, views->size(), [&](size_t i, GoToSource& record) { FillSource((*views)[i], record); });
 	}
 
+	/// See GoToItemApi::ListSources.
+	/// @return The total number of sources, or 0 when the key is refused (closed, off, null or bad).
+	/// No result code tells these apart from an item with no sources.
 	uint32_t Api_ListSources(const char* itemKey, GoToSource* out, uint32_t elementSize, uint32_t max)
 	{
 		CallScope   scope;
@@ -301,6 +350,9 @@ namespace
 		return ListTargetSourcesOf(GOTO_KIND_ITEM, key, out, elementSize, max);
 	}
 
+	/// Queues replacing a tracked item's picks with one location (key 0 goes back to the nearest). A
+	/// source not in the list yet is kept and picked when it appears.
+	/// @return GOTO_OK, GOTO_NOT_TRACKED or a ReadKey result.
 	int32_t Api_SelectSource(const char* itemKey, uint64_t sourceKey)
 	{
 		CallScope   scope;
@@ -317,6 +369,8 @@ namespace
 		return Instance().Submit(command);
 	}
 
+	/// @return The tracked item's colour, else its saved override, as 0xAARRGGBB. 0 when there is
+	/// neither, or the key is refused.
 	uint32_t Api_GetItemColor(const char* itemKey)
 	{
 		CallScope   scope;
@@ -331,6 +385,9 @@ namespace
 		return 0;
 	}
 
+	/// Queues a colour override for an item, tracked or not; 0 removes it. Any other value is made
+	/// opaque.
+	/// @return GOTO_OK, GOTO_UNKNOWN_ITEM or a ReadKey result.
 	int32_t Api_SetItemColor(const char* itemKey, uint32_t colorRgba)
 	{
 		CallScope   scope;
@@ -349,6 +406,10 @@ namespace
 	// queued the same way. PLACE comes only from TrackPlace, and the places module
 	// removes it. Every call returns GOTO_OFF while GoToItem is turned off.
 
+	/// Tracks a target of any kind. An item goes to Api_TrackItem; a place is refused, as it comes only
+	/// from TrackPlace.
+	/// @return GOTO_OK, GOTO_ALREADY_TRACKED, GOTO_TRACKED_LIMIT, or why the target was refused
+	/// (GOTO_UNKNOWN_TARGET, GOTO_FEATURE_OFF, or a ReadTarget result).
 	int32_t Api_TrackTarget(uint32_t kind, const char* key)
 	{
 		CallScope   scope;
@@ -364,6 +425,9 @@ namespace
 		return Instance().Submit(command);
 	}
 
+	/// Removes a target of any kind. A place is closed by the places module; the rest is queued.
+	/// @return GOTO_OK, GOTO_NOT_TRACKED, GOTO_UNKNOWN_TARGET, GOTO_FEATURE_OFF or a ReadTarget result.
+	/// A place that is not open gives GOTO_UNKNOWN_TARGET.
 	int32_t Api_UntrackTarget(uint32_t kind, const char* key)
 	{
 		CallScope   scope;
@@ -385,6 +449,8 @@ namespace
 		return Instance().Submit(command);
 	}
 
+	/// @return 1 tracked, 0 not (also for a null key), GOTO_UNKNOWN_TARGET for an unknown kind, or
+	/// GOTO_OFF or GOTO_NOT_READY. Compare with 1. The key's shape is not checked.
 	int32_t Api_IsTrackedTarget(uint32_t kind, const char* key)
 	{
 		CallScope scope;
@@ -394,6 +460,9 @@ namespace
 		return Instance().IsTracked(kind, key) ? 1 : 0;
 	}
 
+	/// Copies every tracked target of every kind, in tracking order, from the latest snapshot.
+	/// @param outCount Optional. Set to the total, which can exceed `capacity`; 0 on failure.
+	/// @return GOTO_OK or a Gate result.
 	int32_t Api_ListTargets(GoToTarget* out, uint32_t elementSize, uint32_t capacity, uint32_t* outCount)
 	{
 		CallScope scope;
@@ -416,6 +485,10 @@ namespace
 		return GOTO_OK;
 	}
 
+	/// Copies the locations of one target, tracked or not. See GoToItemApi::ListTargetSources.
+	/// @param outCount Optional. Set to the total, which can exceed `capacity`; 0 on failure.
+	/// @return GOTO_OK, or why the kind or key was refused. An item key is not checked against the
+	/// catalog.
 	int32_t Api_ListTargetSources(uint32_t kind, const char* key, GoToSource* out, uint32_t elementSize, uint32_t capacity,
 	                              uint32_t* outCount)
 	{
@@ -432,6 +505,8 @@ namespace
 		return GOTO_OK;
 	}
 
+	/// Like Api_SelectSource for any kind.
+	/// @return GOTO_OK, GOTO_NOT_TRACKED, or why the kind or key was refused.
 	int32_t Api_SelectTargetSource(uint32_t kind, const char* key, uint64_t sourceKey)
 	{
 		CallScope   scope;
@@ -450,9 +525,9 @@ namespace
 
 	// ---- version 3: the search list -------------------------------------------
 
-	// One browse row prepared for matching, in the window's order.
 	struct CachedRow
 	{
+		/// One browse row prepared for matching, in the window's order.
 		uint32_t    kind = GOTO_KIND_ITEM;
 		std::string key;
 		std::string name;
@@ -469,6 +544,8 @@ namespace
 	uint32_t               g_cacheVersion = 0;
 	std::vector<CachedRow> g_cacheRows;
 
+	/// Replaces the cached search rows with `browse`, sorted, leaving places out.
+	/// @pre g_cacheMutex is held.
 	void RebuildCache(const Browse& browse)
 	{
 		g_cacheRows.clear();
@@ -491,6 +568,13 @@ namespace
 		g_cacheVersion = browse.version;
 	}
 
+	/// The rows of GoToItem's search list for a query. See GoToItemApi::SearchRows.
+	/// Each call renews a lease that keeps the browse list being built.
+	/// @param outCount Optional. Set to the number of matching rows; 0 on failure.
+	/// @return GOTO_OK; a Gate result; GOTO_BAD_ARGUMENT when `elementSize` is smaller than the row
+	/// struct and rows would be written; GOTO_FEATURE_OFF when the item catalog is unavailable and no
+	/// rows exist; or GOTO_NOT_READY when this call started the list or it is not built yet (ask again
+	/// on a later tick).
 	int32_t Api_SearchRows(const char* query, uint32_t kindMask, GoToSearchRow* out, uint32_t elementSize, uint32_t capacity,
 	                       uint32_t* outCount)
 	{
@@ -533,8 +617,10 @@ namespace
 		return GOTO_OK;
 	}
 
-	// AddTargetPick and RemoveTargetPick: the checkbox of a location, through the same
-	// command the window's checkboxes send.
+	/// The body of AddTargetPick and RemoveTargetPick: the checkbox of a location, through the same
+	/// command the window's checkboxes send. The caller holds the CallScope.
+	/// @return GOTO_OK, GOTO_NOT_TRACKED, GOTO_BAD_ARGUMENT for source key 0,
+	/// GOTO_TRACKED_LIMIT when an added pick would pass the cap, or why the kind or key was refused.
 	int32_t SubmitPick(CommandType type, uint32_t kind, const char* key, uint64_t sourceKey)
 	{
 		std::string text;
@@ -553,18 +639,26 @@ namespace
 		return Instance().Submit(command);
 	}
 
+	/// Queues ticking one location of a tracked target. See SubmitPick.
 	int32_t Api_AddTargetPick(uint32_t kind, const char* key, uint64_t sourceKey)
 	{
 		CallScope scope;
 		return SubmitPick(CommandType::AddPick, kind, key, sourceKey);
 	}
 
+	/// Queues unticking one location of a tracked target. See SubmitPick.
 	int32_t Api_RemoveTargetPick(uint32_t kind, const char* key, uint64_t sourceKey)
 	{
 		CallScope scope;
 		return SubmitPick(CommandType::RemovePick, kind, key, sourceKey);
 	}
 
+	/// Marks a place and tracks it. Reads the caller's struct only up to its `size`.
+	/// @param outKey Set to 0, then to the new place's key on success.
+	/// @return GOTO_OK, GOTO_BAD_ARGUMENT (null pointers, too small a struct, non-finite position),
+	/// GOTO_TRACKED_LIMIT, GOTO_NOT_READY or a Gate result. Always GOTO_UNKNOWN_TARGET on the server
+	/// build.
+	/// @note Call from the game thread: a given actor index is bound to its object now.
 	int32_t Api_TrackPlace(const GoToPlace* place, uint64_t* outKey)
 	{
 		CallScope scope;
@@ -582,6 +676,8 @@ namespace
 		return GoToItemPlaces::Track(full, outKey);
 	}
 
+	/// Closes a place by the key TrackPlace gave.
+	/// @return GOTO_OK, GOTO_UNKNOWN_TARGET when it is not open, or a Gate result.
 	int32_t Api_UntrackPlace(uint64_t placeKey)
 	{
 		CallScope scope;
@@ -591,6 +687,8 @@ namespace
 
 	static_assert(GoToItemState::kMaxTrackers == 64, "the GOTO_TRACKED_LIMIT text below names the cap");
 
+	/// @return A short player-facing text for a GoToResult, "Unknown result" for any other value. It
+	/// works while closed or off. The text lives in this DLL, so copy it rather than keep it.
 	const char* Api_ResultToString(int32_t result)
 	{
 		CallScope scope;
@@ -645,16 +743,19 @@ namespace
 
 namespace GoToItemApiImpl
 {
+	/// Stores the probe; any thread may then call it through Gate. See the header.
 	void SetFeatureProbe(bool (*anyFeatureOn)())
 	{
 		g_featureProbe.store(anyFeatureOn, std::memory_order_release);
 	}
 
+	/// Opens or closes the table. See the header.
 	void SetActive(bool active)
 	{
 		g_active.store(active, std::memory_order_seq_cst);
 	}
 
+	/// Closes the table and polls until no call is inside or `waitMs` passes. See the header.
 	bool Close(unsigned waitMs)
 	{
 		g_active.store(false, std::memory_order_seq_cst);
@@ -668,6 +769,7 @@ namespace GoToItemApiImpl
 	}
 }
 
+/// Serves the table. See the header.
 extern "C" __declspec(dllexport) const GoToItemApi* GoToItem_GetApi(uint32_t wantedVersion)
 {
 	CallScope scope;
