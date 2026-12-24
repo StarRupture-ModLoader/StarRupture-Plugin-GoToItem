@@ -19,13 +19,13 @@ namespace GoToItemConfig
 		bool        known = false;
 		std::string value;
 	};
-	static Written s_itemsWritten[GOTOITEM_MAX_TRACKED_ITEMS];   // Tracked.Item1..7, the older form
+	static Written s_itemsWritten[GOTOITEM_MAX_TRACKED_ITEMS]; // Tracked.Item1..7, the older form
 	static Written s_itemListWritten;
 	static Written s_targetsWritten;
 	static Written s_overridesWritten;
 
 	// The window width as last read or written (-1 = not yet).
-	static int s_widthWritten = -1;
+	static int s_widthWritten  = -1;
 	static int s_heightWritten = -1;
 
 	// Window.AutoHeight, set at start and by the settings page, read by the window each frame.
@@ -38,8 +38,7 @@ namespace GoToItemConfig
 
 	static void WriteIfChanged(Written& last, const char* name, const std::string& value)
 	{
-		if (last.known && last.value == value)
-			return;
+		if (last.known && last.value == value) return;
 		s_self->config->WriteString(s_self, "Tracked", name, value.c_str());
 		last.known = true;
 		last.value = value;
@@ -54,26 +53,23 @@ namespace GoToItemConfig
 	// The visible settings, read from the config (a few lookups, never per frame).
 	static void ApplySettings(GoToItemState::State& state)
 	{
-		if (!s_self)
-			return;
+		if (!s_self) return;
 		state.SetHideFogged(s_self->config->ReadBool(s_self, "General", "HideLocationsInFog", true));
-		GoToItemPins::SetTrackerPercent(s_self->config->ReadInt(s_self, "General", "TrackerSize", GoToItemPinsMath::kTrackerPercentDefault));
+		GoToItemPins::SetTrackerPercent(
+			s_self->config->ReadInt(s_self, "General", "TrackerSize", GoToItemPinsMath::kTrackerPercentDefault));
 		s_autoHeight = s_self->config->ReadBool(s_self, "Window", "AutoHeight", true);
 	}
 
 	// The settings page changed a value: take it from the callback's text, not the file.
 	static void OnConfigChanged(const char* section, const char* key, const char* newValue)
 	{
-		if (!section || !key || !newValue)
-			return;
+		if (!section || !key || !newValue) return;
 		if (_stricmp(section, "Window") == 0)
 		{
-			if (_stricmp(key, "AutoHeight") == 0)
-				s_autoHeight = ParseBool(newValue);
+			if (_stricmp(key, "AutoHeight") == 0) s_autoHeight = ParseBool(newValue);
 			return;
 		}
-		if (_stricmp(section, "General") != 0)
-			return;
+		if (_stricmp(section, "General") != 0) return;
 		if (_stricmp(key, "HideLocationsInFog") == 0)
 		{
 			GoToItemState::Instance().SetHideFogged(ParseBool(newValue));
@@ -86,21 +82,18 @@ namespace GoToItemConfig
 
 	void RegisterLive(IPluginSelf* self)
 	{
-		if (self && self->hooks && self->hooks->UI)
-			self->hooks->UI->RegisterOnConfigChanged(self, &OnConfigChanged);
+		if (self && self->hooks && self->hooks->UI) self->hooks->UI->RegisterOnConfigChanged(self, &OnConfigChanged);
 	}
 
 	void UnregisterLive(IPluginSelf* self)
 	{
-		if (self && self->hooks && self->hooks->UI)
-			self->hooks->UI->UnregisterOnConfigChanged(self, &OnConfigChanged);
+		if (self && self->hooks && self->hooks->UI) self->hooks->UI->UnregisterOnConfigChanged(self, &OnConfigChanged);
 	}
 
 	void Initialize(IPluginSelf* self)
 	{
 		s_self = self;
-		if (s_self)
-			s_self->config->InitializeFromSchema(s_self, &SCHEMA);
+		if (s_self) s_self->config->InitializeFromSchema(s_self, &SCHEMA);
 	}
 
 	bool IsEnabled()
@@ -110,8 +103,7 @@ namespace GoToItemConfig
 
 	void GetWindowKey(char* out, int size)
 	{
-		if (!out || size <= 0)
-			return;
+		if (!out || size <= 0) return;
 		out[0] = '\0';
 		if (!s_self || !s_self->config->ReadString(s_self, "Menu", "WindowKey", out, size, "Shift+T") || !out[0])
 			snprintf(out, static_cast<size_t>(size), "Shift+T");
@@ -119,17 +111,15 @@ namespace GoToItemConfig
 
 	int GetWindowWidth()
 	{
-		if (!s_self)
-			return 0;
+		if (!s_self) return 0;
 		const int width = s_self->config->ReadInt(s_self, "Window", "Width", 0);
-		s_widthWritten = width;
+		s_widthWritten  = width;
 		return width > 0 ? width : 0;
 	}
 
 	void SaveWindowWidth(int width)
 	{
-		if (!s_self || width < 0 || width == s_widthWritten)
-			return;
+		if (!s_self || width < 0 || width == s_widthWritten) return;
 		s_self->config->WriteInt(s_self, "Window", "Width", width);
 		s_widthWritten = width;
 	}
@@ -141,35 +131,31 @@ namespace GoToItemConfig
 
 	void RefreshAutoHeight()
 	{
-		if (s_self)
-			s_autoHeight = s_self->config->ReadBool(s_self, "Window", "AutoHeight", true);
+		if (s_self) s_autoHeight = s_self->config->ReadBool(s_self, "Window", "AutoHeight", true);
 	}
 
 	int GetWindowHeight()
 	{
-		if (!s_self)
-			return 0;
+		if (!s_self) return 0;
 		const int height = s_self->config->ReadInt(s_self, "Window", "Height", 0);
-		s_heightWritten = height;
+		s_heightWritten  = height;
 		return height > 0 ? height : 0;
 	}
 
 	void SaveWindowHeight(int height)
 	{
-		if (!s_self || height < 0 || height == s_heightWritten)
-			return;
+		if (!s_self || height < 0 || height == s_heightWritten) return;
 		s_self->config->WriteInt(s_self, "Window", "Height", height);
 		s_heightWritten = height;
 	}
 
 	void Load(GoToItemState::State& state)
 	{
-		if (!s_self)
-			return;
+		if (!s_self) return;
 
 		// The items: Tracked.Items, or the older Tracked.Item1..7 when that is empty.
 		std::vector<std::string> items;
-		static char list[16384];
+		static char              list[16384];
 		list[0] = '\0';
 		if (s_self->config->ReadString(s_self, "Tracked", "Items", list, sizeof(list), "") && list[0])
 		{
@@ -179,8 +165,7 @@ namespace GoToItemConfig
 				const char* end = p;
 				while (*end && *end != ';')
 					++end;
-				if (end > p)
-					items.emplace_back(p, end);
+				if (end > p) items.emplace_back(p, end);
 				p = *end ? end + 1 : end;
 			}
 		}
@@ -191,16 +176,15 @@ namespace GoToItemConfig
 				char name[16];
 				snprintf(name, sizeof(name), "Item%d", slot);
 				char key[GOTOITEM_KEY_CHARS] = {};
-				if (s_self->config->ReadString(s_self, "Tracked", name, key, sizeof(key), "") && key[0])
-					items.push_back(key);
+				if (s_self->config->ReadString(s_self, "Tracked", name, key, sizeof(key), "") && key[0]) items.push_back(key);
 			}
 		}
 		for (const std::string& item : items)
 		{
 			GoToItemState::Command command;
-			command.type = GoToItemState::CommandType::Track;
+			command.type    = GoToItemState::CommandType::Track;
 			command.itemKey = item;
-			command.quiet = true;
+			command.quiet   = true;
 			state.Submit(command);
 		}
 
@@ -214,11 +198,11 @@ namespace GoToItemConfig
 			for (const GoToItemState::TargetRef& target : parsed)
 			{
 				GoToItemState::Command command;
-				command.type = GoToItemState::CommandType::Track;
-				command.kind = target.kind;
+				command.type    = GoToItemState::CommandType::Track;
+				command.kind    = target.kind;
 				command.itemKey = target.key;
-				command.world = target.world;
-				command.quiet = true;
+				command.world   = target.world;
+				command.quiet   = true;
 				state.Submit(command);
 			}
 		}
@@ -227,8 +211,7 @@ namespace GoToItemConfig
 
 		static char overrides[8192];
 		overrides[0] = '\0';
-		if (!s_self->config->ReadString(s_self, "Tracked", "ColorOverrides", overrides, sizeof(overrides), ""))
-			return;
+		if (!s_self->config->ReadString(s_self, "Tracked", "ColorOverrides", overrides, sizeof(overrides), "")) return;
 
 		const char* p = overrides;
 		while (*p)
@@ -240,19 +223,17 @@ namespace GoToItemConfig
 			p = *end ? end + 1 : end;
 
 			const size_t eq = pair.rfind('=');
-			if (eq == std::string::npos || eq == 0 || eq + 1 >= pair.size())
-				continue;
+			if (eq == std::string::npos || eq == 0 || eq + 1 >= pair.size()) continue;
 
-			char* parsedEnd = nullptr;
-			const unsigned long rgba = strtoul(pair.c_str() + eq + 1, &parsedEnd, 16);
-			if (!parsedEnd || *parsedEnd || rgba == 0)
-				continue;
+			char*               parsedEnd = nullptr;
+			const unsigned long rgba      = strtoul(pair.c_str() + eq + 1, &parsedEnd, 16);
+			if (!parsedEnd || *parsedEnd || rgba == 0) continue;
 
 			GoToItemState::Command command;
-			command.type = GoToItemState::CommandType::SetColor;
-			command.itemKey = pair.substr(0, eq);
+			command.type      = GoToItemState::CommandType::SetColor;
+			command.itemKey   = pair.substr(0, eq);
 			command.colorRgba = static_cast<uint32_t>(rgba);
-			command.quiet = true;
+			command.quiet     = true;
 			state.Submit(command);
 		}
 	}
@@ -261,8 +242,7 @@ namespace GoToItemConfig
 	{
 		// Nothing is written while GoToItem is off, and only values that changed are.
 		// A write skipped because it went off meanwhile is kept for when it is on again.
-		if (!s_self)
-			return;
+		if (!s_self) return;
 		if (!GoToItemFields::AnyFeatureOn())
 		{
 			GoToItemState::Instance().RestorePersist();
@@ -272,10 +252,8 @@ namespace GoToItemConfig
 		std::string items;
 		for (const std::string& item : data.tracked)
 		{
-			if (!Storable(item) || items.size() + item.size() + 1 > 16000)
-				continue;
-			if (!items.empty())
-				items += ';';
+			if (!Storable(item) || items.size() + item.size() + 1 > 16000) continue;
+			if (!items.empty()) items += ';';
 			items += item;
 		}
 		WriteIfChanged(s_itemListWritten, "Items", items);
@@ -291,12 +269,10 @@ namespace GoToItemConfig
 		std::string overrides;
 		for (const GoToItemState::ColorOverride& o : data.overrides)
 		{
-			if (!Storable(o.itemKey) || overrides.size() + o.itemKey.size() + 11 > 8000)
-				continue;
+			if (!Storable(o.itemKey) || overrides.size() + o.itemKey.size() + 11 > 8000) continue;
 			char hex[16];
 			snprintf(hex, sizeof(hex), "=%08X", o.colorRgba);
-			if (!overrides.empty())
-				overrides += ';';
+			if (!overrides.empty()) overrides += ';';
 			overrides += o.itemKey;
 			overrides += hex;
 		}

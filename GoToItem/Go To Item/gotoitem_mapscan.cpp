@@ -10,12 +10,30 @@ namespace GoToItemMapScan
 	void OnSessionLoaded() {}
 	void Tick(SDK::UWorld*, float) {}
 	void Release(SDK::UWorld*) {}
-	bool HasScanned() { return false; }
-	void CopyCategories(std::vector<Category>& out) { out.clear(); }
-	void CopySources(uint32_t, const std::string&, std::vector<GoToItemState::SourceData>& out) { out.clear(); }
-	std::string DisplayName(uint32_t, const std::string&) { return std::string(); }
-	uint32_t IconId(uint32_t, const std::string&) { return 0; }
-	bool Known(uint32_t, const std::string&) { return false; }
+	bool HasScanned()
+	{
+		return false;
+	}
+	void CopyCategories(std::vector<Category>& out)
+	{
+		out.clear();
+	}
+	void CopySources(uint32_t, const std::string&, std::vector<GoToItemState::SourceData>& out)
+	{
+		out.clear();
+	}
+	std::string DisplayName(uint32_t, const std::string&)
+	{
+		return std::string();
+	}
+	uint32_t IconId(uint32_t, const std::string&)
+	{
+		return 0;
+	}
+	bool Known(uint32_t, const std::string&)
+	{
+		return false;
+	}
 	void SetWanted(bool) {}
 }
 
@@ -56,23 +74,23 @@ namespace GoToItemMapScan
 		// The game's icon id and name for a MAP category, kept once its asset is loaded.
 		struct Asset
 		{
-			uint32_t    icon = 0;
-			int         iconAttempts = 0;   // FromTexture tries, at most kIconAttempts
+			uint32_t    icon         = 0;
+			int         iconAttempts = 0; // FromTexture tries, at most kIconAttempts
 			std::string name;
 		};
 
-		std::mutex      g_lock;
-		Categories      g_cats;
+		std::mutex                                       g_lock;
+		Categories                                       g_cats;
 		std::map<std::string, Asset, GoToItem::NameLess> g_assets;
-		bool            g_scanned = false;
-		NeedTimer       g_need;
-		IPluginSelf*    g_self = nullptr;
+		bool                                             g_scanned = false;
+		NeedTimer                                        g_need;
+		IPluginSelf*                                     g_self = nullptr;
 
 		// The game map is open: set from the UI state callback on the game thread.
 		std::atomic<bool> g_mapOpen{ false };
-		bool              g_mapWatched = false;   // the callback is registered
+		bool              g_mapWatched = false; // the callback is registered
 		// GoToItem raised bMapMenuOpen and has not put it back. Game thread only.
-		bool              g_raisedMapOpen = false;
+		bool g_raisedMapOpen = false;
 
 		void OnUiState(uint64_t, uint64_t newState, void*)
 		{
@@ -87,8 +105,8 @@ namespace GoToItemMapScan
 			return held ? array.In(static_cast<const void*>(held)) : nullptr;
 		}
 
-		void Add(Categories& cats, const std::string& key, uint32_t kind, uint64_t locationKey,
-			double x, double y, double z, const std::string& name)
+		void Add(Categories& cats, const std::string& key, uint32_t kind, uint64_t locationKey, double x, double y, double z,
+		         const std::string& name)
 		{
 			CategoryData& cat = cats[key];
 			if (cat.name.empty())
@@ -97,10 +115,10 @@ namespace GoToItemMapScan
 				cat.name = ReadableName(key);
 			}
 			SourceData source;
-			source.key = locationKey;
-			source.x = x;
-			source.y = y;
-			source.z = z;
+			source.key  = locationKey;
+			source.x    = x;
+			source.y    = y;
+			source.z    = z;
 			source.name = name.empty() ? cat.name : name;
 			cat.entries.push_back(std::move(source));
 		}
@@ -110,8 +128,14 @@ namespace GoToItemMapScan
 			return SDK::UKismetTextLibrary::Conv_TextToString(text).ToString();
 		}
 
-		template <class Map> struct MapTypes;
-		template <class K, class V> struct MapTypes<UC::TMap<K, V>> { using Key = K; using Value = V; };
+		template <class Map>
+		struct MapTypes;
+		template <class K, class V>
+		struct MapTypes<UC::TMap<K, V>>
+		{
+			using Key   = K;
+			using Value = V;
+		};
 
 		// The value of a map of soft pointers whose key `isKey` accepts, when its asset is
 		// loaded. The pairs are stepped at the stride the engine's own layout rule gives
@@ -120,14 +144,12 @@ namespace GoToItemMapScan
 		template <class Map, class Pred>
 		const SDK::UCrMapMenuCategoryData* AssetOf(const Map* map, Pred&& isKey)
 		{
-			using Key = typename MapTypes<Map>::Key;
+			using Key   = typename MapTypes<Map>::Key;
 			using Value = typename MapTypes<Map>::Value;
-			if (!map)
-				return nullptr;
+			if (!map) return nullptr;
 			const PluginMap::ScriptMapView view(static_cast<const void*>(map),
-				PluginMap::MapLayout(sizeof(Key), alignof(Key), sizeof(Value), alignof(Value)));
-			if (!view)
-				return nullptr;
+			                                    PluginMap::MapLayout(sizeof(Key), alignof(Key), sizeof(Value), alignof(Value)));
+			if (!view) return nullptr;
 			const uint8_t* value = view.Find([&](const uint8_t* key) { return isKey(*reinterpret_cast<const Key*>(key)); });
 			return value ? reinterpret_cast<const Value*>(value)->Get() : nullptr;
 		}
@@ -135,22 +157,21 @@ namespace GoToItemMapScan
 		// The category asset the game keeps for a MAP key, or null while it is not loaded.
 		const SDK::UCrMapMenuCategoryData* CategoryAsset(const std::string& key)
 		{
-			namespace R = GoToItemFields::MapRows;
+			namespace R                          = GoToItemFields::MapRows;
 			SDK::UCrMapMenuDevSettings* settings = SDK::UCrMapMenuDevSettings::GetDefaultObj();
-			if (!settings)
-				return nullptr;
+			if (!settings) return nullptr;
 			const void* owner = static_cast<const void*>(settings);
 
 			const SDK::UCrMapMenuCategoryData* asset = nullptr;
 			if (key == "player")
 			{
 				const auto* soft = R::DevPlayerCategory.In(owner);
-				asset = soft ? soft->Get() : nullptr;
+				asset            = soft ? soft->Get() : nullptr;
 			}
 			else if (key == "pin")
 			{
 				const auto* soft = R::DevPersonalCategory.In(owner);
-				asset = soft ? soft->Get() : nullptr;
+				asset            = soft ? soft->Get() : nullptr;
 			}
 			else if (StartsWith(key, "poi."))
 			{
@@ -163,13 +184,15 @@ namespace GoToItemMapScan
 			}
 			else if (StartsWith(key, "foundable."))
 			{
-				const SDK::ECrFoundableType type = key == "foundable.Drone" ? SDK::ECrFoundableType::Drone : SDK::ECrFoundableType::DeadBody;
+				const SDK::ECrFoundableType type =
+					key == "foundable.Drone" ? SDK::ECrFoundableType::Drone : SDK::ECrFoundableType::DeadBody;
 				asset = AssetOf(R::DevFoundableCategories.In(owner), [&](const SDK::ECrFoundableType& k) { return k == type; });
 			}
 			else if (StartsWith(key, "building."))
 			{
 				const std::string name = key.substr(9);
-				asset = AssetOf(R::DevBuildingCategories.In(owner), [&](const SDK::FName& k) { return GoToItem::SameName(k.ToString(), name); });
+				asset                  = AssetOf(R::DevBuildingCategories.In(owner),
+				                                 [&](const SDK::FName& k) { return GoToItem::SameName(k.ToString(), name); });
 			}
 			return (asset && asset->IsA(SDK::UCrMapMenuCategoryData::StaticClass())) ? asset : nullptr;
 		}
@@ -177,15 +200,13 @@ namespace GoToItemMapScan
 		// The icon id of the asset's brush texture through the loader, 0 when it has none.
 		uint32_t IconOfAsset(const SDK::UCrMapMenuCategoryData* asset)
 		{
-			namespace R = GoToItemFields::MapRows;
-			IPluginHooks* hooks = g_self ? g_self->hooks : nullptr;
+			namespace R           = GoToItemFields::MapRows;
+			IPluginHooks*  hooks  = g_self ? g_self->hooks : nullptr;
 			IPluginImages* images = hooks ? hooks->Images : nullptr;
-			if (!images || !images->FromTexture)
-				return 0;
-			const SDK::FSlateBrush* brush = R::CategoryIcon.In(static_cast<const void*>(asset));
-			SDK::UObject* const* resource = brush ? R::BrushResource.In(static_cast<const void*>(brush)) : nullptr;
-			if (!resource || !*resource || !(*resource)->IsA(SDK::UTexture2D::StaticClass()))
-				return 0;
+			if (!images || !images->FromTexture) return 0;
+			const SDK::FSlateBrush* brush    = R::CategoryIcon.In(static_cast<const void*>(asset));
+			SDK::UObject* const*    resource = brush ? R::BrushResource.In(static_cast<const void*>(brush)) : nullptr;
+			if (!resource || !*resource || !(*resource)->IsA(SDK::UTexture2D::StaticClass())) return 0;
 			return images->FromTexture(g_self, static_cast<SDK::UTexture2D*>(*resource));
 		}
 
@@ -194,17 +215,15 @@ namespace GoToItemMapScan
 		// not loaded is asked again at the next scan.
 		void ApplyAssets(Categories& cats)
 		{
-			if (!GoToItemFields::MapIcons.On())
-				return;
+			if (!GoToItemFields::MapIcons.On()) return;
 			for (auto& entry : cats)
 			{
-				if (entry.second.kind != GOTO_KIND_MAP)
-					continue;
+				if (entry.second.kind != GOTO_KIND_MAP) continue;
 				Asset asset;
-				bool known = false;
+				bool  known = false;
 				{
 					std::lock_guard<std::mutex> lock(g_lock);
-					auto it = g_assets.find(entry.first);
+					auto                        it = g_assets.find(entry.first);
 					if (it != g_assets.end())
 					{
 						asset = it->second;
@@ -220,12 +239,10 @@ namespace GoToItemMapScan
 						if (!known)
 						{
 							const SDK::FText* text = GoToItemFields::MapRows::CategoryName.In(static_cast<const void*>(source));
-							if (text)
-								asset.name = TextOf(*text);
+							if (text) asset.name = TextOf(*text);
 						}
 						asset.icon = IconOfAsset(source);
-						if (asset.icon == 0)
-							++asset.iconAttempts;
+						if (asset.icon == 0) ++asset.iconAttempts;
 						std::lock_guard<std::mutex> lock(g_lock);
 						g_assets[entry.first] = asset;
 					}
@@ -235,8 +252,7 @@ namespace GoToItemMapScan
 				if (!asset.name.empty() && asset.name != entry.second.name)
 				{
 					for (SourceData& source : entry.second.entries)
-						if (source.name == entry.second.name)
-							source.name = asset.name;
+						if (source.name == entry.second.name) source.name = asset.name;
 					entry.second.name = asset.name;
 				}
 			}
@@ -246,8 +262,7 @@ namespace GoToItemMapScan
 		// icon when the resource is an item; a MAP entry shows the game's category icon.
 		uint32_t IconOf(uint32_t kind, const std::string& key)
 		{
-			if (kind == GOTO_KIND_ORE && WellFormed(kind, key) && g_self)
-				return GoToItemIcons::ItemIcon(g_self, key.substr(4));
+			if (kind == GOTO_KIND_ORE && WellFormed(kind, key) && g_self) return GoToItemIcons::ItemIcon(g_self, key.substr(4));
 			if (kind == GOTO_KIND_MAP)
 			{
 				auto it = g_assets.find(key);
@@ -262,40 +277,35 @@ namespace GoToItemMapScan
 		SDK::ACrPlayerControllerBase* LocalController(SDK::UWorld* world)
 		{
 			SDK::APlayerController* pc = SDK::UGameplayStatics::GetPlayerController(world, 0);
-			if (!pc || !pc->IsA(SDK::ACrPlayerControllerBase::StaticClass()))
-				return nullptr;
+			if (!pc || !pc->IsA(SDK::ACrPlayerControllerBase::StaticClass())) return nullptr;
 			return static_cast<SDK::ACrPlayerControllerBase*>(pc);
 		}
 
 		// The lists carry X,Y only: they take the local player's Z.
 		void ScanLists(SDK::UWorld* world, Categories& cats, bool lists, bool players)
 		{
-			if (!world->GameState || !world->GameState->IsA(SDK::ACrGameStateBase::StaticClass()))
-				return;
+			if (!world->GameState || !world->GameState->IsA(SDK::ACrGameStateBase::StaticClass())) return;
 			auto* gameState = static_cast<SDK::ACrGameStateBase*>(world->GameState);
 
-			double localZ = 0.0;
+			double      localZ = 0.0;
 			std::string localName;
 			if (SDK::ACrPlayerControllerBase* pc = LocalController(world))
 			{
-				if (SDK::APawn* pawn = pc->K2_GetPawn())
-					localZ = pawn->K2_GetActorLocation().Z;
-				if (pc->PlayerState)
-					localName = pc->PlayerState->PlayerNamePrivate.ToString();
+				if (SDK::APawn* pawn = pc->K2_GetPawn()) localZ = pawn->K2_GetActorLocation().Z;
+				if (pc->PlayerState) localName = pc->PlayerState->PlayerNamePrivate.ToString();
 			}
 
-			namespace R = GoToItemFields::MapRows;
+			namespace R  = GoToItemFields::MapRows;
 			auto* helper = GoToItemFields::ValueOr<SDK::ACrMapMenuDataReplicationHelper*>(R::MapMenuHelper, gameState, nullptr);
 			if (helper)
 			{
 				if (const auto* list = lists ? ArrayIn(R::BuildingsContainer, R::BuildingsData, helper) : nullptr)
 					for (int i = 0; i < list->Num(); ++i)
 					{
-						const auto& item = (*list)[i];
-						const SDK::FName* name = R::BuildingUniqueName.In(&item);
-						const SDK::FVector2f* at = R::BuildingLocation.In(&item);
-						if (!name || !at)
-							continue;
+						const auto&           item = (*list)[i];
+						const SDK::FName*     name = R::BuildingUniqueName.In(&item);
+						const SDK::FVector2f* at   = R::BuildingLocation.In(&item);
+						if (!name || !at) continue;
 						const std::string key = "building." + name->ToString();
 						Add(cats, key, GOTO_KIND_MAP, PositionKey(key, at->X, at->Y), at->X, at->Y, localZ, std::string());
 					}
@@ -303,15 +313,14 @@ namespace GoToItemMapScan
 				if (const auto* list = lists ? ArrayIn(R::FoundableContainer, R::FoundableData, helper) : nullptr)
 					for (int i = 0; i < list->Num(); ++i)
 					{
-						const auto& item = (*list)[i];
+						const auto&                  item = (*list)[i];
 						const SDK::ECrFoundableType* type = R::FoundableType.In(&item);
-						const SDK::FVector2f* at = R::FoundableLocation.In(&item);
-						if (!type || !at)
-							continue;
+						const SDK::FVector2f*        at   = R::FoundableLocation.In(&item);
+						if (!type || !at) continue;
 						const char* part = *type == SDK::ECrFoundableType::DeadBody ? "DeadBody"
-							: *type == SDK::ECrFoundableType::Drone ? "Drone" : nullptr;
-						if (!part)
-							continue;
+						                   : *type == SDK::ECrFoundableType::Drone  ? "Drone"
+						                                                            : nullptr;
+						if (!part) continue;
 						const std::string key = std::string("foundable.") + part;
 						Add(cats, key, GOTO_KIND_MAP, PositionKey(key, at->X, at->Y), at->X, at->Y, localZ, std::string());
 					}
@@ -319,14 +328,12 @@ namespace GoToItemMapScan
 				if (const auto* list = players ? ArrayIn(R::PlayersContainer, R::PlayersData, helper) : nullptr)
 					for (int i = 0; i < list->Num(); ++i)
 					{
-						const auto& item = (*list)[i];
-						const SDK::FString* player = R::PlayerName.In(&item);
-						const SDK::FVector2f* at = R::PlayerLocation.In(&item);
-						if (!player || !at)
-							continue;
+						const auto&           item   = (*list)[i];
+						const SDK::FString*   player = R::PlayerName.In(&item);
+						const SDK::FVector2f* at     = R::PlayerLocation.In(&item);
+						if (!player || !at) continue;
 						const std::string name = player->ToString();
-						if (!localName.empty() && name == localName)
-							continue;   // never the local player
+						if (!localName.empty() && name == localName) continue; // never the local player
 						Add(cats, "player", GOTO_KIND_MAP, Fnv1a(name), at->X, at->Y, localZ, name);
 					}
 			}
@@ -334,14 +341,13 @@ namespace GoToItemMapScan
 			if (const auto* pins = lists ? R::PlayerPersonalMarkers.In(gameState) : nullptr)
 				for (int i = 0; i < pins->Num(); ++i)
 				{
-					const auto& item = (*pins)[i];
-					const SDK::FVector2f* at = R::PinPosition.In(&item);
-					const SDK::FString* owner = R::PinPlayerName.In(&item);
-					if (!at)
-						continue;
+					const auto&           item  = (*pins)[i];
+					const SDK::FVector2f* at    = R::PinPosition.In(&item);
+					const SDK::FString*   owner = R::PinPlayerName.In(&item);
+					if (!at) continue;
 					const std::string who = owner ? owner->ToString() : std::string();
 					Add(cats, "pin", GOTO_KIND_MAP, PositionKey("pin", at->X, at->Y), at->X, at->Y, localZ,
-						who.empty() ? std::string() : who + "'s pin");
+					    who.empty() ? std::string() : who + "'s pin");
 				}
 		}
 
@@ -353,21 +359,18 @@ namespace GoToItemMapScan
 			for (int i = 0; i < actors.Num(); ++i)
 			{
 				SDK::AActor* actor = actors[i];
-				if (!actor)
-					continue;
-				const SDK::EPointOfInterestState* state = R::PoiState.In(static_cast<const void*>(actor));
-				const SDK::ECrPointOfInterestType* type = R::PoiType.In(static_cast<const void*>(actor));
-				const SDK::FGuid* guid = R::PoiGuid.In(static_cast<const void*>(actor));
-				if (!state || !type || !guid || !PoiStateCounts(static_cast<int>(*state)))
-					continue;
+				if (!actor) continue;
+				const SDK::EPointOfInterestState*  state = R::PoiState.In(static_cast<const void*>(actor));
+				const SDK::ECrPointOfInterestType* type  = R::PoiType.In(static_cast<const void*>(actor));
+				const SDK::FGuid*                  guid  = R::PoiGuid.In(static_cast<const void*>(actor));
+				if (!state || !type || !guid || !PoiStateCounts(static_cast<int>(*state))) continue;
 				const char* part = PoiTypeName(static_cast<int>(*type));
-				if (!part)
-					continue;
-				const bool discovered = *state == SDK::EPointOfInterestState::VisibleDiscovered;
-				const SDK::FText* text = (discovered ? R::PoiDiscoveredName : R::PoiUnknownName).In(static_cast<const void*>(actor));
-				const SDK::FVector at = actor->K2_GetActorLocation();
-				Add(cats, std::string("poi.") + part, GOTO_KIND_MAP, Fnv1a(guid, sizeof(SDK::FGuid)),
-					at.X, at.Y, at.Z, text ? TextOf(*text) : std::string());
+				if (!part) continue;
+				const bool         discovered = *state == SDK::EPointOfInterestState::VisibleDiscovered;
+				const SDK::FText*  text       = (discovered ? R::PoiDiscoveredName : R::PoiUnknownName).In(static_cast<const void*>(actor));
+				const SDK::FVector at         = actor->K2_GetActorLocation();
+				Add(cats, std::string("poi.") + part, GOTO_KIND_MAP, Fnv1a(guid, sizeof(SDK::FGuid)), at.X, at.Y, at.Z,
+				    text ? TextOf(*text) : std::string());
 			}
 		}
 
@@ -378,15 +381,13 @@ namespace GoToItemMapScan
 			std::string item;
 			if (resourceClass->ClassDefaultObject)
 				item = GoToItem::ItemKeyOf(static_cast<const SDK::UAuItemDataBase*>(resourceClass->ClassDefaultObject));
-			if (item.empty())
-				item = resourceClass->GetName();
+			if (item.empty()) item = resourceClass->GetName();
 			return item.empty() ? std::string() : "ore." + item;
 		}
 
 		void AddOre(Categories& cats, const std::string& key, double x, double y, double z)
 		{
-			if (key.empty())
-				return;
+			if (key.empty()) return;
 			Add(cats, key, GOTO_KIND_ORE, PositionKey(key, x, y), x, y, z, std::string());
 		}
 
@@ -395,18 +396,16 @@ namespace GoToItemMapScan
 		// SDK's own wrapper is not linked into this plugin. Null when the call is missing.
 		const SDK::UCrItemDataBase* OreActorResource(SDK::ACrOreMassBaseActor* actor)
 		{
-			if (!GoToItemFields::MayFlipFunctionFlags())
-				return nullptr;
+			if (!GoToItemFields::MayFlipFunctionFlags()) return nullptr;
 
 			static SDK::UFunction* func = nullptr;
 			if (!func)
 				if (SDK::UClass* owner = SDK::UObject::FindObjectFast<SDK::UClass>("CrMassMineableInterface"))
 					func = owner->GetFunction("CrMassMineableInterface", "GetResource");
-			if (!func)
-				return nullptr;
+			if (!func) return nullptr;
 
 			SDK::Params::CrMassMineableInterface_GetResource parms{};
-			const auto flags = func->FunctionFlags;
+			const auto                                       flags = func->FunctionFlags;
 			func->FunctionFlags |= 0x400;
 			actor->ProcessEvent(func, &parms);
 			func->FunctionFlags = flags;
@@ -421,11 +420,10 @@ namespace GoToItemMapScan
 			SDK::UGameplayStatics::GetAllActorsOfClass(world, SDK::ACrOreActor::StaticClass(), &actors);
 			for (int i = 0; i < actors.Num(); ++i)
 			{
-				SDK::AActor* actor = actors[i];
-				const auto* resource = actor ? GoToItemFields::OreResource.In(static_cast<const void*>(actor)) : nullptr;
+				SDK::AActor* actor         = actors[i];
+				const auto*  resource      = actor ? GoToItemFields::OreResource.In(static_cast<const void*>(actor)) : nullptr;
 				SDK::UClass* resourceClass = resource ? SDK::TSubclassOf<SDK::UCrItemDataBase>(*resource).Get() : nullptr;
-				if (!resourceClass)
-					continue;
+				if (!resourceClass) continue;
 				const SDK::FVector at = actor->K2_GetActorLocation();
 				AddOre(cats, OreKeyOf(resourceClass), at.X, at.Y, at.Z);
 			}
@@ -434,12 +432,11 @@ namespace GoToItemMapScan
 			SDK::UGameplayStatics::GetAllActorsOfClass(world, SDK::ACrOreMassBaseActor::StaticClass(), &massActors);
 			for (int i = 0; i < massActors.Num(); ++i)
 			{
-				auto* actor = static_cast<SDK::ACrOreMassBaseActor*>(massActors[i]);
+				auto*                       actor    = static_cast<SDK::ACrOreMassBaseActor*>(massActors[i]);
 				const SDK::UCrItemDataBase* resource = actor ? OreActorResource(actor) : nullptr;
-				if (!resource)
-					continue;
-				const SDK::FVector at = actor->K2_GetActorLocation();
-				const std::string item = GoToItem::ItemKeyOf(resource);
+				if (!resource) continue;
+				const SDK::FVector at   = actor->K2_GetActorLocation();
+				const std::string  item = GoToItem::ItemKeyOf(resource);
 				AddOre(cats, item.empty() ? item : "ore." + item, at.X, at.Y, at.Z);
 			}
 		}
@@ -450,45 +447,36 @@ namespace GoToItemMapScan
 		void ScanOreMass(SDK::UWorld* world, Categories& cats)
 		{
 			namespace M = GoToItemFields::MassQuery;
-			if (!GoToItemFields::OreMass::Feature.On())
-				return;
+			if (!GoToItemFields::OreMass::Feature.On()) return;
 
 			// Native structs live as long as the process, so the lookups are kept.
-			static SDK::UScriptStruct* s_oreTag = nullptr;
-			static SDK::UScriptStruct* s_initData = nullptr;
+			static SDK::UScriptStruct* s_oreTag    = nullptr;
+			static SDK::UScriptStruct* s_initData  = nullptr;
 			static SDK::UScriptStruct* s_transform = nullptr;
-			if (!s_oreTag)
-				s_oreTag = SDK::UObject::FindObjectFast<SDK::UScriptStruct>("CrMassOreTag");
-			if (!s_initData)
-				s_initData = SDK::UObject::FindObjectFast<SDK::UScriptStruct>("MassOreInitData");
-			if (!s_transform)
-				s_transform = SDK::UObject::FindObjectFast<SDK::UScriptStruct>("TransformFragment");
-			if (!s_oreTag || !s_initData || !s_transform)
-				return;
+			if (!s_oreTag) s_oreTag = SDK::UObject::FindObjectFast<SDK::UScriptStruct>("CrMassOreTag");
+			if (!s_initData) s_initData = SDK::UObject::FindObjectFast<SDK::UScriptStruct>("MassOreInitData");
+			if (!s_transform) s_transform = SDK::UObject::FindObjectFast<SDK::UScriptStruct>("TransformFragment");
+			if (!s_oreTag || !s_initData || !s_transform) return;
 
-			void* manager = nullptr;
+			void*                  manager = nullptr;
 			std::vector<M::Handle> handles;
-			if (!M::Run(world, s_oreTag, false, manager, handles))
-				return;
+			if (!M::Run(world, s_oreTag, false, manager, handles)) return;
 
 			// A scan sees a handful of resources over thousands of entities: the key of each
 			// class is made once. The pointers are only map keys, dropped with the scan.
 			std::unordered_map<const SDK::UClass*, std::string> keys;
 			for (const M::Handle& handle : handles)
 			{
-				const void* init = M::FragmentPtr(manager, handle, s_initData);
+				const void* init     = M::FragmentPtr(manager, handle, s_initData);
 				const void* fragment = init ? M::FragmentPtr(manager, handle, s_transform) : nullptr;
-				if (!fragment)
-					continue;
-				const auto* resource = GoToItemFields::OreMass::Resource.In(init);
-				SDK::UClass* resourceClass = resource ? SDK::TSubclassOf<SDK::UCrItemDataBase>(*resource).Get() : nullptr;
-				const SDK::FVector* at = GoToItemFields::SourceRows::TransformTranslation.In(
+				if (!fragment) continue;
+				const auto*         resource      = GoToItemFields::OreMass::Resource.In(init);
+				SDK::UClass*        resourceClass = resource ? SDK::TSubclassOf<SDK::UCrItemDataBase>(*resource).Get() : nullptr;
+				const SDK::FVector* at            = GoToItemFields::SourceRows::TransformTranslation.In(
 					GoToItemFields::SourceRows::TransformFragmentTransform.In(fragment));
-				if (!resourceClass || !at)
-					continue;
+				if (!resourceClass || !at) continue;
 				std::string& key = keys[resourceClass];
-				if (key.empty())
-					key = OreKeyOf(resourceClass);
+				if (key.empty()) key = OreKeyOf(resourceClass);
 				AddOre(cats, key, at->X, at->Y, at->Z);
 			}
 		}
@@ -498,54 +486,47 @@ namespace GoToItemMapScan
 		{
 			// The Mass entities first: they outlive the actors, so a deposit keeps one position.
 			ScanOreMass(world, cats);
-			if (GoToItemFields::Ore.On())
-				ScanOreActors(world, cats);
+			if (GoToItemFields::Ore.On()) ScanOreActors(world, cats);
 			for (auto& entry : cats)
-				if (entry.second.kind == GOTO_KIND_ORE)
-					DedupeNear(entry.second.entries);
+				if (entry.second.kind == GOTO_KIND_ORE) DedupeNear(entry.second.entries);
 		}
 
 		// bMapMenuOpen: set while the lists are needed, only on solo and host.
 		// Back to false only when GoToItem raised it and the map is closed.
 		void UpdateMapMenuOpen(SDK::UWorld* world, bool needed, bool scanDue)
 		{
-			if (!needed && !g_raisedMapOpen)
-				return;
+			if (!needed && !g_raisedMapOpen) return;
 
-			SDK::ACrPlayerControllerBase* pc = world ? LocalController(world) : nullptr;
-			uint8_t* flag = pc ? GoToItemFields::MapRows::MapMenuOpen.In(static_cast<void*>(pc)) : nullptr;
+			SDK::ACrPlayerControllerBase* pc   = world ? LocalController(world) : nullptr;
+			uint8_t*                      flag = pc ? GoToItemFields::MapRows::MapMenuOpen.In(static_cast<void*>(pc)) : nullptr;
 
 			bool mayWrite = false;
 			if (needed)
 			{
-				IPluginHooks* hooks = g_self ? g_self->hooks : nullptr;
-				const EPluginNetMode mode = hooks && hooks->NetMode && hooks->NetMode->GetNetMode
-					? hooks->NetMode->GetNetMode() : EPluginNetMode::Unknown;
+				IPluginHooks*        hooks = g_self ? g_self->hooks : nullptr;
+				const EPluginNetMode mode =
+					hooks && hooks->NetMode && hooks->NetMode->GetNetMode ? hooks->NetMode->GetNetMode() : EPluginNetMode::Unknown;
 				mayWrite = g_mapWatched && (mode == EPluginNetMode::Standalone || mode == EPluginNetMode::ListenServer);
 			}
 
 			// Back to false only when the map is closed and we are sure of that.
-			switch (GoToItemMapScanLogic::MapFlagStep(flag != nullptr, needed, g_raisedMapOpen, mayWrite, scanDue,
-				flag ? *flag : 0, g_mapWatched && !g_mapOpen.load()))
+			switch (GoToItemMapScanLogic::MapFlagStep(flag != nullptr, needed, g_raisedMapOpen, mayWrite, scanDue, flag ? *flag : 0,
+			                                          g_mapWatched && !g_mapOpen.load()))
 			{
-			case GoToItemMapScanLogic::MapFlagAction::Raise:
-				*flag = 1;
-				g_raisedMapOpen = true;
-				return;
-			case GoToItemMapScanLogic::MapFlagAction::Lower:
-				*flag = 0;
-				break;
-			case GoToItemMapScanLogic::MapFlagAction::None:
-				break;
+				case GoToItemMapScanLogic::MapFlagAction::Raise:
+					*flag           = 1;
+					g_raisedMapOpen = true;
+					return;
+				case GoToItemMapScanLogic::MapFlagAction::Lower: *flag = 0; break;
+				case GoToItemMapScanLogic::MapFlagAction::None: break;
 			}
-			if (!needed || !flag)
-				g_raisedMapOpen = false;
+			if (!needed || !flag) g_raisedMapOpen = false;
 		}
 	}
 
 	void Init(IPluginSelf* self)
 	{
-		g_self = self;
+		g_self              = self;
 		IPluginHooks* hooks = self ? self->hooks : nullptr;
 		if (hooks && hooks->GameMenu && hooks->GameMenu->RegisterOnUIStateChanged)
 		{
@@ -562,11 +543,10 @@ namespace GoToItemMapScan
 		// Off the game thread (process exit, or an older loader's render-thread unload)
 		// no UObject is touched, so a flag GoToItem raised is not put back there; the
 		// game clears it on the next map close.
-		if (onGameThread)
-			UpdateMapMenuOpen(PluginSdkRuntime::GetWorld(), false, false);
+		if (onGameThread) UpdateMapMenuOpen(PluginSdkRuntime::GetWorld(), false, false);
 		g_raisedMapOpen = false;
-		g_mapWatched = false;
-		g_self = nullptr;
+		g_mapWatched    = false;
+		g_self          = nullptr;
 	}
 
 	void OnSessionLoaded()
@@ -590,46 +570,37 @@ namespace GoToItemMapScan
 	// The local pawn's ground position, false when there is none.
 	static bool PawnXY(SDK::UWorld* world, double& x, double& y)
 	{
-		SDK::ACrPlayerControllerBase* pc = LocalController(world);
-		SDK::APawn* pawn = pc ? pc->K2_GetPawn() : nullptr;
-		if (!pawn)
-			return false;
+		SDK::ACrPlayerControllerBase* pc   = LocalController(world);
+		SDK::APawn*                   pawn = pc ? pc->K2_GetPawn() : nullptr;
+		if (!pawn) return false;
 		const SDK::FVector at = pawn->K2_GetActorLocation();
-		x = at.X;
-		y = at.Y;
+		x                     = at.X;
+		y                     = at.Y;
 		return true;
 	}
 
 	void Tick(SDK::UWorld* world, float deltaSeconds)
 	{
 		// Only called while the plugin is on; Release puts the flag back when it goes off.
-		if (!world)
-			return;
+		if (!world) return;
 
 		const bool playersOn = GoToItemFields::MapTargets.On();
-		const bool poisOn = playersOn;
-		const bool listsOn = GoToItemFields::MapLists.On();
-		const bool oreOn = GoToItemFields::Ore.On() || GoToItemFields::OreMass::Feature.On();
+		const bool poisOn    = playersOn;
+		const bool listsOn   = GoToItemFields::MapLists.On();
+		const bool oreOn     = GoToItemFields::Ore.On() || GoToItemFields::OreMass::Feature.On();
 		// A click on the open map may track a game icon, so the map being open needs the scan.
 		g_need.SetMapOpen(g_mapOpen.load() && GoToItemFields::MapMarks.On());
 		unsigned due = g_need.Advance(deltaSeconds);
-		if (!(listsOn || playersOn))
-			due &= ~FamilyBit(kLists);
-		if (!poisOn)
-			due &= ~FamilyBit(kPois);
-		if (!oreOn)
-			due &= ~FamilyBit(kOre);
+		if (!(listsOn || playersOn)) due &= ~FamilyBit(kLists);
+		if (!poisOn) due &= ~FamilyBit(kPois);
+		if (!oreOn) due &= ~FamilyBit(kOre);
 		UpdateMapMenuOpen(world, listsOn && g_need.Needed(kLists), (due & FamilyBit(kLists)) != 0);
-		if (!due)
-			return;
+		if (!due) return;
 
 		Categories cats;
-		if (due & FamilyBit(kLists))
-			ScanLists(world, cats, listsOn, playersOn);
-		if (due & FamilyBit(kPois))
-			ScanPois(world, cats);
-		if (due & FamilyBit(kOre))
-			ScanOre(world, cats);
+		if (due & FamilyBit(kLists)) ScanLists(world, cats, listsOn, playersOn);
+		if (due & FamilyBit(kPois)) ScanPois(world, cats);
+		if (due & FamilyBit(kOre)) ScanOre(world, cats);
 		ApplyAssets(cats);
 
 		// Nearest first, so a query copies the entries closest to the player.
@@ -643,7 +614,7 @@ namespace GoToItemMapScan
 		for (auto it = g_cats.begin(); it != g_cats.end();)
 		{
 			const int family = FamilyOf(it->second.kind, it->first);
-			it = (family >= 0 && (due & FamilyBit(family))) ? g_cats.erase(it) : std::next(it);
+			it               = (family >= 0 && (due & FamilyBit(family))) ? g_cats.erase(it) : std::next(it);
 		}
 		for (auto& entry : cats)
 			g_cats[entry.first] = std::move(entry.second);
@@ -662,11 +633,11 @@ namespace GoToItemMapScan
 		for (const auto& entry : g_cats)
 		{
 			Category category;
-			category.key = entry.first;
-			category.kind = entry.second.kind;
-			category.name = entry.second.name;
+			category.key    = entry.first;
+			category.kind   = entry.second.kind;
+			category.name   = entry.second.name;
 			category.iconId = IconOf(entry.second.kind, entry.first);
-			category.count = static_cast<uint32_t>(entry.second.entries.size());
+			category.count  = static_cast<uint32_t>(entry.second.entries.size());
 			out.push_back(std::move(category));
 		}
 	}
@@ -674,11 +645,10 @@ namespace GoToItemMapScan
 	void CopySources(uint32_t kind, const std::string& key, std::vector<SourceData>& out)
 	{
 		out.clear();
-		if (kind != GOTO_KIND_MAP && kind != GOTO_KIND_ORE)
-			return;
+		if (kind != GOTO_KIND_MAP && kind != GOTO_KIND_ORE) return;
 		g_need.Touch(FamilyOf(kind, key));
 		std::lock_guard<std::mutex> lock(g_lock);
-		auto it = g_cats.find(key);
+		auto                        it = g_cats.find(key);
 		if (it != g_cats.end() && it->second.kind == kind)
 			out.assign(it->second.entries.begin(), it->second.entries.begin() + std::min(it->second.entries.size(), kMaxSources));
 	}
@@ -687,9 +657,8 @@ namespace GoToItemMapScan
 	{
 		{
 			std::lock_guard<std::mutex> lock(g_lock);
-			auto it = g_cats.find(key);
-			if (it != g_cats.end() && it->second.kind == kind)
-				return it->second.name;
+			auto                        it = g_cats.find(key);
+			if (it != g_cats.end() && it->second.kind == kind) return it->second.name;
 		}
 		return WellFormed(kind, key) ? ReadableName(key) : std::string();
 	}
@@ -702,14 +671,12 @@ namespace GoToItemMapScan
 
 	bool Known(uint32_t kind, const std::string& key)
 	{
-		if (!WellFormed(kind, key))
-			return false;
-		const int family = FamilyOf(kind, key);
-		const bool groupOn = family == kOre ? GoToItemFields::Ore.On() || GoToItemFields::OreMass::Feature.On()
-			: family == kLists && NeedsLists(key) ? GoToItemFields::MapLists.On()
-			: GoToItemFields::MapTargets.On();
-		if (!groupOn)
-			return false;
+		if (!WellFormed(kind, key)) return false;
+		const int  family  = FamilyOf(kind, key);
+		const bool groupOn = family == kOre                        ? GoToItemFields::Ore.On() || GoToItemFields::OreMass::Feature.On()
+		                     : family == kLists && NeedsLists(key) ? GoToItemFields::MapLists.On()
+		                                                           : GoToItemFields::MapTargets.On();
+		if (!groupOn) return false;
 		g_need.Touch(family);
 		return true;
 	}

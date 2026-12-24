@@ -14,8 +14,8 @@ namespace GoToItemWindowView
 		// How many result rows show at once; the list scrolls for the rest.
 		constexpr int kVisibleRows = 10;
 
-		constexpr const char* kUntrackAllPopup = "Untrack all?##GoToItem";
-		constexpr int kWindowFlagAlwaysAutoResize = 1 << 6;
+		constexpr const char* kUntrackAllPopup            = "Untrack all?##GoToItem";
+		constexpr int         kWindowFlagAlwaysAutoResize = 1 << 6;
 
 		// The confirm popup of the Untrack all button. Yes only raises
 		// state.untrackAll; the window untracks the rows the way a single untick does.
@@ -44,8 +44,7 @@ namespace GoToItemWindowView
 				imgui->CloseCurrentPopup();
 			}
 			imgui->SameLine(0, -1);
-			if (imgui->Button("No"))
-				imgui->CloseCurrentPopup();
+			if (imgui->Button("No")) imgui->CloseCurrentPopup();
 			imgui->EndPopup();
 		}
 
@@ -61,8 +60,7 @@ namespace GoToItemWindowView
 			// The list is part of the window's own scrolling: one scroll for the whole
 			// window, not a region of its own.
 			const float rowHeight = GoToItemRows::RowHeight(imgui, hooks);
-			if (!imgui->BeginTable("##GoToItem_Tracked", 5, 0))
-				return;
+			if (!imgui->BeginTable("##GoToItem_Tracked", 5, 0)) return;
 			imgui->TableSetupColumn("##tick", GoToItemRows::kColumnWidthFixed, 0.0f);
 			imgui->TableSetupColumn("##swatch", GoToItemRows::kColumnWidthFixed, 0.0f);
 			imgui->TableSetupColumn("##target", GoToItemRows::kColumnWidthStretch, 1.0f);
@@ -77,15 +75,13 @@ namespace GoToItemWindowView
 				// The target goes first, for the baseline reason in DrawResultRow.
 				imgui->TableNextRow(0, 0.0f);
 				imgui->TableSetColumnIndex(2);
-				GoToItemRows::DrawIconRow(imgui, hooks, "##row", item.iconId, [&] {
-					GoToItemRows::TextFitted(imgui, item.name.c_str(), false);
-				});
+				GoToItemRows::DrawIconRow(imgui, hooks, "##row", item.iconId,
+				                          [&] { GoToItemRows::TextFitted(imgui, item.name.c_str(), false); });
 
 				imgui->TableSetColumnIndex(0);
 				GoToItemRows::CentreInRow(imgui, rowHeight);
 				bool ticked = true;
-				if (imgui->Checkbox("##untrack", &ticked))
-					action = { Action::Op::Untrack, item.kind, item.key, 0 };
+				if (imgui->Checkbox("##untrack", &ticked)) action = { Action::Op::Untrack, item.kind, item.key, 0 };
 
 				imgui->TableSetColumnIndex(1);
 				GoToItemRows::CentreInRow(imgui, rowHeight);
@@ -97,20 +93,20 @@ namespace GoToItemWindowView
 				// The location line and, while open, the list to change it.
 				GoToItemRows::Row target;
 				target.kind = item.kind;
-				target.key = item.key.c_str();
+				target.key  = item.key.c_str();
 				target.full = Full(model);
 				state.locations.clear();
 				for (const SourceRow& s : item.sources)
 				{
 					GoToItemRows::Location location;
-					location.sourceKey = s.key;
-					location.name = s.name.c_str();
+					location.sourceKey      = s.key;
+					location.name           = s.name.c_str();
 					location.distanceMeters = s.distanceMeters;
-					location.picked = s.picked;
+					location.picked         = s.picked;
 					state.locations.push_back(location);
 				}
 				const bool wasOpen = state.pickerKey == item.key && state.pickerKind == item.kind;
-				bool open = wasOpen;
+				bool       open    = wasOpen;
 				if (ServerNeedsNote(model, item.kind, true, !item.sources.empty()))
 				{
 					// The drawer's empty location line, with the note for its text. A picker
@@ -125,11 +121,11 @@ namespace GoToItemWindowView
 				}
 				else
 					GoToItemRows::DrawLocations(imgui, item.key.c_str(), target, state.locations.data(),
-						static_cast<int>(state.locations.size()), open, model.capMessage.c_str(), action,
-						GoToItemRows::Columns{ 0, 2, 3, 4 });
+					                            static_cast<int>(state.locations.size()), open, model.capMessage.c_str(), action,
+					                            GoToItemRows::Columns{ 0, 2, 3, 4 });
 				if (open != wasOpen)
 				{
-					state.pickerKey = open ? item.key : std::string();
+					state.pickerKey  = open ? item.key : std::string();
 					state.pickerKind = item.kind;
 				}
 
@@ -142,13 +138,13 @@ namespace GoToItemWindowView
 		// What the list callbacks need; passed through PluginSearchList::Draw.
 		struct ListContext
 		{
-			IModLoaderImGui* imgui = nullptr;
-			const Model*     model = nullptr;
-			State*           state = nullptr;
-			Action*          action = nullptr;
-			IPluginHooks*    hooks = nullptr;
-			float            rowHeight = 0.0f;
-			bool             childBegun = false;  // CountRows called BeginChild: EndChild is owed
+			IModLoaderImGui* imgui      = nullptr;
+			const Model*     model      = nullptr;
+			State*           state      = nullptr;
+			Action*          action     = nullptr;
+			IPluginHooks*    hooks      = nullptr;
+			float            rowHeight  = 0.0f;
+			bool             childBegun = false; // CountRows called BeginChild: EndChild is owed
 		};
 
 		int CountRows(void* p, const char* filter)
@@ -157,23 +153,21 @@ namespace GoToItemWindowView
 			UpdateMatches(*c.model, *c.state, filter);
 
 			// The cap message and the like sit right under the filter box.
-			if (!c.state->status.empty())
-				c.imgui->TextDisabled(c.state->status.c_str());
+			if (!c.state->status.empty()) c.imgui->TextDisabled(c.state->status.c_str());
 
 			if (c.model->rows.empty())
 			{
-				c.imgui->TextDisabled(c.model->catalogUnavailable
-					? "The item list is not available on this game build."
-					: "Loading the list...");
+				c.imgui->TextDisabled(c.model->catalogUnavailable ? "The item list is not available on this game build."
+				                                                  : "Loading the list...");
 				return 0;
 			}
 
 			// Every match is listed, in a region that scrolls after kVisibleRows. The
 			// height is what that many rows take, the way ImGui sizes a list box; the
 			// separator the list draws first is 1 px plus the item spacing.
-			const int count = static_cast<int>(c.state->matches.size());
+			const int   count   = static_cast<int>(c.state->matches.size());
 			const float spacing = c.imgui->GetFrameHeightWithSpacing() - c.imgui->GetFrameHeight();
-			const float height = (std::min)(count, kVisibleRows) * (c.rowHeight + spacing) + spacing + 1.0f;
+			const float height  = (std::min)(count, kVisibleRows) * (c.rowHeight + spacing) + spacing + 1.0f;
 			c.imgui->BeginChild("##GoToItem_Results", 0.0f, height, false);
 			c.childBegun = true;
 			return count;
@@ -182,51 +176,47 @@ namespace GoToItemWindowView
 		// One row: the shared result row on the list's selectable.
 		void DrawRow(IModLoaderImGui* imgui, int row, void* p)
 		{
-			ListContext& c = *static_cast<ListContext*>(p);
+			ListContext&     c = *static_cast<ListContext*>(p);
 			const BrowseRow& r = c.model->rows[c.state->matches[row]];
 
 			GoToItemRows::Row shown;
-			shown.kind = r.kind;
-			shown.key = r.key.c_str();
-			shown.name = r.name.c_str();
-			shown.hint = ServerNeedsNote(*c.model, r.kind, r.tracked, r.nearestMeters >= 0.0f) ? kServerNeedsText : r.hint.c_str();
-			shown.iconId = r.iconId;
+			shown.kind          = r.kind;
+			shown.key           = r.key.c_str();
+			shown.name          = r.name.c_str();
+			shown.hint          = ServerNeedsNote(*c.model, r.kind, r.tracked, r.nearestMeters >= 0.0f) ? kServerNeedsText : r.hint.c_str();
+			shown.iconId        = r.iconId;
 			shown.nearestMeters = r.nearestMeters;
-			shown.tracked = r.tracked;
-			shown.full = Full(*c.model);
-			GoToItemRows::DrawResultRow(imgui, c.hooks, r.key.c_str(), shown, c.rowHeight,
-				c.model->capMessage.c_str(), *c.action);
+			shown.tracked       = r.tracked;
+			shown.full          = Full(*c.model);
+			GoToItemRows::DrawResultRow(imgui, c.hooks, r.key.c_str(), shown, c.rowHeight, c.model->capMessage.c_str(), *c.action);
 		}
 
 		void DrawSearch(IModLoaderImGui* imgui, IPluginHooks* hooks, const Model& model, State& state, Action& action)
 		{
 			ListContext c;
-			c.imgui = imgui;
-			c.model = &model;
-			c.state = &state;
-			c.action = &action;
-			c.hooks = hooks;
+			c.imgui     = imgui;
+			c.model     = &model;
+			c.state     = &state;
+			c.action    = &action;
+			c.hooks     = hooks;
 			c.rowHeight = GoToItemRows::RowHeight(imgui, hooks);
 
-			const GoToItemSearchList::Result result = GoToItemSearchList::Draw(imgui, "##GoToItem_Filter", state.list,
-				&CountRows, &DrawRow, &c, "Search", c.rowHeight);
-			if (c.childBegun)
-				imgui->EndChild();
+			const GoToItemSearchList::Result result =
+				GoToItemSearchList::Draw(imgui, "##GoToItem_Filter", state.list, &CountRows, &DrawRow, &c, "Search", c.rowHeight);
+			if (c.childBegun) imgui->EndChild();
 
 			// A click on the row or Enter does what the row's checkbox does.
 			int picked = result.clickedRow;
-			if (picked < 0 && result.submitted)
-				picked = state.list.highlight;
+			if (picked < 0 && result.submitted) picked = state.list.highlight;
 			if (picked >= 0 && static_cast<size_t>(picked) < state.matches.size())
 			{
 				const BrowseRow& r = model.rows[state.matches[picked]];
-				action = { r.tracked ? Action::Op::Untrack : Action::Op::Track, r.kind, r.key, 0 };
+				action             = { r.tracked ? Action::Op::Untrack : Action::Op::Track, r.kind, r.key, 0 };
 			}
 
 			if (!model.rows.empty())
 			{
-				if (state.matches.empty())
-					imgui->TextDisabled("Nothing matches.");
+				if (state.matches.empty()) imgui->TextDisabled("Nothing matches.");
 			}
 		}
 	}
@@ -234,12 +224,12 @@ namespace GoToItemWindowView
 	float DrawWidthGrip(IModLoaderImGui* imgui, WidthGrip& grip, float contentBottom, float fontScale)
 	{
 		constexpr int kMouseCursorResizeEW = 4;
-		constexpr int kColSeparatorHovered = 29;   // ImGuiCol_SeparatorHovered, ImGui's own edge colours
-		constexpr int kColSeparatorActive = 30;   // ImGuiCol_SeparatorActive
-		float windowWidth = 0.0f, windowHeight = 0.0f;
+		constexpr int kColSeparatorHovered = 29; // ImGuiCol_SeparatorHovered, ImGui's own edge colours
+		constexpr int kColSeparatorActive  = 30; // ImGuiCol_SeparatorActive
+		float         windowWidth = 0.0f, windowHeight = 0.0f;
 		imgui->GetWindowSize(&windowWidth, &windowHeight);
-		const float cursorX = imgui->GetCursorPosX();
-		const float cursorY = imgui->GetCursorPosY();
+		const float cursorX   = imgui->GetCursorPosX();
+		const float cursorY   = imgui->GetCursorPosY();
 		const float gripWidth = kGripWidth * fontScale;
 
 		float availX = 0.0f, availY = 0.0f;
@@ -258,29 +248,26 @@ namespace GoToItemWindowView
 			imgui->GetItemRectMin(&minX, &minY);
 			imgui->GetItemRectMax(&maxX, &maxY);
 			imgui->DL_AddRectFilled(imgui->GetWindowDrawList(), minX, minY, maxX, maxY,
-				imgui->GetColorU32FromCol(held ? kColSeparatorActive : kColSeparatorHovered, 1.0f), 0.0f, 0);
+			                        imgui->GetColorU32FromCol(held ? kColSeparatorActive : kColSeparatorHovered, 1.0f), 0.0f, 0);
 		}
 		float dx = 0.0f, dy = 0.0f;
-		if (held)
-			imgui->GetMouseDragDelta(0, 0.0f, &dx, &dy);
+		if (held) imgui->GetMouseDragDelta(0, 0.0f, &dx, &dy);
 		imgui->SetCursorPos(cursorX, cursorY);
 		return grip.Update(held, dx, windowWidth);
 	}
 
 	bool UpdateMatches(const Model& model, State& state, const char* filter)
 	{
-		if (state.matchesValid && state.matchesVersion == model.rowsVersion && state.matchesFilter == filter)
-			return false;
+		if (state.matchesValid && state.matchesVersion == model.rowsVersion && state.matchesFilter == filter) return false;
 
 		// A message about the last click does not outlive the text it was typed under.
-		if (state.matchesValid && state.matchesFilter != filter)
-			state.status.clear();
+		if (state.matchesValid && state.matchesFilter != filter) state.status.clear();
 
-		state.matchesValid = true;
+		state.matchesValid   = true;
 		state.matchesVersion = model.rowsVersion;
-		state.matchesFilter = filter;
-		state.matches = GoToItemBrowseMatch::RankedHits(
-			model.rows, GoToItemBrowseMatch::ToLower(state.matchesFilter), [](const BrowseRow&) { return true; });
+		state.matchesFilter  = filter;
+		state.matches        = GoToItemBrowseMatch::RankedHits(model.rows, GoToItemBrowseMatch::ToLower(state.matchesFilter),
+		                                                       [](const BrowseRow&) { return true; });
 		return true;
 	}
 
@@ -305,7 +292,7 @@ namespace GoToItemWindowView
 	void DrawTrackingHeading(IModLoaderImGui* imgui, const Model& model, State& state)
 	{
 		const unsigned count = static_cast<unsigned>(TrackingCount(model));
-		char heading[48];
+		char           heading[48];
 		snprintf(heading, sizeof(heading), "Tracking %u", count);
 		if (count == 0)
 			imgui->SeparatorText(heading);
@@ -313,8 +300,7 @@ namespace GoToItemWindowView
 		{
 			imgui->Text(heading);
 			imgui->SameLine(0, -1);
-			if (imgui->SmallButton("Untrack all"))
-				imgui->OpenPopup(kUntrackAllPopup, 0);
+			if (imgui->SmallButton("Untrack all")) imgui->OpenPopup(kUntrackAllPopup, 0);
 			imgui->Separator();
 		}
 		DrawUntrackAllPopup(imgui, count, state);
@@ -327,12 +313,10 @@ namespace GoToItemWindowView
 		// change only for a row that was untracked.
 		for (const TrackedRow& row : model.tracked)
 		{
-			if (untrack(row.kind, row.key.c_str()) < 0)
-				continue;
+			if (untrack(row.kind, row.key.c_str()) < 0) continue;
 			state.status.clear();
 			for (BrowseRow& browse : model.rows)
-				if (browse.kind == row.kind && GoToItem::SameName(browse.key, row.key))
-					browse.tracked = false;
+				if (browse.kind == row.kind && GoToItem::SameName(browse.key, row.key)) browse.tracked = false;
 		}
 	}
 }

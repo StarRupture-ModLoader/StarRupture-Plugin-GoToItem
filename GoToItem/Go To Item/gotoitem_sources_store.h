@@ -28,14 +28,20 @@ namespace GoToItemSources
 		return (static_cast<uint64_t>(serialNumber) << 32) | index;
 	}
 
-	inline uint32_t HandleIndex(uint64_t key) { return static_cast<uint32_t>(key & 0xFFFFFFFFu); }
-	inline uint32_t HandleSerial(uint64_t key) { return static_cast<uint32_t>(key >> 32); }
+	inline uint32_t HandleIndex(uint64_t key)
+	{
+		return static_cast<uint32_t>(key & 0xFFFFFFFFu);
+	}
+	inline uint32_t HandleSerial(uint64_t key)
+	{
+		return static_cast<uint32_t>(key >> 32);
+	}
 
 	// One item with its sources: what the multiplayer layer sends, and what a list
 	// reads to find the nearest source of every item.
 	struct LocalItemSources
 	{
-		std::string itemKey;
+		std::string                            itemKey;
 		std::vector<GoToItemState::SourceData> sources;
 	};
 
@@ -48,8 +54,7 @@ namespace GoToItemSources
 		{
 			const double dx = source.x - x, dy = source.y - y, dz = source.z - z;
 			const double distance = std::sqrt(dx * dx + dy * dy + dz * dz);
-			if (best < 0.0 || distance < best)
-				best = distance;
+			if (best < 0.0 || distance < best) best = distance;
 		}
 		return best < 0.0 ? -1.0f : static_cast<float>(best / 100.0);
 	}
@@ -60,11 +65,10 @@ namespace GoToItemSources
 	// 0x10 bytes) at 0x8. Builds 127004, 129402 and 130045 all do. Any other
 	// layout means the controller cannot be told from other memory, so the query
 	// is not made. The values come from the loader's map after Resolve.
-	inline bool GridHandleLayoutPinned(uint32_t elementSize, int32_t handleOffset, uint32_t handleSize,
-		int32_t dataOffset, uint32_t dataSize)
+	inline bool GridHandleLayoutPinned(uint32_t elementSize, int32_t handleOffset, uint32_t handleSize, int32_t dataOffset,
+	                                   uint32_t dataSize)
 	{
-		return elementSize == 0x18 && handleOffset == 0x0 && handleSize == 0x8
-			&& dataOffset == 0x8 && dataSize == 0x10;
+		return elementSize == 0x18 && handleOffset == 0x0 && handleSize == 0x8 && dataOffset == 0x8 && dataSize == 0x10;
 	}
 
 	// Tells a part that the whole plugin went off or came back on. Feed it the
@@ -73,12 +77,16 @@ namespace GoToItemSources
 	class OnOffEdge
 	{
 	public:
-		enum class Change { None, TurnedOff, TurnedOn };
+		enum class Change
+		{
+			None,
+			TurnedOff,
+			TurnedOn
+		};
 
 		Change Update(bool on)
 		{
-			if (on == m_on)
-				return Change::None;
+			if (on == m_on) return Change::None;
 			m_on = on;
 			return on ? Change::TurnedOn : Change::TurnedOff;
 		}
@@ -95,10 +103,8 @@ namespace GoToItemSources
 	public:
 		bool Update(bool on, bool inWorld)
 		{
-			if (m_edge.Update(on) == OnOffEdge::Change::TurnedOn)
-				m_pending = true;
-			if (!on || !inWorld || !m_pending)
-				return false;
+			if (m_edge.Update(on) == OnOffEdge::Change::TurnedOn) m_pending = true;
+			if (!on || !inWorld || !m_pending) return false;
 			m_pending = false;
 			return true;
 		}
@@ -114,8 +120,7 @@ namespace GoToItemSources
 	// neither is, so a source is never left without a name.
 	inline std::string MachineLabel(const std::string& station, const std::string& baseName)
 	{
-		if (station.empty())
-			return baseName.empty() ? std::string("Machine") : baseName;
+		if (station.empty()) return baseName.empty() ? std::string("Machine") : baseName;
 		return baseName.empty() ? station : station + ", " + baseName;
 	}
 
@@ -126,7 +131,7 @@ namespace GoToItemSources
 	// front of the pending list, in order, removed from it.
 	inline std::vector<uint64_t> TakeSlice(std::vector<uint64_t>& pending, size_t max)
 	{
-		const size_t count = (std::min)(max, pending.size());
+		const size_t          count = (std::min)(max, pending.size());
 		std::vector<uint64_t> slice(pending.begin(), pending.begin() + static_cast<std::ptrdiff_t>(count));
 		pending.erase(pending.begin(), pending.begin() + static_cast<std::ptrdiff_t>(count));
 		return slice;
@@ -146,7 +151,7 @@ namespace GoToItemSources
 		// gave it none.
 		struct Base
 		{
-			double x = 0.0, y = 0.0, z = 0.0;
+			double      x = 0.0, y = 0.0, z = 0.0;
 			std::string name;
 		};
 
@@ -154,7 +159,7 @@ namespace GoToItemSources
 		// it (0 when that core is gone).
 		struct Machine
 		{
-			double x = 0.0, y = 0.0, z = 0.0;
+			double   x = 0.0, y = 0.0, z = 0.0;
 			uint64_t baseKey = 0;
 		};
 
@@ -162,9 +167,9 @@ namespace GoToItemSources
 		// receive, its place, and the base cores around it.
 		struct ReceiverNote
 		{
-			uint64_t key = 0;
-			std::string itemKey;
-			double x = 0.0, y = 0.0, z = 0.0;
+			uint64_t              key = 0;
+			std::string           itemKey;
+			double                x = 0.0, y = 0.0, z = 0.0;
 			std::vector<uint64_t> baseKeys;
 		};
 
@@ -172,7 +177,7 @@ namespace GoToItemSources
 		// names it (0 when none is known).
 		struct Receiver
 		{
-			double x = 0.0, y = 0.0, z = 0.0;
+			double   x = 0.0, y = 0.0, z = 0.0;
 			uint64_t baseKey = 0;
 		};
 
@@ -181,35 +186,31 @@ namespace GoToItemSources
 		// a base already known keeps the name it has.
 		void SetBase(uint64_t baseKey, double x, double y, double z, const std::string& name, bool nameKnown = true)
 		{
-			if (baseKey == 0)
-				return;
+			if (baseKey == 0) return;
 			Base& base = m_bases[baseKey];
-			base.x = x;
-			base.y = y;
-			base.z = z;
-			if (nameKnown)
-				base.name = name;
+			base.x     = x;
+			base.y     = y;
+			base.z     = z;
+			if (nameKnown) base.name = name;
 		}
 
 		// A craft of the item finished in the machine at (x, y, z), inside the given
 		// base cores. The nearest known one names it. The recipe id says what it
 		// crafted, and so what it is called. False, and nothing recorded, when no
 		// given base core is known.
-		bool NoteCraft(const std::string& itemKey, uint64_t machineKey, double x, double y, double z,
-			const std::string& recipeId, const std::vector<uint64_t>& baseKeys)
+		bool NoteCraft(const std::string& itemKey, uint64_t machineKey, double x, double y, double z, const std::string& recipeId,
+		               const std::vector<uint64_t>& baseKeys)
 		{
-			if (itemKey.empty() || machineKey == 0)
-				return false;
+			if (itemKey.empty() || machineKey == 0) return false;
 
 			const uint64_t nearest = NearestBase(baseKeys, x, y, z);
-			if (nearest == 0)
-				return false;
+			if (nearest == 0) return false;
 
-			Machine& machine = m_machines[machineKey];
-			machine.x = x;
-			machine.y = y;
-			machine.z = z;
-			machine.baseKey = nearest;
+			Machine& machine                    = m_machines[machineKey];
+			machine.x                           = x;
+			machine.y                           = y;
+			machine.z                           = z;
+			machine.baseKey                     = nearest;
 			m_itemMachines[itemKey][machineKey] = recipeId;
 			return true;
 		}
@@ -224,13 +225,12 @@ namespace GoToItemSources
 			m_receivers.clear();
 			for (const ReceiverNote& note : notes)
 			{
-				if (note.itemKey.empty() || note.key == 0)
-					continue;
+				if (note.itemKey.empty() || note.key == 0) continue;
 				Receiver& receiver = m_receivers[note.itemKey][note.key];
-				receiver.x = note.x;
-				receiver.y = note.y;
-				receiver.z = note.z;
-				receiver.baseKey = NearestBase(note.baseKeys, note.x, note.y, note.z);
+				receiver.x         = note.x;
+				receiver.y         = note.y;
+				receiver.z         = note.z;
+				receiver.baseKey   = NearestBase(note.baseKeys, note.x, note.y, note.z);
 			}
 		}
 
@@ -241,38 +241,34 @@ namespace GoToItemSources
 		// machine's station. Like a craft, it needs a known base core among those given;
 		// false, and nothing changed, when there is none.
 		bool SetStanding(uint64_t machineKey, double x, double y, double z, const std::string& recipeId,
-			const std::vector<std::string>& itemKeys, const std::vector<uint64_t>& baseKeys)
+		                 const std::vector<std::string>& itemKeys, const std::vector<uint64_t>& baseKeys)
 		{
-			if (machineKey == 0)
-				return false;
+			if (machineKey == 0) return false;
 			const uint64_t nearest = NearestBase(baseKeys, x, y, z);
-			if (nearest == 0)
-				return false;
+			if (nearest == 0) return false;
 
 			RemoveStanding(machineKey);
 			std::vector<std::string> items;
 			for (const std::string& itemKey : itemKeys)
 			{
-				if (!itemKey.empty() && std::find(items.begin(), items.end(), itemKey) == items.end())
-					items.push_back(itemKey);
+				if (!itemKey.empty() && std::find(items.begin(), items.end(), itemKey) == items.end()) items.push_back(itemKey);
 			}
 			if (items.empty())
 			{
-				if (!HasCraft(machineKey))
-					m_machines.erase(machineKey);
+				if (!HasCraft(machineKey)) m_machines.erase(machineKey);
 				return true;
 			}
 
 			Machine& machine = m_machines[machineKey];
-			machine.x = x;
-			machine.y = y;
-			machine.z = z;
-			machine.baseKey = nearest;
+			machine.x        = x;
+			machine.y        = y;
+			machine.z        = z;
+			machine.baseKey  = nearest;
 			for (const std::string& itemKey : items)
 				m_standingItems[itemKey].insert(machineKey);
 			Standing& standing = m_standing[machineKey];
-			standing.recipeId = recipeId;
-			standing.items = std::move(items);
+			standing.recipeId  = recipeId;
+			standing.items     = std::move(items);
 			return true;
 		}
 
@@ -281,8 +277,7 @@ namespace GoToItemSources
 		void DropStanding(uint64_t machineKey)
 		{
 			RemoveStanding(machineKey);
-			if (!HasCraft(machineKey))
-				m_machines.erase(machineKey);
+			if (!HasCraft(machineKey)) m_machines.erase(machineKey);
 		}
 
 		// Forgets every machine's standing list (the craft-learned items stay).
@@ -294,8 +289,7 @@ namespace GoToItemSources
 			for (uint64_t key : keys)
 			{
 				RemoveStanding(key);
-				if (!HasCraft(key))
-					m_machines.erase(key);
+				if (!HasCraft(key)) m_machines.erase(key);
 			}
 		}
 
@@ -303,8 +297,7 @@ namespace GoToItemSources
 		bool Rename(uint64_t baseKey, const std::string& name)
 		{
 			auto it = m_bases.find(baseKey);
-			if (it == m_bases.end() || it->second.name == name)
-				return false;
+			if (it == m_bases.end() || it->second.name == name) return false;
 			it->second.name = name;
 			return true;
 		}
@@ -315,15 +308,13 @@ namespace GoToItemSources
 			m_bases.erase(baseKey);
 			for (auto& entry : m_machines)
 			{
-				if (entry.second.baseKey == baseKey)
-					entry.second.baseKey = 0;
+				if (entry.second.baseKey == baseKey) entry.second.baseKey = 0;
 			}
 			for (auto& item : m_receivers)
 			{
 				for (auto& entry : item.second)
 				{
-					if (entry.second.baseKey == baseKey)
-						entry.second.baseKey = 0;
+					if (entry.second.baseKey == baseKey) entry.second.baseKey = 0;
 				}
 			}
 		}
@@ -370,7 +361,7 @@ namespace GoToItemSources
 				return;
 			}
 			std::vector<GoToItemState::SourceData>& list = m_remote[itemKey];
-			list = sources;
+			list                                         = sources;
 			for (GoToItemState::SourceData& source : list)
 				source.remote = true;
 		}
@@ -386,10 +377,9 @@ namespace GoToItemSources
 			{
 				for (const GoToItemState::SourceData& source : remote->second)
 				{
-					const bool known = std::any_of(out.begin(), out.end(),
-						[&](const GoToItemState::SourceData& have) { return have.key == source.key; });
-					if (!known)
-						out.push_back(source);
+					const bool known =
+						std::any_of(out.begin(), out.end(), [&](const GoToItemState::SourceData& have) { return have.key == source.key; });
+					if (!known) out.push_back(source);
 				}
 			}
 		}
@@ -401,21 +391,17 @@ namespace GoToItemSources
 		bool HasSource(const std::string& itemKey) const
 		{
 			auto remote = m_remote.find(itemKey);
-			if (remote != m_remote.end() && !remote->second.empty())
-				return true;
+			if (remote != m_remote.end() && !remote->second.empty()) return true;
 			auto receivers = m_receivers.find(itemKey);
-			if (receivers != m_receivers.end() && !receivers->second.empty())
-				return true;
+			if (receivers != m_receivers.end() && !receivers->second.empty()) return true;
 			auto standing = m_standingItems.find(itemKey);
-			if (standing != m_standingItems.end()
-				&& std::any_of(standing->second.begin(), standing->second.end(),
-					[&](uint64_t key) { return m_machines.find(key) != m_machines.end(); }))
+			if (standing != m_standingItems.end() && std::any_of(standing->second.begin(), standing->second.end(),
+			                                                     [&](uint64_t key) { return m_machines.find(key) != m_machines.end(); }))
 				return true;
 			auto local = m_itemMachines.find(itemKey);
-			if (local == m_itemMachines.end())
-				return false;
+			if (local == m_itemMachines.end()) return false;
 			return std::any_of(local->second.begin(), local->second.end(),
-				[&](const auto& entry) { return m_machines.find(entry.first) != m_machines.end(); });
+			                   [&](const auto& entry) { return m_machines.find(entry.first) != m_machines.end(); });
 		}
 
 		// Every item this process found a source for itself, with those sources.
@@ -427,8 +413,7 @@ namespace GoToItemSources
 				LocalItemSources item;
 				item.itemKey = itemKey;
 				CopyLocalFor(itemKey, item.sources);
-				if (!item.sources.empty())
-					out.push_back(std::move(item));
+				if (!item.sources.empty()) out.push_back(std::move(item));
 			}
 		}
 
@@ -443,8 +428,7 @@ namespace GoToItemSources
 				AppendAllFor(itemKey, out);
 			for (const auto& entry : m_remote)
 			{
-				if (!std::binary_search(local.begin(), local.end(), entry.first))
-					AppendAllFor(entry.first, out);
+				if (!std::binary_search(local.begin(), local.end(), entry.first)) AppendAllFor(entry.first, out);
 			}
 		}
 
@@ -474,23 +458,20 @@ namespace GoToItemSources
 		// station, and its items.
 		struct Standing
 		{
-			std::string recipeId;
+			std::string              recipeId;
 			std::vector<std::string> items;
 		};
 
 		void RemoveStanding(uint64_t machineKey)
 		{
 			auto entry = m_standing.find(machineKey);
-			if (entry == m_standing.end())
-				return;
+			if (entry == m_standing.end()) return;
 			for (const std::string& itemKey : entry->second.items)
 			{
 				auto holders = m_standingItems.find(itemKey);
-				if (holders == m_standingItems.end())
-					continue;
+				if (holders == m_standingItems.end()) continue;
 				holders->second.erase(machineKey);
-				if (holders->second.empty())
-					m_standingItems.erase(holders);
+				if (holders->second.empty()) m_standingItems.erase(holders);
 			}
 			m_standing.erase(entry);
 		}
@@ -499,24 +480,23 @@ namespace GoToItemSources
 		bool HasCraft(uint64_t machineKey) const
 		{
 			return std::any_of(m_itemMachines.begin(), m_itemMachines.end(),
-				[&](const auto& item) { return item.second.find(machineKey) != item.second.end(); });
+			                   [&](const auto& item) { return item.second.find(machineKey) != item.second.end(); });
 		}
 
 		// The nearest known base core of those given, 0 when none is known.
 		uint64_t NearestBase(const std::vector<uint64_t>& baseKeys, double x, double y, double z) const
 		{
-			uint64_t nearest = 0;
-			double nearestSquared = 0.0;
+			uint64_t nearest        = 0;
+			double   nearestSquared = 0.0;
 			for (uint64_t baseKey : baseKeys)
 			{
 				auto base = m_bases.find(baseKey);
-				if (base == m_bases.end())
-					continue;
+				if (base == m_bases.end()) continue;
 				const double dx = base->second.x - x, dy = base->second.y - y, dz = base->second.z - z;
 				const double squared = dx * dx + dy * dy + dz * dz;
 				if (nearest == 0 || squared < nearestSquared)
 				{
-					nearest = baseKey;
+					nearest        = baseKey;
 					nearestSquared = squared;
 				}
 			}
@@ -549,8 +529,7 @@ namespace GoToItemSources
 			LocalItemSources item;
 			item.itemKey = itemKey;
 			CopySources(itemKey, item.sources);
-			if (!item.sources.empty())
-				out.push_back(std::move(item));
+			if (!item.sources.empty()) out.push_back(std::move(item));
 		}
 
 		void CopyLocalFor(const std::string& itemKey, std::vector<GoToItemState::SourceData>& out) const
@@ -562,15 +541,14 @@ namespace GoToItemSources
 				for (const auto& entry : local->second)
 				{
 					auto machine = m_machines.find(entry.first);
-					if (machine == m_machines.end())
-						continue;
+					if (machine == m_machines.end()) continue;
 					GoToItemState::SourceData source;
 					source.key = entry.first;
-					source.x = machine->second.x;
-					source.y = machine->second.y;
-					source.z = machine->second.z;
-					source.name = MachineLabel(m_stationOf ? m_stationOf(entry.second) : std::string(),
-						BaseNameOf(machine->second.baseKey));
+					source.x   = machine->second.x;
+					source.y   = machine->second.y;
+					source.z   = machine->second.z;
+					source.name =
+						MachineLabel(m_stationOf ? m_stationOf(entry.second) : std::string(), BaseNameOf(machine->second.baseKey));
 					out.push_back(std::move(source));
 				}
 			}
@@ -582,47 +560,45 @@ namespace GoToItemSources
 				for (uint64_t machineKey : standing->second)
 				{
 					auto machine = m_machines.find(machineKey);
-					auto detail = m_standing.find(machineKey);
-					if (machine == m_machines.end() || detail == m_standing.end()
-						|| std::any_of(out.begin(), out.end(),
-							[&](const GoToItemState::SourceData& have) { return have.key == machineKey; }))
+					auto detail  = m_standing.find(machineKey);
+					if (machine == m_machines.end() || detail == m_standing.end() ||
+					    std::any_of(out.begin(), out.end(), [&](const GoToItemState::SourceData& have) { return have.key == machineKey; }))
 						continue;
 					GoToItemState::SourceData source;
-					source.key = machineKey;
-					source.x = machine->second.x;
-					source.y = machine->second.y;
-					source.z = machine->second.z;
+					source.key  = machineKey;
+					source.x    = machine->second.x;
+					source.y    = machine->second.y;
+					source.z    = machine->second.z;
 					source.name = MachineLabel(m_stationOf ? m_stationOf(detail->second.recipeId) : std::string(),
-						BaseNameOf(machine->second.baseKey));
+					                           BaseNameOf(machine->second.baseKey));
 					out.push_back(std::move(source));
 				}
 			}
 
 			auto receivers = m_receivers.find(itemKey);
-			if (receivers == m_receivers.end())
-				return;
+			if (receivers == m_receivers.end()) return;
 			for (const auto& entry : receivers->second)
 			{
 				GoToItemState::SourceData source;
-				source.key = entry.first;
-				source.x = entry.second.x;
-				source.y = entry.second.y;
-				source.z = entry.second.z;
+				source.key  = entry.first;
+				source.x    = entry.second.x;
+				source.y    = entry.second.y;
+				source.z    = entry.second.z;
 				source.name = MachineLabel(kReceiverName, BaseNameOf(entry.second.baseKey));
 				out.push_back(std::move(source));
 			}
 		}
 
-		StationLookup m_stationOf = nullptr;
-		std::unordered_map<uint64_t, Base> m_bases;
+		StationLookup                         m_stationOf = nullptr;
+		std::unordered_map<uint64_t, Base>    m_bases;
 		std::unordered_map<uint64_t, Machine> m_machines;
 		// Per item, the machines that made it, each with the id of the recipe it crafted.
 		std::map<std::string, std::map<uint64_t, std::string>, GoToItem::NameLess> m_itemMachines;
 		// Per machine, what it makes or holds now; per item, the machines that do.
-		std::unordered_map<uint64_t, Standing> m_standing;
+		std::unordered_map<uint64_t, Standing>                        m_standing;
 		std::map<std::string, std::set<uint64_t>, GoToItem::NameLess> m_standingItems;
 		// Per item, the Cargo Receivers the game lists as set to receive it.
-		std::map<std::string, std::map<uint64_t, Receiver>, GoToItem::NameLess> m_receivers;
+		std::map<std::string, std::map<uint64_t, Receiver>, GoToItem::NameLess>           m_receivers;
 		std::map<std::string, std::vector<GoToItemState::SourceData>, GoToItem::NameLess> m_remote;
 	};
 }

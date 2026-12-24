@@ -10,7 +10,15 @@
 using namespace GoToItemMapHint;
 
 static int g_fail = 0;
-#define CHECK(cond) do { if (!(cond)) { ++g_fail; std::printf("FAIL line %d: %s\n", __LINE__, #cond); } } while (0)
+#define CHECK(cond)                                                                                                                        \
+	do                                                                                                                                     \
+	{                                                                                                                                      \
+		if (!(cond))                                                                                                                       \
+		{                                                                                                                                  \
+			++g_fail;                                                                                                                      \
+			std::printf("FAIL line %d: %s\n", __LINE__, #cond);                                                                            \
+		}                                                                                                                                  \
+	} while (0)
 
 static void TestParse()
 {
@@ -46,7 +54,7 @@ static void TestParse()
 	CHECK(!ParseCombo("+X").valid);
 	CHECK(!ParseCombo("Ctrl++X").valid);
 	CHECK(!ParseCombo("   ").valid);
-	CHECK(!ParseCombo("A+B+C+D+E+F+G+H+I").valid);   // more modifiers than any key has
+	CHECK(!ParseCombo("A+B+C+D+E+F+G+H+I").valid); // more modifiers than any key has
 }
 
 static void TestLabel()
@@ -99,7 +107,6 @@ int main()
 	TestParse();
 	TestLabel();
 	TestMenuOnce();
-	if (g_fail == 0)
-		std::printf("maphint_test: all passed\n");
+	if (g_fail == 0) std::printf("maphint_test: all passed\n");
 	return g_fail == 0 ? 0 : 1;
 }

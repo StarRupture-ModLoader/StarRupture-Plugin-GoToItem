@@ -11,16 +11,24 @@ using namespace GoToItemNet;
 using GoToItemState::SourceData;
 
 static int g_fail = 0;
-#define CHECK(cond) do { if (!(cond)) { ++g_fail; std::printf("FAIL line %d: %s\n", __LINE__, #cond); } } while (0)
+#define CHECK(cond)                                                                                                                        \
+	do                                                                                                                                     \
+	{                                                                                                                                      \
+		if (!(cond))                                                                                                                       \
+		{                                                                                                                                  \
+			++g_fail;                                                                                                                      \
+			std::printf("FAIL line %d: %s\n", __LINE__, #cond);                                                                            \
+		}                                                                                                                                  \
+	} while (0)
 
 static SourceData Src(uint64_t key, double x, const char* name = "", float output = -1.0f)
 {
 	SourceData s;
-	s.key = key;
-	s.x = x;
-	s.y = x * 2.0;
-	s.z = x * 3.0;
-	s.name = name;
+	s.key             = key;
+	s.x               = x;
+	s.y               = x * 2.0;
+	s.z               = x * 3.0;
+	s.name            = name;
 	s.outputPerMinute = output;
 	return s;
 }
@@ -34,8 +42,8 @@ static std::vector<SourceData> Many(int n)
 }
 
 // Sends every packet through a client's assembler; true when the last completed the item.
-static bool Deliver(SourceAssembler& assembler, const std::vector<GtiSourcesPacket>& packets, size_t itemCount,
-	size_t& index, std::vector<SourceData>& list)
+static bool Deliver(SourceAssembler& assembler, const std::vector<GtiSourcesPacket>& packets, size_t itemCount, size_t& index,
+                    std::vector<SourceData>& list)
 {
 	bool done = false;
 	for (const GtiSourcesPacket& p : packets)
@@ -57,9 +65,9 @@ int main()
 		GtiRequestPacket packet;
 		EncodeRequest(42, { "Iron_Ingot", "Copper_Plate" }, { 0, 77 }, packet);
 		CHECK(packet.schemaVersion == kSchemaVersion && packet.count == 2);
-		uint32_t id = 0;
+		uint32_t                 id = 0;
 		std::vector<std::string> keys;
-		std::vector<uint64_t> picks;
+		std::vector<uint64_t>    picks;
 		CHECK(DecodeRequest(packet, id, keys, picks));
 		CHECK(id == 42 && keys.size() == 2 && keys[0] == "Iron_Ingot" && keys[1] == "Copper_Plate");
 		CHECK(picks.size() == 2 && picks[0] == 0 && picks[1] == 77);
@@ -89,14 +97,14 @@ int main()
 		GtiRequestPacket bad;
 		std::memset(&bad, 'x', sizeof(bad));
 		bad.schemaVersion = kSchemaVersion;
-		bad.count = 200;
+		bad.count         = 200;
 		CHECK(DecodeRequest(bad, id, keys, picks) && keys.size() == kMaxRequestItems && keys[0].size() == kItemKeyChars);
 	}
 
 	// Request windows: all keys when they fit, else kMaxRequestItems at a time, wrapping.
 	{
 		std::vector<std::string> keys, outKeys;
-		std::vector<uint64_t> picks, outPicks;
+		std::vector<uint64_t>    picks, outPicks;
 
 		// Few keys: all of them, in order, whatever the offset.
 		for (int i = 0; i < 3; ++i)
@@ -129,7 +137,7 @@ int main()
 			keys.push_back("K" + std::to_string(i));
 			picks.push_back(i % 5 == 0 ? static_cast<uint64_t>(1000 + i) : 0);
 		}
-		size_t offset = 0;
+		size_t           offset = 0;
 		std::vector<int> covered(64, 0);
 		for (int step = 0; step < 64; ++step)
 		{
@@ -139,7 +147,7 @@ int main()
 			for (size_t i = 0; i < outKeys.size(); ++i)
 			{
 				const size_t at = (offset + i) % 64;
-				CHECK(outKeys[i] == keys[at] && outPicks[i] == picks[at]);   // each key keeps its own pick
+				CHECK(outKeys[i] == keys[at] && outPicks[i] == picks[at]); // each key keeps its own pick
 				++covered[at];
 			}
 			offset = NextRequestOffset(offset, keys.size());
@@ -163,11 +171,11 @@ int main()
 		std::vector<GoToItemState::PickView> pickViews;
 		CHECK(PickForRequest(pickViews, 0) == 0 && PickForRequest(pickViews, 5) == 0);
 		GoToItemState::PickView nearPick, farPick;
-		nearPick.key = 9;
+		nearPick.key    = 9;
 		nearPick.listed = true;
-		farPick.key = 4;
-		farPick.listed = false;
-		pickViews = { nearPick, farPick };
+		farPick.key     = 4;
+		farPick.listed  = false;
+		pickViews       = { nearPick, farPick };
 		CHECK(PickForRequest(pickViews, 0) == 4 && PickForRequest(pickViews, 1) == 9);
 		CHECK(PickForRequest(pickViews, 2) == 4 && PickForRequest(pickViews, 3) == 9);
 		// Listed or not, the answer for one turn is the same.
@@ -185,7 +193,7 @@ int main()
 		CHECK(ReadText(field, sizeof(field)) == "abc");
 		CopyText(field, sizeof(field), "abcdefghij");
 		CHECK(ReadText(field, sizeof(field)) == "abcdefg");
-		CopyText(field, sizeof(field), "abcdef\xC3\xA9z");   // e-acute straddles the cut
+		CopyText(field, sizeof(field), "abcdef\xC3\xA9z"); // e-acute straddles the cut
 		CHECK(ReadText(field, sizeof(field)) == "abcdef");
 	}
 
@@ -195,15 +203,15 @@ int main()
 		EncodeSources(7, 1, 2, { Src(11, 100, "Alpha", 12.5f), Src(12, 200, "Beta") }, packets);
 		CHECK(packets.size() == 1 && packets[0].total == 2 && packets[0].count == 2 && packets[0].itemIndex == 2);
 
-		SourceAssembler assembler;
-		size_t index = 99;
+		SourceAssembler         assembler;
+		size_t                  index = 99;
 		std::vector<SourceData> list;
 		CHECK(Deliver(assembler, packets, 3, index, list));
 		CHECK(index == 2 && list.size() == 2);
 		CHECK(list[0].key == 11 && list[0].x == 100.0 && list[0].y == 200.0 && list[0].z == 300.0);
 		CHECK(list[0].name == "Alpha" && list[0].outputPerMinute == 12.5f);
 		CHECK(list[1].key == 12 && list[1].name == "Beta" && list[1].outputPerMinute == -1.0f);
-		CHECK(!list[0].remote);   // the client flags them when it stores them
+		CHECK(!list[0].remote); // the client flags them when it stores them
 	}
 
 	// An empty list is still an answer; a long one is capped and split.
@@ -211,9 +219,9 @@ int main()
 		std::vector<GtiSourcesPacket> packets;
 		EncodeSources(1, 1, 0, {}, packets);
 		CHECK(packets.size() == 1 && packets[0].total == 0 && packets[0].count == 0);
-		SourceAssembler assembler;
-		size_t index = 99;
-		std::vector<SourceData> list = { Src(1, 1) };
+		SourceAssembler         assembler;
+		size_t                  index = 99;
+		std::vector<SourceData> list  = { Src(1, 1) };
 		CHECK(Deliver(assembler, packets, 1, index, list) && index == 0 && list.empty());
 
 		packets.clear();
@@ -227,17 +235,19 @@ int main()
 
 	// A list over the cap keeps the sources nearest the player, and the player's pick.
 	{
-		Position at;                       // next to source 20 (the farthest from the origin)
+		Position at; // next to source 20 (the farthest from the origin)
 		at.valid = true;
-		at.x = 2000.0; at.y = 4000.0; at.z = 6000.0;
+		at.x     = 2000.0;
+		at.y     = 4000.0;
+		at.z     = 6000.0;
 
 		std::vector<SourceData> list = Many(20);
 		PrepareSources(list, at, 0);
 		CHECK(list.size() == kMaxSources);
-		CHECK(list.front().key == 1005 && list.back().key == 1020);   // 5..20, by key
+		CHECK(list.front().key == 1005 && list.back().key == 1020); // 5..20, by key
 
 		list = Many(20);
-		PrepareSources(list, at, 1001);    // picked, though the farthest
+		PrepareSources(list, at, 1001); // picked, though the farthest
 		CHECK(list.size() == kMaxSources);
 		bool hasPick = false, hasNearest = false, hasFarthestOther = false;
 		for (const SourceData& s : list)
@@ -250,25 +260,25 @@ int main()
 		CHECK(std::is_sorted(list.begin(), list.end(), [](const SourceData& a, const SourceData& b) { return a.key < b.key; }));
 
 		list = Many(20);
-		PrepareSources(list, Position(), 0);   // no position: the lowest keys
+		PrepareSources(list, Position(), 0); // no position: the lowest keys
 		CHECK(list.size() == kMaxSources && list.front().key == 1001 && list.back().key == 1016);
 	}
 
 	// Assembler: whole lists only; out of order, repeats, older sends and bad packets.
 	{
-		std::vector<SourceData> sixteen = Many(16);
+		std::vector<SourceData>       sixteen = Many(16);
 		std::vector<GtiSourcesPacket> first, second;
 		EncodeSources(1, 5, 0, sixteen, first);
 		sixteen[0].name = "Renamed";
 		EncodeSources(1, 6, 0, sixteen, second);
 
-		SourceAssembler assembler;
-		size_t index = 0;
+		SourceAssembler         assembler;
+		size_t                  index = 0;
 		std::vector<SourceData> list;
 		// Packets of a send arrive in any order; nothing is handed over until whole.
 		CHECK(!assembler.Accept(first[2], 1, index, list));
 		CHECK(!assembler.Accept(first[0], 1, index, list));
-		CHECK(!assembler.Accept(first[0], 1, index, list));   // a repeat adds nothing
+		CHECK(!assembler.Accept(first[0], 1, index, list)); // a repeat adds nothing
 		CHECK(assembler.Accept(first[1], 1, index, list) && list.size() == 16 && list[0].name == "Base");
 		// A repeat of a finished send does not hand it over again.
 		CHECK(!assembler.Accept(first[1], 1, index, list));
@@ -284,26 +294,26 @@ int main()
 
 		// Bad packets: wrong version, item out of range, a run past the total.
 		GtiSourcesPacket bad = first[0];
-		SourceAssembler fresh;
+		SourceAssembler  fresh;
 		bad.schemaVersion = kSchemaVersion + 1;
 		CHECK(!fresh.Accept(bad, 1, index, list));
-		bad = first[0];
+		bad           = first[0];
 		bad.itemIndex = 3;
 		CHECK(!fresh.Accept(bad, 3, index, list));
-		bad = first[0];
+		bad       = first[0];
 		bad.first = 14;
 		CHECK(!fresh.Accept(bad, 1, index, list));
-		bad = first[0];
+		bad       = first[0];
 		bad.total = 200;
 		CHECK(!fresh.Accept(bad, 1, index, list));
 	}
 
 	// The server feed: a request sends everything, then only what changed.
 	{
-		const std::vector<std::string> keys = { "Iron", "Copper", "Gold" };
-		int a = 0, b = 0;
-		void* playerA = &a;
-		void* playerB = &b;
+		const std::vector<std::string>                 keys = { "Iron", "Copper", "Gold" };
+		int                                            a = 0, b = 0;
+		void*                                          playerA = &a;
+		void*                                          playerB = &b;
 		std::vector<GoToItemSources::LocalItemSources> local(2);
 		local[0].itemKey = "Iron";
 		local[0].sources = { Src(11, 100, "Alpha"), Src(12, 200, "Beta") };
@@ -314,7 +324,7 @@ int main()
 		live[0].player = playerA;
 		live[1].player = playerB;
 
-		ServerFeed feed;
+		ServerFeed                        feed;
 		std::vector<ServerFeed::Outgoing> out;
 		CHECK(feed.Empty());
 		feed.SetRequest(playerA, 9, keys, {});
@@ -365,15 +375,16 @@ int main()
 		// More than the cap per item: kMaxSources go out, the nearest to the player.
 		out.clear();
 		live[0].position.valid = true;
-		live[0].position.x = 2000.0; live[0].position.y = 4000.0; live[0].position.z = 6000.0;
-		local[1].sources = Many(20);
+		live[0].position.x     = 2000.0;
+		live[0].position.y     = 4000.0;
+		live[0].position.z     = 6000.0;
+		local[1].sources       = Many(20);
 		feed.Collect(local, live, true, false, out);
-		size_t sent = 0;
-		bool farOneSent = false, nearOneSent = false;
+		size_t sent       = 0;
+		bool   farOneSent = false, nearOneSent = false;
 		for (const auto& o : out)
 		{
-			if (o.player != playerA)
-				continue;
+			if (o.player != playerA) continue;
 			sent += o.packet.count;
 			for (int i = 0; i < o.packet.count; ++i)
 			{
@@ -386,7 +397,7 @@ int main()
 		// A player the game no longer has is dropped before anything is sent to it,
 		// with or without a player-left call.
 		out.clear();
-		live.erase(live.begin());            // playerA gone
+		live.erase(live.begin()); // playerA gone
 		feed.SetRequest(playerB, 4, { "Copper" }, {});
 		feed.Collect(local, live, true, true, out);
 		CHECK(!out.empty());
@@ -397,7 +408,7 @@ int main()
 		feed.Collect(local, live, true, true, out);
 		for (const auto& o : out)
 			CHECK(o.player != playerA);
-		feed.SetRequest(playerA, 6, { "Copper" }, {});   // proves the player was forgotten, not kept
+		feed.SetRequest(playerA, 6, { "Copper" }, {}); // proves the player was forgotten, not kept
 		CHECK(!feed.Empty());
 		out.clear();
 		feed.Collect(local, live, false, false, out);
@@ -416,15 +427,19 @@ int main()
 	// The change hash sees every field a client shows.
 	{
 		std::vector<SourceData> base = { Src(11, 100, "Alpha", 1.0f) };
-		const uint64_t h = HashSources(base);
+		const uint64_t          h    = HashSources(base);
 		CHECK(h == HashSources(base));
-		auto changed = base; changed[0].name = "Alphb";
+		auto changed    = base;
+		changed[0].name = "Alphb";
 		CHECK(HashSources(changed) != h);
-		changed = base; changed[0].x += 1.0;
+		changed = base;
+		changed[0].x += 1.0;
 		CHECK(HashSources(changed) != h);
-		changed = base; changed[0].outputPerMinute = 2.0f;
+		changed                    = base;
+		changed[0].outputPerMinute = 2.0f;
 		CHECK(HashSources(changed) != h);
-		changed = base; changed.push_back(Src(12, 1));
+		changed = base;
+		changed.push_back(Src(12, 1));
 		CHECK(HashSources(changed) != h);
 	}
 
@@ -432,16 +447,16 @@ int main()
 	// opened, or the server has been silent for the retry time. After the plugin
 	// was off the sent set is forgotten, so a tracked set goes out again.
 	{
-		const std::vector<std::string> keys = { "Iron", "Plate" };
-		const std::vector<uint64_t> picks = { 0, 7 };
+		const std::vector<std::string> keys  = { "Iron", "Plate" };
+		const std::vector<uint64_t>    picks = { 0, 7 };
 		const std::vector<std::string> none;
-		const std::vector<uint64_t> noPicks;
-		float since = 0.0f;
+		const std::vector<uint64_t>    noPicks;
+		float                          since = 0.0f;
 
 		CHECK(!ClientRequestDue(keys, picks, keys, picks, false, true, 1.0f, 30.0f, since, false));
-		CHECK(ClientRequestDue(keys, picks, keys, picks, true, true, 1.0f, 30.0f, since, false));      // link just opened
+		CHECK(ClientRequestDue(keys, picks, keys, picks, true, true, 1.0f, 30.0f, since, false)); // link just opened
 		since = 0.0f;
-		CHECK(ClientRequestDue(keys, { 0, 8 }, keys, picks, false, true, 1.0f, 30.0f, since, false));  // a pick changed
+		CHECK(ClientRequestDue(keys, { 0, 8 }, keys, picks, false, true, 1.0f, 30.0f, since, false));    // a pick changed
 		CHECK(ClientRequestDue({ "Iron" }, { 0 }, keys, picks, false, true, 1.0f, 30.0f, since, false)); // the set changed
 
 		// No answer yet: asked again only after the retry time.
@@ -470,15 +485,15 @@ int main()
 		const int bound = static_cast<int>(kServerSilentSeconds);
 
 		ServerSilenceWatch w;
-		CHECK(!wait(w, 100) && !w.Silent());                          // no request yet: nothing to wait for
+		CHECK(!wait(w, 100) && !w.Silent()); // no request yet: nothing to wait for
 		w.OnRequestSent(true);
-		CHECK(!wait(w, bound - 1) && !w.Silent());                    // inside the bound
-		CHECK(w.Tick(true, 1.0f) && w.Silent());                      // past it: set, on this call
-		CHECK(!w.Tick(true, 1.0f) && w.Silent());                     // once only
+		CHECK(!wait(w, bound - 1) && !w.Silent()); // inside the bound
+		CHECK(w.Tick(true, 1.0f) && w.Silent());   // past it: set, on this call
+		CHECK(!w.Tick(true, 1.0f) && w.Silent());  // once only
 		w.OnReply();
-		CHECK(!w.Silent());                                           // any reply clears it
+		CHECK(!w.Silent()); // any reply clears it
 		w.OnRequestSent(true);
-		CHECK(!wait(w, 1000) && !w.Silent());                         // and a server that has answered is never silent
+		CHECK(!wait(w, 1000) && !w.Silent()); // and a server that has answered is never silent
 
 		// A session load or a resync forgets it.
 		w.Reset();
@@ -486,17 +501,17 @@ int main()
 		CHECK(wait(w, bound) && w.Silent());
 		w.Reset();
 		CHECK(!w.Silent());
-		CHECK(!wait(w, 1000));                                        // the request was forgotten too
+		CHECK(!wait(w, 1000)); // the request was forgotten too
 
 		// Not ready: never set, and what was counted is dropped.
 		ServerSilenceWatch n;
 		n.OnRequestSent(true);
 		CHECK(!wait(n, 1000, false) && !n.Silent());
-		CHECK(!wait(n, bound - 1));                                   // the clock starts over with the link
+		CHECK(!wait(n, bound - 1)); // the clock starts over with the link
 		n.OnRequestSent(true);
 		CHECK(!wait(n, 1));
 		CHECK(wait(n, bound - 1));
-		CHECK(!n.Tick(false, 1.0f) && !n.Silent());                   // a lost link clears it
+		CHECK(!n.Tick(false, 1.0f) && !n.Silent()); // a lost link clears it
 
 		// An empty request (nothing tracked) is never answered: it starts no clock and stops one.
 		ServerSilenceWatch e;
@@ -524,32 +539,36 @@ int main()
 	// The early retry: a request nothing has answered is sent once more after
 	// kEarlyRetrySeconds, inside the silence bound; then the slow cadence.
 	{
-		const std::vector<std::string> keys = { "Iron" };
-		const std::vector<uint64_t> picks = { 0 };
+		const std::vector<std::string> keys  = { "Iron" };
+		const std::vector<uint64_t>    picks = { 0 };
 		const std::vector<std::string> none;
-		const std::vector<uint64_t> noPicks;
+		const std::vector<uint64_t>    noPicks;
 
 		// The call site's loop, one second a tick; `answerAt` is the tick a reply arrives
 		// (0: never), `dropFirst` loses the first request. Counts the sends.
-		struct Run { int sends = 0; int silentAt = 0; std::vector<int> sentAt; };
+		struct Run
+		{
+			int              sends    = 0;
+			int              silentAt = 0;
+			std::vector<int> sentAt;
+		};
 		auto run = [&](int ticks, int answerAt, bool dropFirst, bool emptyRequest)
 		{
-			Run r;
-			ServerSilenceWatch watch;
-			const auto& k = emptyRequest ? none : keys;
-			const auto& p = emptyRequest ? noPicks : picks;
-			std::vector<std::string> sentKeys = k;   // the first request goes out at tick 0
-			std::vector<uint64_t> sentPicks = p;
-			bool answered = false;
-			float since = 0.0f;
+			Run                      r;
+			ServerSilenceWatch       watch;
+			const auto&              k         = emptyRequest ? none : keys;
+			const auto&              p         = emptyRequest ? noPicks : picks;
+			std::vector<std::string> sentKeys  = k; // the first request goes out at tick 0
+			std::vector<uint64_t>    sentPicks = p;
+			bool                     answered  = false;
+			float                    since     = 0.0f;
 			watch.OnRequestSent(!emptyRequest);
 			++r.sends;
 			r.sentAt.push_back(0);
 			bool firstDropped = dropFirst;
 			for (int t = 1; t <= ticks; ++t)
 			{
-				if (watch.Tick(true, 1.0f) && r.silentAt == 0)
-					r.silentAt = t;
+				if (watch.Tick(true, 1.0f) && r.silentAt == 0) r.silentAt = t;
 				if (answerAt && t == answerAt && !firstDropped)
 				{
 					watch.OnReply();
@@ -557,7 +576,7 @@ int main()
 				}
 				if (ClientRequestDue(k, p, sentKeys, sentPicks, false, answered, 1.0f, 30.0f, since, watch.EarlyRetryDue()))
 				{
-					since = 0.0f;
+					since    = 0.0f;
 					answered = false;
 					watch.OnRequestSent(!emptyRequest);
 					++r.sends;
@@ -578,7 +597,7 @@ int main()
 		CHECK(s.silentAt == static_cast<int>(kServerSilentSeconds));
 		CHECK(s.sentAt.size() >= 3);
 		CHECK(s.sentAt[1] == static_cast<int>(kEarlyRetrySeconds));
-		CHECK(s.sentAt[2] == s.sentAt[1] + 30);                        // back to the 30 s cadence
+		CHECK(s.sentAt[2] == s.sentAt[1] + 30); // back to the 30 s cadence
 		for (size_t i = 3; i < s.sentAt.size(); ++i)
 			CHECK(s.sentAt[i] - s.sentAt[i - 1] == 30);
 
@@ -603,14 +622,14 @@ int main()
 		CHECK(!w.EarlyRetryDue());
 		for (int i = 0; i < 100; ++i)
 			w.Tick(true, 1.0f);
-		CHECK(w.Silent() && !w.EarlyRetryDue());                      // the flag ends it
+		CHECK(w.Silent() && !w.EarlyRetryDue()); // the flag ends it
 		w.Reset();
 		w.OnRequestSent(true);
 		for (int i = 0; i < static_cast<int>(kEarlyRetrySeconds); ++i)
 			w.Tick(true, 1.0f);
 		CHECK(w.EarlyRetryDue());
 		w.OnReply();
-		CHECK(!w.EarlyRetryDue());                                    // a reply ends it
+		CHECK(!w.EarlyRetryDue()); // a reply ends it
 	}
 
 	std::printf(g_fail ? "FAILED: %d check(s)\n" : "net_test: all checks passed\n", g_fail);

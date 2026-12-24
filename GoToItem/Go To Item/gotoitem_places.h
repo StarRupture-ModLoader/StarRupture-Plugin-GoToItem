@@ -19,7 +19,10 @@
 #include <vector>
 
 struct IPluginSelf;
-namespace SDK { class UWorld; }
+namespace SDK
+{
+	class UWorld;
+}
 
 namespace GoToItemPlaces
 {
@@ -29,8 +32,8 @@ namespace GoToItemPlaces
 		uint64_t    key = 0;
 		std::string name;
 		std::string iconItemKey;
-		double      x = 0.0, y = 0.0, z = 0.0;   // world position, cm; follows the actor when there is one
-		int32_t     actorIndex = -1;
+		double      x = 0.0, y = 0.0, z = 0.0; // world position, cm; follows the actor when there is one
+		int32_t     actorIndex  = -1;
 		int32_t     actorSerial = -1;
 	};
 
@@ -55,16 +58,15 @@ namespace GoToItemPlaces
 		bool Prepare(const GoToPlace& in, Place& out)
 		{
 			std::lock_guard<std::mutex> lock(m_mutex);
-			if (m_counter == 0xFFFFFFFFu)
-				return false;
-			out = Place();
+			if (m_counter == 0xFFFFFFFFu) return false;
+			out     = Place();
 			out.key = (uint64_t(m_seed) << 32) | uint64_t(++m_counter);
 			out.name.assign(in.name, strnlen(in.name, sizeof(in.name)));
 			out.iconItemKey.assign(in.iconItemKey, strnlen(in.iconItemKey, sizeof(in.iconItemKey)));
-			out.x = in.x;
-			out.y = in.y;
-			out.z = in.z;
-			out.actorIndex = in.actorIndex;
+			out.x           = in.x;
+			out.y           = in.y;
+			out.z           = in.z;
+			out.actorIndex  = in.actorIndex;
 			out.actorSerial = in.actorSerial;
 			return true;
 		}
@@ -79,8 +81,7 @@ namespace GoToItemPlaces
 		uint64_t Add(const GoToPlace& in)
 		{
 			Place p;
-			if (!Prepare(in, p))
-				return 0;
+			if (!Prepare(in, p)) return 0;
 			Insert(p);
 			return p.key;
 		}
@@ -112,9 +113,8 @@ namespace GoToItemPlaces
 		bool Get(uint64_t key, Place& out) const
 		{
 			std::lock_guard<std::mutex> lock(m_mutex);
-			auto it = m_places.find(key);
-			if (it == m_places.end())
-				return false;
+			auto                        it = m_places.find(key);
+			if (it == m_places.end()) return false;
 			out = it->second;
 			return true;
 		}
@@ -131,8 +131,7 @@ namespace GoToItemPlaces
 		// tick, so it follows again if the same object comes back. Nothing closes here.
 		void Update(const ActorResolver& resolve)
 		{
-			if (!resolve)
-				return;
+			if (!resolve) return;
 			std::lock_guard<std::mutex> lock(m_mutex);
 			for (auto& kv : m_places)
 			{
@@ -152,22 +151,21 @@ namespace GoToItemPlaces
 		{
 			out.clear();
 			Place p;
-			if (!Get(key, p))
-				return;
+			if (!Get(key, p)) return;
 			GoToItemState::SourceData s;
-			s.key = p.key;
-			s.x = p.x;
-			s.y = p.y;
-			s.z = p.z;
+			s.key  = p.key;
+			s.x    = p.x;
+			s.y    = p.y;
+			s.z    = p.z;
 			s.name = p.name;
 			out.push_back(std::move(s));
 		}
 
 	private:
-		mutable std::mutex                 m_mutex;
+		mutable std::mutex                  m_mutex;
 		std::unordered_map<uint64_t, Place> m_places;
-		uint32_t                           m_seed;
-		uint32_t                           m_counter = 0;
+		uint32_t                            m_seed;
+		uint32_t                            m_counter = 0;
 	};
 
 	// The seed for the next load from the counter the process kept (text of a decimal,
@@ -177,8 +175,7 @@ namespace GoToItemPlaces
 		uint64_t value = 0;
 		for (const char* c = previous; c && *c >= '0' && *c <= '9' && value <= 0xFFFFFFFFull; ++c)
 			value = value * 10 + uint64_t(*c - '0');
-		if (value >= 0xFFFFFFFFull)
-			return 1u;
+		if (value >= 0xFFFFFFFFull) return 1u;
 		return static_cast<uint32_t>(value + 1);
 	}
 
@@ -186,16 +183,13 @@ namespace GoToItemPlaces
 	// text is not a plain decimal uint64.
 	inline bool ParseKey(const std::string& text, uint64_t& out)
 	{
-		if (text.empty() || text.size() > 20)
-			return false;
+		if (text.empty() || text.size() > 20) return false;
 		uint64_t v = 0;
 		for (char c : text)
 		{
-			if (c < '0' || c > '9')
-				return false;
+			if (c < '0' || c > '9') return false;
 			const uint64_t digit = uint64_t(c - '0');
-			if (v > (UINT64_MAX - digit) / 10)
-				return false;
+			if (v > (UINT64_MAX - digit) / 10) return false;
 			v = v * 10 + digit;
 		}
 		out = v;
@@ -229,5 +223,5 @@ namespace GoToItemPlaces
 
 	// Display name and icon of one place; "" and 0 when unknown.
 	std::string DisplayName(const std::string& key);
-	uint32_t IconId(const std::string& key);
+	uint32_t    IconId(const std::string& key);
 }

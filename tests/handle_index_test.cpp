@@ -12,10 +12,20 @@ using namespace GoToItemHandleIndex;
 
 static int g_fail = 0;
 
-#define CHECK(cond) \
-	do { if (!(cond)) { std::printf("FAIL line %d: %s\n", __LINE__, #cond); ++g_fail; } } while (0)
+#define CHECK(cond)                                                                                                                        \
+	do                                                                                                                                     \
+	{                                                                                                                                      \
+		if (!(cond))                                                                                                                       \
+		{                                                                                                                                  \
+			std::printf("FAIL line %d: %s\n", __LINE__, #cond);                                                                            \
+			++g_fail;                                                                                                                      \
+		}                                                                                                                                  \
+	} while (0)
 
-struct H { int32_t i, s; };
+struct H
+{
+	int32_t i, s;
+};
 
 static int g_reads = 0;
 
@@ -32,8 +42,8 @@ static auto At(const std::vector<H>& v)
 
 static void TestFindsFirst()
 {
-	std::vector<H> v = { {1, 1}, {2, 1}, {3, 1}, {2, 1} };
-	Cache c;
+	std::vector<H> v = { { 1, 1 }, { 2, 1 }, { 3, 1 }, { 2, 1 } };
+	Cache          c;
 	c.Begin(4);
 	CHECK(c.Find(2, 1, 4, At(v)) == 1);
 	CHECK(c.Find(3, 1, 4, At(v)) == 2);
@@ -59,32 +69,32 @@ static void TestRepeatIsCheap()
 
 static void TestStaleHintIsNotTrusted()
 {
-	std::vector<H> v = { {1, 1}, {2, 1}, {3, 1} };
-	Cache c;
+	std::vector<H> v = { { 1, 1 }, { 2, 1 }, { 3, 1 } };
+	Cache          c;
 	c.Begin(3);
 	CHECK(c.Find(3, 1, 3, At(v)) == 2);
-	std::swap(v[0], v[2]);                 // same count, order changed
+	std::swap(v[0], v[2]); // same count, order changed
 	c.Begin(3);
 	CHECK(c.Find(3, 1, 3, At(v)) == 0);
-	v = { {1, 1} };                        // shrank
+	v = { { 1, 1 } }; // shrank
 	c.Begin(1);
 	CHECK(c.Find(3, 1, 1, At(v)) == -1);
 }
 
 static void TestCountChangeAndRefreshForgetMisses()
 {
-	std::vector<H> v = { {1, 1} };
-	Cache c;
+	std::vector<H> v = { { 1, 1 } };
+	Cache          c;
 	c.Begin(1);
 	CHECK(c.Find(5, 1, 1, At(v)) == -1);
 	v.push_back({ 5, 1 });
-	c.Begin(2);                            // count changed
+	c.Begin(2); // count changed
 	CHECK(c.Find(5, 1, 2, At(v)) == 1);
 
-	v = { {1, 1}, {2, 1} };
+	v = { { 1, 1 }, { 2, 1 } };
 	c.Begin(2);
 	CHECK(c.Find(5, 1, 2, At(v)) == -1);
-	v[1] = { 5, 1 };                       // same count, a miss becomes a hit
+	v[1] = { 5, 1 }; // same count, a miss becomes a hit
 	for (int n = 0; n < kRefreshEvery; ++n)
 		c.Begin(2);
 	CHECK(c.Find(5, 1, 2, At(v)) == 1);
@@ -92,21 +102,21 @@ static void TestCountChangeAndRefreshForgetMisses()
 
 static void TestFoundPositionSurvivesCountChange()
 {
-	std::vector<H> v = { {1, 1}, {2, 1} };
-	Cache c;
+	std::vector<H> v = { { 1, 1 }, { 2, 1 } };
+	Cache          c;
 	c.Begin(2);
 	CHECK(c.Find(2, 1, 2, At(v)) == 1);
 	v.push_back({ 3, 1 });
 	g_reads = 0;
-	c.Begin(3);                            // count changed, the found position stays
+	c.Begin(3); // count changed, the found position stays
 	CHECK(c.Find(2, 1, 3, At(v)) == 1);
 	CHECK(g_reads == 1);
 }
 
 static void TestReset()
 {
-	std::vector<H> v = { {1, 1} };
-	Cache c;
+	std::vector<H> v = { { 1, 1 } };
+	Cache          c;
 	c.Begin(1);
 	CHECK(c.Find(5, 1, 1, At(v)) == -1);
 	v[0] = { 5, 1 };

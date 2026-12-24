@@ -12,25 +12,31 @@ using namespace GoToItemSources;
 using GoToItemState::SourceData;
 
 static int g_fail = 0;
-#define CHECK(cond) do { if (!(cond)) { ++g_fail; std::printf("FAIL line %d: %s\n", __LINE__, #cond); } } while (0)
+#define CHECK(cond)                                                                                                                        \
+	do                                                                                                                                     \
+	{                                                                                                                                      \
+		if (!(cond))                                                                                                                       \
+		{                                                                                                                                  \
+			++g_fail;                                                                                                                      \
+			std::printf("FAIL line %d: %s\n", __LINE__, #cond);                                                                            \
+		}                                                                                                                                  \
+	} while (0)
 
 // The station text by recipe id. In these tests a recipe id is its own station
 // text, except the ones the table below holds back, like the scan not being done.
 static std::map<std::string, std::string> g_late;
-static bool g_scanDone = true;
-static std::string StationOf(const std::string& recipeId)
+static bool                               g_scanDone = true;
+static std::string                        StationOf(const std::string& recipeId)
 {
 	auto late = g_late.find(recipeId);
-	if (late != g_late.end())
-		return g_scanDone ? late->second : std::string();
+	if (late != g_late.end()) return g_scanDone ? late->second : std::string();
 	return recipeId;
 }
 
 static bool HasKey(const std::vector<SourceData>& list, uint64_t key)
 {
 	for (const SourceData& s : list)
-		if (s.key == key)
-			return true;
+		if (s.key == key) return true;
 	return false;
 }
 
@@ -56,11 +62,11 @@ int main()
 		CHECK(PackHandle(0, 0) == 0);
 	}
 
-	const uint64_t baseA = PackHandle(10, 1);
-	const uint64_t baseB = PackHandle(11, 1);
-	const uint64_t machine1 = PackHandle(20, 1);
-	const uint64_t machine2 = PackHandle(21, 1);
-	const uint64_t machine3 = PackHandle(22, 4);
+	const uint64_t              baseA    = PackHandle(10, 1);
+	const uint64_t              baseB    = PackHandle(11, 1);
+	const uint64_t              machine1 = PackHandle(20, 1);
+	const uint64_t              machine2 = PackHandle(21, 1);
+	const uint64_t              machine3 = PackHandle(22, 4);
 	const std::vector<uint64_t> inA{ baseA };
 
 	// A craft in a machine makes the machine a source, at its own place, not the base's.
@@ -84,7 +90,7 @@ int main()
 		SourceStore store(StationOf);
 		CHECK(!store.HasSource("Iron"));
 		CHECK(!store.NoteCraft("Iron", machine1, 0, 0, 0, "S", inA));
-		CHECK(!store.HasSource("Iron"));          // the base was never resolved
+		CHECK(!store.HasSource("Iron")); // the base was never resolved
 		store.SetBase(baseA, 0, 0, 0, "A");
 		CHECK(store.NoteCraft("Iron", machine1, 0, 0, 0, "S", inA));
 		CHECK(store.HasSource("Iron") && !store.HasSource("Copper"));
@@ -164,7 +170,7 @@ int main()
 		SourceStore store(StationOf);
 		store.SetBase(baseA, 0, 0, 0, "Alpha");
 		store.SetBase(baseB, 1000, 0, 0, "");
-		store.NoteCraft("Iron", machine1, 0, 0, 0, "", { baseA });   // no station name found
+		store.NoteCraft("Iron", machine1, 0, 0, 0, "", { baseA });    // no station name found
 		store.NoteCraft("Iron", machine2, 1000, 0, 0, "", { baseB }); // no station, unnamed base
 		std::vector<SourceData> out;
 		store.CopySources("Iron", out);
@@ -180,9 +186,9 @@ int main()
 		store.SetBase(baseA, 0, 0, 0, "West");
 		store.SetBase(baseB, 900, 0, 0, "East");
 		store.NoteCraft("Iron", machine1, 800, 0, 0, "S", { baseA, baseB });
-		store.NoteCraft("Iron", machine2, 100, 0, 0, "S", { baseB, baseA });    // order does not matter
+		store.NoteCraft("Iron", machine2, 100, 0, 0, "S", { baseB, baseA }); // order does not matter
 		const uint64_t unknown = PackHandle(77, 1);
-		store.NoteCraft("Iron", machine3, 880, 0, 0, "S", { unknown, baseA });  // only baseA is known
+		store.NoteCraft("Iron", machine3, 880, 0, 0, "S", { unknown, baseA }); // only baseA is known
 		std::vector<SourceData> out;
 		store.CopySources("Iron", out);
 		CHECK(out.size() == 3);
@@ -237,9 +243,9 @@ int main()
 		CHECK(out.empty());
 		CHECK(!store.HasSource("Plate"));
 		CHECK(store.MachineKeys().size() == 1);
-		CHECK(store.BaseKeys().size() == 1);       // the base is not the machine's to drop
-		store.DropMachine(machine1);               // twice is harmless
-		store.DropMachine(machine3);               // so is one never seen
+		CHECK(store.BaseKeys().size() == 1); // the base is not the machine's to drop
+		store.DropMachine(machine1);         // twice is harmless
+		store.DropMachine(machine3);         // so is one never seen
 
 		std::vector<LocalItemSources> local;
 		store.CopyLocal(local);
@@ -284,7 +290,7 @@ int main()
 	// once the scan has ended: it is looked up when the list is built.
 	{
 		g_late["Recipe_Late"] = "Compounder";
-		g_scanDone = false;
+		g_scanDone            = false;
 		SourceStore store(StationOf);
 		store.SetBase(baseA, 0, 0, 0, "Alpha");
 		store.NoteCraft("Iron", machine1, 0, 0, 0, "Recipe_Late", inA);
@@ -315,10 +321,10 @@ int main()
 		store.NoteCraft("Iron", machine1, 0, 0, 0, "S", inA);
 
 		SourceData same;
-		same.key = machine1;
+		same.key  = machine1;
 		same.name = "FromServer";
 		SourceData other;
-		other.key = PackHandle(99, 3);
+		other.key  = PackHandle(99, 3);
 		other.name = "Far";
 		store.SetRemote("Iron", { same, other });
 
@@ -393,7 +399,7 @@ int main()
 		store.NoteCraft("Plate", machine2, 300, 400, 0, "S", { baseB });
 		SourceData remoteSrc;
 		remoteSrc.key = PackHandle(99, 3);
-		remoteSrc.x = 50;
+		remoteSrc.x   = 50;
 		store.SetRemote("Gear", { remoteSrc });
 		store.SetRemote("Iron", { remoteSrc });
 
@@ -418,14 +424,16 @@ int main()
 	{
 		using GoToItemRecipes::Crafter;
 		using GoToItemRecipes::RecipeOutput;
-		auto crafter = [](const char* asset, const char* name, std::vector<RecipeOutput> recipes) {
+		auto crafter = [](const char* asset, const char* name, std::vector<RecipeOutput> recipes)
+		{
 			Crafter c;
-			c.assetName = asset;
+			c.assetName   = asset;
 			c.displayName = name;
-			c.recipes = std::move(recipes);
+			c.recipes     = std::move(recipes);
 			return c;
 		};
-		auto text = [](const std::unordered_map<std::string, std::string>& m, const char* recipe) {
+		auto text = [](const std::unordered_map<std::string, std::string>& m, const char* recipe)
+		{
 			auto it = m.find(recipe);
 			return it != m.end() ? it->second : std::string("<none>");
 		};
@@ -455,9 +463,12 @@ int main()
 		std::vector<SourceData> list;
 		CHECK(NearestMeters(list, 0, 0, 0) == -1.0f);
 		SourceData farSrc, nearSrc;
-		farSrc.x = 3000; farSrc.y = 4000;      // 5000 cm
-		nearSrc.x = 100; nearSrc.y = 0; nearSrc.z = 0;
-		list = { farSrc, nearSrc };
+		farSrc.x  = 3000;
+		farSrc.y  = 4000; // 5000 cm
+		nearSrc.x = 100;
+		nearSrc.y = 0;
+		nearSrc.z = 0;
+		list      = { farSrc, nearSrc };
 		CHECK(NearestMeters(list, 0, 0, 0) == 1.0f);
 		CHECK(NearestMeters({ farSrc }, 0, 0, 0) == 50.0f);
 		nearSrc.z = 200;
@@ -477,17 +488,17 @@ int main()
 	// The whole-plugin resync fires once, on the first on tick with a world.
 	{
 		ResyncGate gate;
-		CHECK(!gate.Update(true, true));      // never off: nothing to resync
+		CHECK(!gate.Update(true, true)); // never off: nothing to resync
 		CHECK(!gate.Update(false, true));
 		CHECK(!gate.Update(false, true));
-		CHECK(gate.Update(true, true));       // back on
-		CHECK(!gate.Update(true, true));      // once
+		CHECK(gate.Update(true, true));  // back on
+		CHECK(!gate.Update(true, true)); // once
 		CHECK(!gate.Update(false, true));
-		CHECK(!gate.Update(true, false));     // back on at the main menu: waits
+		CHECK(!gate.Update(true, false)); // back on at the main menu: waits
 		CHECK(!gate.Update(true, false));
-		CHECK(gate.Update(true, true));       // first tick in a world
+		CHECK(gate.Update(true, true)); // first tick in a world
 		CHECK(!gate.Update(true, true));
-		CHECK(!gate.Update(false, false));    // off again before a world: still waits
+		CHECK(!gate.Update(false, false)); // off again before a world: still waits
 		CHECK(!gate.Update(false, true));
 		CHECK(gate.Update(true, true));
 	}
@@ -495,21 +506,29 @@ int main()
 	// Cargo Receivers: a source of the item each is set to receive, in the same
 	// lists as the machines, labelled like them.
 	{
-		SourceStore store(&StationOf);
-		const uint64_t receiverA = PackHandle(300, 1);
-		const uint64_t receiverB = PackHandle(301, 1);
+		SourceStore    store(&StationOf);
+		const uint64_t receiverA   = PackHandle(300, 1);
+		const uint64_t receiverB   = PackHandle(301, 1);
 		const uint64_t receiverFar = PackHandle(302, 1);
-		const uint64_t machineKey = PackHandle(310, 1);
+		const uint64_t machineKey  = PackHandle(310, 1);
 
 		store.SetBase(baseA, 0.0, 0.0, 0.0, "Alpha");
 		store.SetBase(baseB, 100000.0, 0.0, 0.0, "");
 
 		SourceStore::ReceiverNote a;
-		a.key = receiverA; a.itemKey = "Helium3"; a.x = 100.0; a.baseKeys = { baseA, baseB };
+		a.key      = receiverA;
+		a.itemKey  = "Helium3";
+		a.x        = 100.0;
+		a.baseKeys = { baseA, baseB };
 		SourceStore::ReceiverNote b;
-		b.key = receiverB; b.itemKey = "Helium3"; b.x = 99900.0; b.baseKeys = { baseB };
+		b.key      = receiverB;
+		b.itemKey  = "Helium3";
+		b.x        = 99900.0;
+		b.baseKeys = { baseB };
 		SourceStore::ReceiverNote lone;
-		lone.key = receiverFar; lone.itemKey = "Helium3"; lone.x = 500000.0; // no known base
+		lone.key     = receiverFar;
+		lone.itemKey = "Helium3";
+		lone.x       = 500000.0; // no known base
 		store.SetReceivers({ a, b, lone });
 
 		std::vector<SourceData> list;
@@ -540,7 +559,7 @@ int main()
 		// A receiver that is not in the next list drops out; one now set to another
 		// item moves.
 		SourceStore::ReceiverNote moved = a;
-		moved.itemKey = "Iron";
+		moved.itemKey                   = "Iron";
 		store.SetReceivers({ moved, b });
 		store.CopySources("Helium3", list);
 		CHECK(list.size() == 2 && HasKey(list, machineKey) && HasKey(list, receiverB));
@@ -551,7 +570,7 @@ int main()
 		SourceStore::ReceiverNote noItem = a;
 		noItem.itemKey.clear();
 		SourceStore::ReceiverNote noKey = a;
-		noKey.key = 0;
+		noKey.key                       = 0;
 		store.SetReceivers({ noItem, noKey });
 		store.CopySources("Iron", list);
 		CHECK(list.empty() && !store.HasSource("Iron") && store.HasSource("Helium3")); // the machine stays
@@ -628,7 +647,7 @@ int main()
 		store.DropStanding(machine2);
 		CHECK(!store.HasSource("Gold"));
 		CHECK(LocalKeys(store) == (std::vector<std::string>{ "Iron" }));
-		store.DropStanding(machine3);   // a machine never seen: nothing happens
+		store.DropStanding(machine3); // a machine never seen: nothing happens
 		CHECK(store.HasSource("Iron"));
 	}
 
@@ -685,7 +704,7 @@ int main()
 
 	// TakeSlice takes at most N from the front, in order, and empties the list.
 	{
-		std::vector<uint64_t> pending{ 5, 3, 9, 1, 7 };
+		std::vector<uint64_t>       pending{ 5, 3, 9, 1, 7 };
 		const std::vector<uint64_t> first = TakeSlice(pending, 2);
 		CHECK(first == (std::vector<uint64_t>{ 5, 3 }));
 		CHECK(pending == (std::vector<uint64_t>{ 9, 1, 7 }));

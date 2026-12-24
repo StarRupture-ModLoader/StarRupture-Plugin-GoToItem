@@ -16,7 +16,11 @@
 #include <unordered_map>
 #include <vector>
 
-namespace SDK { class UObject; class UAuItemDataBase; }
+namespace SDK
+{
+	class UObject;
+	class UAuItemDataBase;
+}
 
 namespace GoToItemRecipes
 {
@@ -31,15 +35,14 @@ namespace GoToItemRecipes
 	// A crafting building and what its recipe collections hold.
 	struct Crafter
 	{
-		std::string assetName;    // "BD_CrafterTier2"
-		std::string displayName;  // the building's localized name
+		std::string               assetName;   // "BD_CrafterTier2"
+		std::string               displayName; // the building's localized name
 		std::vector<RecipeOutput> recipes;
 	};
 
 	inline std::string ToLowerAscii(std::string s)
 	{
-		std::transform(s.begin(), s.end(), s.begin(),
-			[](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+		std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 		return s;
 	}
 
@@ -57,20 +60,19 @@ namespace GoToItemRecipes
 		static const std::regex kTierAnyCase(R"((?:_Tier_?(\d*)|Tier_?(\d+))(?=_|$))", std::regex::icase);
 		static const std::regex kTierShort(R"(_T(\d+)(?=_|$))", std::regex::icase);
 
-		std::string key = std::regex_replace(assetName, kVariantSuffix, "");
-		int tier = 1;
+		std::string key  = std::regex_replace(assetName, kVariantSuffix, "");
+		int         tier = 1;
 
 		std::smatch match;
-		if (std::regex_search(key, match, kTierWord) || std::regex_search(key, match, kTierAnyCase)
-			|| std::regex_search(key, match, kTierShort))
+		if (std::regex_search(key, match, kTierWord) || std::regex_search(key, match, kTierAnyCase) ||
+		    std::regex_search(key, match, kTierShort))
 		{
 			const auto& digits = match.size() > 2 && match[2].matched ? match[2] : match[1];
-			if (digits.matched && digits.length() > 0)
-				tier = (std::max)(1, std::atoi(digits.str().c_str()));
+			if (digits.matched && digits.length() > 0) tier = (std::max)(1, std::atoi(digits.str().c_str()));
 			key = match.prefix().str() + match.suffix().str();
 		}
 
-		outKey = ToLowerAscii(key);
+		outKey  = ToLowerAscii(key);
 		outTier = tier;
 	}
 
@@ -78,10 +80,9 @@ namespace GoToItemRecipes
 	// "Fabricator". Used when a group has no tier-1 building to take the name from.
 	inline std::string StripTierFromDisplayName(const std::string& name)
 	{
-		static const std::regex kTierSuffix(
-			R"((\s+|\s*[\(\[]\s*)(tier|t|mk\.?|mark)\s*\d+\s*[\)\]]?\s*$|\s+(ii|iii|iv)\s*$)",
-			std::regex::icase);
-		std::string stripped = std::regex_replace(name, kTierSuffix, "");
+		static const std::regex kTierSuffix(R"((\s+|\s*[\(\[]\s*)(tier|t|mk\.?|mark)\s*\d+\s*[\)\]]?\s*$|\s+(ii|iii|iv)\s*$)",
+		                                    std::regex::icase);
+		std::string             stripped = std::regex_replace(name, kTierSuffix, "");
 		return stripped.empty() ? name : stripped;
 	}
 
@@ -89,21 +90,28 @@ namespace GoToItemRecipes
 	// part of StationsByItem and StationsByRecipe.
 	struct StationChoice
 	{
-		struct Station { std::string group; int tier = 1; };
-		struct Best { Station station; std::string itemKey; };
+		struct Station
+		{
+			std::string group;
+			int         tier = 1;
+		};
+		struct Best
+		{
+			Station     station;
+			std::string itemKey;
+		};
 
-		std::unordered_map<std::string, Best> bestOf;  // by recipe id and item key
+		std::unordered_map<std::string, Best> bestOf; // by recipe id and item key
 		// Every station (group, tier) that lists a recipe, by recipe id.
 		std::unordered_map<std::string, std::set<std::pair<std::string, int>>> allOfRecipe;
-		std::map<std::string, std::set<int>> tiersOfGroup;
+		std::map<std::string, std::set<int>>                                   tiersOfGroup;
 
 		// "Name (Tier N)" for a building with more than one tier, the plain name otherwise.
 		std::string Text(const Station& station) const
 		{
 			auto it = tiersOfGroup.find(station.group);
-			return it != tiersOfGroup.end() && it->second.size() > 1
-				? station.group + " (Tier " + std::to_string(station.tier) + ")"
-				: station.group;
+			return it != tiersOfGroup.end() && it->second.size() > 1 ? station.group + " (Tier " + std::to_string(station.tier) + ")"
+			                                                         : station.group;
 		}
 	};
 
@@ -114,12 +122,16 @@ namespace GoToItemRecipes
 		using Station = StationChoice::Station;
 		StationChoice choice;
 
-		struct Parsed { std::string key; int tier = 1; const Crafter* crafter = nullptr; };
+		struct Parsed
+		{
+			std::string    key;
+			int            tier    = 1;
+			const Crafter* crafter = nullptr;
+		};
 		std::vector<Parsed> parsed;
 		for (const Crafter& crafter : crafters)
 		{
-			if (crafter.recipes.empty())
-				continue;
+			if (crafter.recipes.empty()) continue;
 			Parsed p;
 			p.crafter = &crafter;
 			ParseBuildingAssetName(crafter.assetName, p.key, p.tier);
@@ -129,16 +141,15 @@ namespace GoToItemRecipes
 		std::unordered_map<std::string, std::string> tierOneName;
 		for (const Parsed& p : parsed)
 		{
-			if (p.tier == 1)
-				tierOneName.emplace(p.key, p.crafter->displayName);
+			if (p.tier == 1) tierOneName.emplace(p.key, p.crafter->displayName);
 		}
 
 		std::vector<Station> stationOf(parsed.size());
 		for (size_t i = 0; i < parsed.size(); ++i)
 		{
-			auto it = tierOneName.find(parsed[i].key);
+			auto it            = tierOneName.find(parsed[i].key);
 			stationOf[i].group = it != tierOneName.end() ? it->second : StripTierFromDisplayName(parsed[i].crafter->displayName);
-			stationOf[i].tier = parsed[i].tier;
+			stationOf[i].tier  = parsed[i].tier;
 			choice.tiersOfGroup[stationOf[i].group].insert(parsed[i].tier);
 		}
 
@@ -146,16 +157,15 @@ namespace GoToItemRecipes
 		{
 			for (const RecipeOutput& recipe : parsed[i].crafter->recipes)
 			{
-				if (recipe.itemKey.empty())
-					continue;
-				const std::string id = recipe.recipeId + '\n' + recipe.itemKey;
-				auto it = choice.bestOf.find(id);
-				const Station& candidate = stationOf[i];
+				if (recipe.itemKey.empty()) continue;
+				const std::string id        = recipe.recipeId + '\n' + recipe.itemKey;
+				auto              it        = choice.bestOf.find(id);
+				const Station&    candidate = stationOf[i];
 				choice.allOfRecipe[recipe.recipeId].insert({ candidate.group, candidate.tier });
 				if (it == choice.bestOf.end())
 					choice.bestOf.emplace(id, StationChoice::Best{ candidate, recipe.itemKey });
-				else if (candidate.tier < it->second.station.tier
-					|| (candidate.tier == it->second.station.tier && candidate.group < it->second.station.group))
+				else if (candidate.tier < it->second.station.tier ||
+				         (candidate.tier == it->second.station.tier && candidate.group < it->second.station.group))
 					it->second.station = candidate;
 			}
 		}
@@ -178,8 +188,7 @@ namespace GoToItemRecipes
 			std::string text;
 			for (const auto& station : entry.second)
 			{
-				if (!text.empty())
-					text += ", ";
+				if (!text.empty()) text += ", ";
 				text += choice.Text({ station.first, station.second });
 			}
 			result.emplace(entry.first, std::move(text));
@@ -194,19 +203,16 @@ namespace GoToItemRecipes
 	// be any of them. A recipe listed by more than one building gets no entry.
 	inline std::unordered_map<std::string, std::string> StationsByRecipe(const std::vector<Crafter>& crafters)
 	{
-		const StationChoice choice = ChooseStations(crafters);
+		const StationChoice                          choice = ChooseStations(crafters);
 		std::unordered_map<std::string, std::string> result;
 		for (const auto& entry : choice.allOfRecipe)
 		{
 			const std::set<std::pair<std::string, int>>& stations = entry.second;
-			const std::string& group = stations.begin()->first;
-			const bool oneBuilding = std::all_of(stations.begin(), stations.end(),
-				[&](const auto& station) { return station.first == group; });
-			if (!oneBuilding)
-				continue;
-			result.emplace(entry.first, stations.size() == 1
-				? choice.Text({ group, stations.begin()->second })
-				: group);
+			const std::string&                           group    = stations.begin()->first;
+			const bool                                   oneBuilding =
+				std::all_of(stations.begin(), stations.end(), [&](const auto& station) { return station.first == group; });
+			if (!oneBuilding) continue;
+			result.emplace(entry.first, stations.size() == 1 ? choice.Text({ group, stations.begin()->second }) : group);
 		}
 		return result;
 	}

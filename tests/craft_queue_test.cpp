@@ -12,7 +12,15 @@
 using namespace GoToItemSources;
 
 static int g_fail = 0;
-#define CHECK(cond) do { if (!(cond)) { ++g_fail; std::printf("FAIL line %d: %s\n", __LINE__, #cond); } } while (0)
+#define CHECK(cond)                                                                                                                        \
+	do                                                                                                                                     \
+	{                                                                                                                                      \
+		if (!(cond))                                                                                                                       \
+		{                                                                                                                                  \
+			++g_fail;                                                                                                                      \
+			std::printf("FAIL line %d: %s\n", __LINE__, #cond);                                                                            \
+		}                                                                                                                                  \
+	} while (0)
 
 static std::vector<CraftEvent> DrainAll(CraftQueue& queue, size_t limit = 100000)
 {
@@ -45,7 +53,7 @@ static void TestBounded()
 	for (uint32_t i = 0; i < CraftQueue::kCapacity; ++i)
 		CHECK(queue.Push(i + 1, 1, 0x1000)); // nothing is dropped below the bound
 
-	CHECK(!queue.Push(9999, 1, 0x1000));     // full: the newest is dropped
+	CHECK(!queue.Push(9999, 1, 0x1000)); // full: the newest is dropped
 	CHECK(!queue.Push(10000, 1, 0x1000));
 
 	const std::vector<CraftEvent> got = DrainAll(queue);
@@ -110,13 +118,14 @@ static void TestStaleSkippedByCaller()
 
 	// The caller decides what is stale; every event still comes out once.
 	std::vector<CraftEvent> kept;
-	size_t seen = 0;
-	queue.Drain(16, [&](const CraftEvent& event) {
-		++seen;
-		if (event.worldKey != 0x1000 || event.serial == 7)
-			return;
-		kept.push_back(event);
-	});
+	size_t                  seen = 0;
+	queue.Drain(16,
+	            [&](const CraftEvent& event)
+	            {
+					++seen;
+					if (event.worldKey != 0x1000 || event.serial == 7) return;
+					kept.push_back(event);
+				});
 	CHECK(seen == 3);
 	CHECK(kept.size() == 1 && kept[0].index == 1);
 	CHECK(DrainAll(queue).empty());
@@ -137,18 +146,19 @@ static void TestThreads()
 {
 	// Pushing from several threads while the tick drains: nothing duplicated, no
 	// more than was pushed, and what was accepted is either drained or still queued.
-	CraftQueue queue;
-	std::atomic<uint32_t> accepted{ 0 };
+	CraftQueue               queue;
+	std::atomic<uint32_t>    accepted{ 0 };
 	std::vector<std::thread> pushers;
 	for (uint32_t t = 0; t < 4; ++t)
 	{
-		pushers.emplace_back([&, t] {
-			for (uint32_t i = 0; i < 2000; ++i)
+		pushers.emplace_back(
+			[&, t]
 			{
-				if (queue.Push(t * 100000 + i + 1, 1, 0x1000))
-					accepted.fetch_add(1);
-			}
-		});
+				for (uint32_t i = 0; i < 2000; ++i)
+				{
+					if (queue.Push(t * 100000 + i + 1, 1, 0x1000)) accepted.fetch_add(1);
+				}
+			});
 	}
 
 	size_t drained = 0;
@@ -164,9 +174,17 @@ static void TestThreads()
 static void TestSignalNameFilter()
 {
 	SignalNameFilter filter;
-	int textCalls = 0;
-	auto wantedText = [&] { ++textCalls; return true; };
-	auto otherText = [&] { ++textCalls; return false; };
+	int              textCalls  = 0;
+	auto             wantedText = [&]
+	{
+		++textCalls;
+		return true;
+	};
+	auto otherText = [&]
+	{
+		++textCalls;
+		return false;
+	};
 
 	// A name not met before asks for its text once, then is answered by number.
 	CHECK(!filter.Matches(11, otherText));

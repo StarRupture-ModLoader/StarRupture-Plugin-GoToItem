@@ -10,18 +10,26 @@
 using namespace GoToItemPlaces;
 
 static int g_fail = 0;
-#define CHECK(cond) do { if (!(cond)) { ++g_fail; std::printf("FAIL line %d: %s\n", __LINE__, #cond); } } while (0)
+#define CHECK(cond)                                                                                                                        \
+	do                                                                                                                                     \
+	{                                                                                                                                      \
+		if (!(cond))                                                                                                                       \
+		{                                                                                                                                  \
+			++g_fail;                                                                                                                      \
+			std::printf("FAIL line %d: %s\n", __LINE__, #cond);                                                                            \
+		}                                                                                                                                  \
+	} while (0)
 
 static GoToPlace MakePlace(const char* name, double x, double y, double z, int32_t actorIndex = -1, const char* icon = "")
 {
 	GoToPlace p = {};
-	p.size = sizeof(GoToPlace);
+	p.size      = sizeof(GoToPlace);
 	std::snprintf(p.name, sizeof(p.name), "%s", name);
 	std::snprintf(p.iconItemKey, sizeof(p.iconItemKey), "%s", icon);
-	p.x = x;
-	p.y = y;
-	p.z = z;
-	p.actorIndex = actorIndex;
+	p.x           = x;
+	p.y           = y;
+	p.z           = z;
+	p.actorIndex  = actorIndex;
 	p.actorSerial = actorIndex >= 0 ? 0 : -1;
 	return p;
 }
@@ -32,23 +40,22 @@ int main()
 
 	// Keys: never 0, never reused, even after the place is gone or the book cleared.
 	{
-		PlaceBook book(7);
+		PlaceBook          book(7);
 		std::set<uint64_t> seen;
-		bool allNonZero = true, allNew = true;
+		bool               allNonZero = true, allNew = true;
 		for (int i = 0; i < 50; ++i)
 		{
 			const uint64_t key = book.Add(MakePlace("a", 0, 0, 0));
-			allNonZero = allNonZero && key != 0;
-			allNew = allNew && seen.insert(key).second;
-			if (i % 3 == 0)
-				book.Remove(key);
+			allNonZero         = allNonZero && key != 0;
+			allNew             = allNew && seen.insert(key).second;
+			if (i % 3 == 0) book.Remove(key);
 		}
 		book.Clear();
 		for (int i = 0; i < 10; ++i)
 		{
 			const uint64_t key = book.Add(MakePlace("b", 0, 0, 0));
-			allNonZero = allNonZero && key != 0;
-			allNew = allNew && seen.insert(key).second;
+			allNonZero         = allNonZero && key != 0;
+			allNew             = allNew && seen.insert(key).second;
 		}
 		CHECK(allNonZero);
 		CHECK(allNew);
@@ -75,7 +82,7 @@ int main()
 	// A place never closes by itself: many ticks, fixed point or followed actor, and it
 	// is still open at the same spot (the player standing on it, at 0 m, included).
 	{
-		PlaceBook book(5);
+		PlaceBook      book(5);
 		const uint64_t key = book.Add(MakePlace("fab", 0, 0, 0));
 		for (int i = 0; i < 100; ++i)
 			book.Update(none);
@@ -88,11 +95,11 @@ int main()
 	// state refuses is never inserted, so the book holds nothing for it.
 	{
 		PlaceBook book(5);
-		Place p;
+		Place     p;
 		CHECK(book.Prepare(MakePlace("fab", 0, 0, 0, 7, "Item_Iron"), p));
 		CHECK(p.key != 0 && p.name == "fab" && p.iconItemKey == "Item_Iron" && p.actorIndex == 7);
 		CHECK(!book.Known(p.key) && book.Count() == 0);
-		book.Update(none);                                // nothing open yet
+		book.Update(none); // nothing open yet
 		CHECK(book.Count() == 0);
 		book.Insert(p);
 		CHECK(book.Known(p.key) && book.Count() == 1);
@@ -116,9 +123,13 @@ int main()
 
 	// A fixed point stays put and never asks the resolver.
 	{
-		PlaceBook book(5);
-		int asked = 0;
-		const ActorResolver counting = [&](const Place&, double&, double&, double&) { ++asked; return false; };
+		PlaceBook           book(5);
+		int                 asked    = 0;
+		const ActorResolver counting = [&](const Place&, double&, double&, double&)
+		{
+			++asked;
+			return false;
+		};
 		const uint64_t key = book.Add(MakePlace("fixed", 100, 200, 300));
 		book.Update(counting);
 		CHECK(asked == 0);
@@ -129,13 +140,12 @@ int main()
 	// An actor: its position is followed; gone keeps the last position and the place
 	// stays open; it follows again when the actor resolves again; Untrack still closes it.
 	{
-		PlaceBook book(5);
-		double ax = 5000, ay = 0, az = 0;
-		bool alive = true;
+		PlaceBook           book(5);
+		double              ax = 5000, ay = 0, az = 0;
+		bool                alive = true;
 		const ActorResolver actor = [&](const Place& p, double& x, double& y, double& z)
 		{
-			if (!alive || p.actorIndex != 42)
-				return false;
+			if (!alive || p.actorIndex != 42) return false;
 			x = ax;
 			y = ay;
 			z = az;
@@ -149,27 +159,26 @@ int main()
 		book.Update(actor);
 		CHECK(book.Get(key, p) && p.x == 6000);
 		alive = false;
-		ax = 9000;                                  // moves while unresolved: not seen
+		ax    = 9000; // moves while unresolved: not seen
 		for (int i = 0; i < 10; ++i)
 			book.Update(actor);
 		CHECK(book.Known(key));
 		CHECK(book.Get(key, p) && p.x == 6000 && p.y == 0 && p.z == 0);
-		alive = true;                               // the same object is back
+		alive = true; // the same object is back
 		book.Update(actor);
 		CHECK(book.Known(key) && book.Get(key, p) && p.x == 9000);
 		alive = false;
-		CHECK(book.Remove(key));                    // untrack closes it, resolved or not
+		CHECK(book.Remove(key)); // untrack closes it, resolved or not
 		CHECK(!book.Known(key) && book.Count() == 0);
 	}
 
 	// A place on a different index than the resolver knows (a recycled slot) is never
 	// moved to that object's position.
 	{
-		PlaceBook book(5);
+		PlaceBook           book(5);
 		const ActorResolver other = [](const Place& p, double& x, double& y, double& z)
 		{
-			if (p.actorIndex != 42)
-				return false;
+			if (p.actorIndex != 42) return false;
 			x = 1;
 			y = 2;
 			z = 3;
@@ -183,7 +192,7 @@ int main()
 
 	// A session load clears every place, resolved or not, and hands back the keys.
 	{
-		PlaceBook book(5);
+		PlaceBook      book(5);
 		const uint64_t a = book.Add(MakePlace("a", 1, 1, 1));
 		const uint64_t b = book.Add(MakePlace("b", 2, 2, 2, 42));
 		book.Update(none);
@@ -194,8 +203,8 @@ int main()
 
 	// Sources, names and keys.
 	{
-		PlaceBook book(5);
-		const uint64_t key = book.Add(MakePlace("Fabricator v.2", 1, 2, 3, -1, "Item_Iron"));
+		PlaceBook                              book(5);
+		const uint64_t                         key = book.Add(MakePlace("Fabricator v.2", 1, 2, 3, -1, "Item_Iron"));
 		std::vector<GoToItemState::SourceData> sources;
 		book.CopySources(key, sources);
 		CHECK(sources.size() == 1 && sources[0].name == "Fabricator v.2" && sources[0].x == 1 && sources[0].z == 3);
@@ -213,16 +222,15 @@ int main()
 
 	// Clear hands back the keys it closed.
 	{
-		PlaceBook book(5);
-		const uint64_t a = book.Add(MakePlace("a", 0, 0, 0));
-		const uint64_t b = book.Add(MakePlace("b", 0, 0, 0));
+		PlaceBook             book(5);
+		const uint64_t        a = book.Add(MakePlace("a", 0, 0, 0));
+		const uint64_t        b = book.Add(MakePlace("b", 0, 0, 0));
 		std::vector<uint64_t> closed;
 		book.Clear(&closed);
 		CHECK(closed.size() == 2);
 		CHECK(book.Count() == 0 && !book.Known(a) && !book.Known(b));
 	}
 
-	if (g_fail == 0)
-		std::printf("places_test: all checks passed\n");
+	if (g_fail == 0) std::printf("places_test: all checks passed\n");
 	return g_fail == 0 ? 0 : 1;
 }

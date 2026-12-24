@@ -11,8 +11,15 @@ using namespace GoToItemMapScanLogic;
 
 static int g_fail = 0;
 
-#define CHECK(cond) \
-	do { if (!(cond)) { std::printf("FAIL line %d: %s\n", __LINE__, #cond); ++g_fail; } } while (0)
+#define CHECK(cond)                                                                                                                        \
+	do                                                                                                                                     \
+	{                                                                                                                                      \
+		if (!(cond))                                                                                                                       \
+		{                                                                                                                                  \
+			std::printf("FAIL line %d: %s\n", __LINE__, #cond);                                                                            \
+			++g_fail;                                                                                                                      \
+		}                                                                                                                                  \
+	} while (0)
 
 static void TestFnv()
 {
@@ -99,7 +106,7 @@ static void TestNames()
 static void TestNeedTimer()
 {
 	const unsigned L = FamilyBit(kLists), P = FamilyBit(kPois), O = FamilyBit(kOre);
-	NeedTimer timer;
+	NeedTimer      timer;
 
 	// Nothing needs a scan: never due.
 	CHECK(!timer.Active());
@@ -149,7 +156,7 @@ static void TestNeedTimer()
 	mapOpen.Touch(kOre);
 	CHECK(mapOpen.Needed(kOre));
 	CHECK(mapOpen.Advance(0.016) == O);
-	CHECK(mapOpen.Advance(1.6) == (L | P));   // the ore, needed only by a tracked target, waits its 5 s
+	CHECK(mapOpen.Advance(1.6) == (L | P)); // the ore, needed only by a tracked target, waits its 5 s
 	mapOpen.SetMapOpen(false);
 	mapOpen.Advance(3.5);
 	CHECK(!mapOpen.Active());
@@ -173,9 +180,13 @@ static void TestFamilies()
 
 	// Nearest first by ground distance; z is ignored.
 	std::vector<GoToItemState::SourceData> entries(3);
-	entries[0].x = 9000;  entries[0].y = 0;
-	entries[1].x = 100;   entries[1].y = 0;   entries[1].z = 99999;
-	entries[2].x = 0;     entries[2].y = 3000;
+	entries[0].x = 9000;
+	entries[0].y = 0;
+	entries[1].x = 100;
+	entries[1].y = 0;
+	entries[1].z = 99999;
+	entries[2].x = 0;
+	entries[2].y = 3000;
 	SortNearest(entries, 0, 0);
 	CHECK(entries[0].x == 100 && entries[1].y == 3000 && entries[2].x == 9000);
 
@@ -190,34 +201,51 @@ static void TestOreMerge()
 	// same centimetre: entries within kSameSpotCm are one, the first kept, order
 	// unchanged, deposits further apart kept.
 	std::vector<GoToItemState::SourceData> entries(7);
-	entries[0].x = 1000; entries[0].y = 2000; entries[0].name = "actor";
-	entries[1].x = 5000;
-	entries[2].x = 1000; entries[2].y = 2000; entries[2].name = "mass";            // same spot
-	entries[3].x = 9000;
-	entries[4].x = 5000;                                                            // same spot as [1]
-	entries[5].x = 1000 + 149; entries[5].y = 2000; entries[5].name = "near";       // just inside
-	entries[6].x = 1000 + 151; entries[6].y = 2000; entries[6].name = "apart";      // just outside, across a cell edge
+	entries[0].x    = 1000;
+	entries[0].y    = 2000;
+	entries[0].name = "actor";
+	entries[1].x    = 5000;
+	entries[2].x    = 1000;
+	entries[2].y    = 2000;
+	entries[2].name = "mass"; // same spot
+	entries[3].x    = 9000;
+	entries[4].x    = 5000; // same spot as [1]
+	entries[5].x    = 1000 + 149;
+	entries[5].y    = 2000;
+	entries[5].name = "near"; // just inside
+	entries[6].x    = 1000 + 151;
+	entries[6].y    = 2000;
+	entries[6].name = "apart"; // just outside, across a cell edge
 	DedupeNear(entries);
 	CHECK(entries.size() == 4);
 	CHECK(entries[0].name == "actor" && entries[1].x == 5000 && entries[2].x == 9000 && entries[3].name == "apart");
 
 	// Negative coordinates and a spot straddling the origin cell edge.
 	std::vector<GoToItemState::SourceData> edge(3);
-	edge[0].x = -10; edge[1].x = 10; edge[2].x = -400;
+	edge[0].x = -10;
+	edge[1].x = 10;
+	edge[2].x = -400;
 	DedupeNear(edge);
 	CHECK(edge.size() == 2 && edge[0].x == -10 && edge[1].x == -400);
 
 	// Exactly kSameSpotCm apart is one deposit, on the diagonal the distance counts, and
 	// an entry is compared with the kept ones only: 0, 100, 200 keep 0 and 200.
 	std::vector<GoToItemState::SourceData> reach(6);
-	reach[0].x = 0;   reach[1].x = 150;                                  // exactly on the limit: dropped
-	reach[2].x = 5000; reach[2].y = 5000; reach[3].x = 5100; reach[3].y = 5100; // 141 cm: dropped
+	reach[0].x = 0;
+	reach[1].x = 150; // exactly on the limit: dropped
+	reach[2].x = 5000;
+	reach[2].y = 5000;
+	reach[3].x = 5100;
+	reach[3].y = 5100; // 141 cm: dropped
 	reach[4].x = 9000;
-	reach[5].x = 9000; reach[5].y = 110;                                 // 110 cm: dropped
+	reach[5].x = 9000;
+	reach[5].y = 110; // 110 cm: dropped
 	DedupeNear(reach);
 	CHECK(reach.size() == 3 && reach[0].x == 0 && reach[1].x == 5000 && reach[2].x == 9000);
 	std::vector<GoToItemState::SourceData> chain(3);
-	chain[0].x = 0; chain[1].x = 100; chain[2].x = 200;
+	chain[0].x = 0;
+	chain[1].x = 100;
+	chain[2].x = 200;
 	DedupeNear(chain);
 	CHECK(chain.size() == 2 && chain[0].x == 0 && chain[1].x == 200);
 
@@ -234,12 +262,12 @@ static void TestOreStore()
 	// A query copies out the 256 nearest of a category (CopySources); the first kMaxSources after
 	// SortNearest are the nearest, whatever order the scan found them in.
 	CHECK(kMaxSources == 256);
-	const int total = 300;
+	const int                              total = 300;
 	std::vector<GoToItemState::SourceData> entries(total);
 	for (int i = 0; i < total; ++i)
 	{
 		// Distance (i * 37) % 300 * 100 along x: a shuffled set of 300 distinct distances.
-		entries[i].x = static_cast<double>((i * 37) % total) * 100.0;
+		entries[i].x   = static_cast<double>((i * 37) % total) * 100.0;
 		entries[i].key = static_cast<uint64_t>(i);
 	}
 	SortNearest(entries, 0, 0);
@@ -306,18 +334,18 @@ static void TestMapFlag()
 
 	// Needed: raise only when allowed to write, a scan is due and the flag is clear.
 	CHECK(MapFlagStep(true, true, false, true, true, 0, true) == A::Raise);
-	CHECK(MapFlagStep(true, true, false, false, true, 0, true) == A::None);   // client: never writes
-	CHECK(MapFlagStep(true, true, false, true, false, 0, true) == A::None);   // not due yet
-	CHECK(MapFlagStep(true, true, false, true, true, 1, true) == A::None);    // already set: not ours to claim
-	CHECK(MapFlagStep(true, true, true, true, true, 1, true) == A::None);     // still raised, kept
-	CHECK(MapFlagStep(true, true, true, true, true, 0, true) == A::Raise);    // the game cleared it: raise again
+	CHECK(MapFlagStep(true, true, false, false, true, 0, true) == A::None); // client: never writes
+	CHECK(MapFlagStep(true, true, false, true, false, 0, true) == A::None); // not due yet
+	CHECK(MapFlagStep(true, true, false, true, true, 1, true) == A::None);  // already set: not ours to claim
+	CHECK(MapFlagStep(true, true, true, true, true, 1, true) == A::None);   // still raised, kept
+	CHECK(MapFlagStep(true, true, true, true, true, 0, true) == A::Raise);  // the game cleared it: raise again
 
 	// Need ended: lower only a flag that is set and a map known to be closed, and only
 	// when something was raised.
 	CHECK(MapFlagStep(true, false, true, true, true, 1, true) == A::Lower);
-	CHECK(MapFlagStep(true, false, true, true, true, 1, false) == A::None);   // map open or not watched
-	CHECK(MapFlagStep(true, false, true, true, true, 0, true) == A::None);    // already clear
-	CHECK(MapFlagStep(true, false, false, true, true, 1, true) == A::None);   // never raised by us
+	CHECK(MapFlagStep(true, false, true, true, true, 1, false) == A::None); // map open or not watched
+	CHECK(MapFlagStep(true, false, true, true, true, 0, true) == A::None);  // already clear
+	CHECK(MapFlagStep(true, false, false, true, true, 1, true) == A::None); // never raised by us
 }
 
 int main()
@@ -334,7 +362,6 @@ int main()
 	TestListsNeed();
 	TestGameWorld();
 	TestMapFlag();
-	if (g_fail == 0)
-		std::printf("mapscan_test: all passed\n");
+	if (g_fail == 0) std::printf("mapscan_test: all passed\n");
 	return g_fail == 0 ? 0 : 1;
 }

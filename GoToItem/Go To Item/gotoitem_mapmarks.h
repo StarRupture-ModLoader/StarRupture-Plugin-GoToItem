@@ -23,30 +23,32 @@
 
 struct IPluginSelf;
 struct IModLoaderImGui;
-namespace SDK { class UWorld; }
+namespace SDK
+{
+	class UWorld;
+}
 
 namespace GoToItemMapClick
 {
 	// The click that acts on the map, one place to change it (the loader's key name form).
 	constexpr const char* kClickCombo = "Ctrl+LeftMouseButton";
 
-	constexpr float  kRadius        = 15.0f;   // a mark's radius in widget units
-	constexpr float  kArrowFactor   = 1.3f;    // a mark with an arrow is this much bigger
-	constexpr double kNoticeSeconds = 2.0;     // how long the cap text stays beside the cursor
+	constexpr float  kRadius        = 15.0f; // a mark's radius in widget units
+	constexpr float  kArrowFactor   = 1.3f;  // a mark with an arrow is this much bigger
+	constexpr double kNoticeSeconds = 2.0;   // how long the cap text stays beside the cursor
 
 	// The map as the sampled snapshot has it: pixel = origin + world * scale.
 	struct View
 	{
 		double originX = 0.0, originY = 0.0;
-		double scale = 0.0;   // pixels per world unit
-		float  dpi = 1.0f;    // pixels per widget unit
+		double scale = 0.0;  // pixels per world unit
+		float  dpi   = 1.0f; // pixels per widget unit
 	};
 
 	// The world point under a pixel; false while the scale is unusable.
 	inline bool ToWorld(const View& view, float px, float py, double* wx, double* wy)
 	{
-		if (!(view.scale > 0.0))
-			return false;
+		if (!(view.scale > 0.0)) return false;
 		*wx = (px - view.originX) / view.scale;
 		*wy = (py - view.originY) / view.scale;
 		return true;
@@ -61,19 +63,27 @@ namespace GoToItemMapClick
 	// A game map icon the scan found, with the category it belongs to.
 	struct Entry
 	{
-		std::string                categoryKey;
-		std::string                categoryName;
-		GoToItemState::SourceData  source;
+		std::string               categoryKey;
+		std::string               categoryName;
+		GoToItemState::SourceData source;
 	};
 
 	struct Action
 	{
-		enum class Op { None, AddPick, RemovePick, Untrack, UntrackPlace, TrackPlace };
-		Op          op = Op::None;
-		uint32_t    kind = GOTO_KIND_ITEM;   // the target's kind (AddPick, RemovePick, Untrack)
-		std::string itemKey;                 // the target key; for UntrackPlace the decimal place key
-		uint64_t    sourceKey = 0;           // AddPick, RemovePick: the location
-		std::string name;                    // TrackPlace
+		enum class Op
+		{
+			None,
+			AddPick,
+			RemovePick,
+			Untrack,
+			UntrackPlace,
+			TrackPlace
+		};
+		Op          op   = Op::None;
+		uint32_t    kind = GOTO_KIND_ITEM; // the target's kind (AddPick, RemovePick, Untrack)
+		std::string itemKey;               // the target key; for UntrackPlace the decimal place key
+		uint64_t    sourceKey = 0;         // AddPick, RemovePick: the location
+		std::string name;                  // TrackPlace
 		double      x = 0.0, y = 0.0, z = 0.0;
 	};
 
@@ -85,37 +95,36 @@ namespace GoToItemMapClick
 	inline Action HitMark(const View& view, double wx, double wy, const std::vector<GoToItemState::ItemView>& items)
 	{
 		Action best;
-		int bestStyle = -1;
-		double bestDist = 0.0;
+		int    bestStyle = -1;
+		double bestDist  = 0.0;
 		for (const GoToItemState::ItemView& item : items)
 		{
-			GoToItemPins::ForEachLocatedMark(item, [&](uint64_t key, double x, double y, GoToItemPins::MarkStyle style)
-			{
-				const double dx = x - wx, dy = y - wy;
-				const double dist = std::sqrt(dx * dx + dy * dy);
-				const bool arrow = style != GoToItemPins::MarkStyle::Plain;
-				if (dist > MarkRadiusWorld(view, arrow))
-					return;
-				const int rank = static_cast<int>(style);
-				if (rank < bestStyle || (rank == bestStyle && dist >= bestDist))
-					return;
+			GoToItemPins::ForEachLocatedMark(item,
+			                                 [&](uint64_t key, double x, double y, GoToItemPins::MarkStyle style)
+			                                 {
+												 const double dx = x - wx, dy = y - wy;
+												 const double dist  = std::sqrt(dx * dx + dy * dy);
+												 const bool   arrow = style != GoToItemPins::MarkStyle::Plain;
+												 if (dist > MarkRadiusWorld(view, arrow)) return;
+												 const int rank = static_cast<int>(style);
+												 if (rank < bestStyle || (rank == bestStyle && dist >= bestDist)) return;
 
-				Action a;
-				a.kind = item.kind;
-				a.itemKey = item.itemKey;
-				a.sourceKey = key;
-				if (item.kind == GOTO_KIND_PLACE)
-					a.op = Action::Op::UntrackPlace;
-				else if (style == GoToItemPins::MarkStyle::Plain)
-					a.op = Action::Op::AddPick;
-				else if (style == GoToItemPins::MarkStyle::Picked && item.picks.size() > 1)
-					a.op = Action::Op::RemovePick;
-				else
-					a.op = Action::Op::Untrack;
-				best = std::move(a);
-				bestStyle = rank;
-				bestDist = dist;
-			});
+												 Action a;
+												 a.kind      = item.kind;
+												 a.itemKey   = item.itemKey;
+												 a.sourceKey = key;
+												 if (item.kind == GOTO_KIND_PLACE)
+													 a.op = Action::Op::UntrackPlace;
+												 else if (style == GoToItemPins::MarkStyle::Plain)
+													 a.op = Action::Op::AddPick;
+												 else if (style == GoToItemPins::MarkStyle::Picked && item.picks.size() > 1)
+													 a.op = Action::Op::RemovePick;
+												 else
+													 a.op = Action::Op::Untrack;
+												 best      = std::move(a);
+												 bestStyle = rank;
+												 bestDist  = dist;
+											 });
 		}
 		return best;
 	}
@@ -123,42 +132,39 @@ namespace GoToItemMapClick
 	// The game icon nearest the point, within a plain mark's radius: track that spot.
 	inline Action HitEntry(const View& view, double wx, double wy, const std::vector<Entry>& entries)
 	{
-		const double reach = MarkRadiusWorld(view, false);
-		const Entry* best = nullptr;
-		double bestDist = 0.0;
+		const double reach    = MarkRadiusWorld(view, false);
+		const Entry* best     = nullptr;
+		double       bestDist = 0.0;
 		for (const Entry& entry : entries)
 		{
 			const double dx = entry.source.x - wx, dy = entry.source.y - wy;
 			const double dist = std::sqrt(dx * dx + dy * dy);
 			if (dist <= reach && (!best || dist < bestDist))
 			{
-				best = &entry;
+				best     = &entry;
 				bestDist = dist;
 			}
 		}
 
 		Action a;
-		if (!best)
-			return a;
-		a.op = Action::Op::TrackPlace;
+		if (!best) return a;
+		a.op   = Action::Op::TrackPlace;
 		a.name = best->source.name.empty() ? best->categoryName : best->source.name;
-		a.x = best->source.x;
-		a.y = best->source.y;
-		a.z = best->source.z;
+		a.x    = best->source.x;
+		a.y    = best->source.y;
+		a.z    = best->source.z;
 		return a;
 	}
 
 	// What a click at pixel (px, py) does. Our marks come first; the game's icons are
 	// asked for (getEntries fills the vector) only when no mark is under the point.
 	inline Action Decide(const View& view, float px, float py, const std::vector<GoToItemState::ItemView>& items,
-		const std::function<void(std::vector<Entry>&)>& getEntries)
+	                     const std::function<void(std::vector<Entry>&)>& getEntries)
 	{
 		double wx, wy;
-		if (!ToWorld(view, px, py, &wx, &wy))
-			return Action();
+		if (!ToWorld(view, px, py, &wx, &wy)) return Action();
 		Action a = HitMark(view, wx, wy, items);
-		if (a.op != Action::Op::None || !getEntries)
-			return a;
+		if (a.op != Action::Op::None || !getEntries) return a;
 		std::vector<Entry> entries;
 		getEntries(entries);
 		return HitEntry(view, wx, wy, entries);
@@ -169,15 +175,15 @@ namespace GoToItemMapClick
 	inline int32_t ApplyToState(GoToItemState::State& state, const Action& action)
 	{
 		GoToItemState::Command command;
-		command.kind = action.kind;
-		command.itemKey = action.itemKey;
+		command.kind      = action.kind;
+		command.itemKey   = action.itemKey;
 		command.sourceKey = action.sourceKey;
 		switch (action.op)
 		{
-		case Action::Op::AddPick:    command.type = GoToItemState::CommandType::AddPick; break;
-		case Action::Op::RemovePick: command.type = GoToItemState::CommandType::RemovePick; break;
-		case Action::Op::Untrack:    command.type = GoToItemState::CommandType::Untrack; break;
-		default:                     return GOTO_BAD_ARGUMENT;
+			case Action::Op::AddPick: command.type = GoToItemState::CommandType::AddPick; break;
+			case Action::Op::RemovePick: command.type = GoToItemState::CommandType::RemovePick; break;
+			case Action::Op::Untrack: command.type = GoToItemState::CommandType::Untrack; break;
+			default: return GOTO_BAD_ARGUMENT;
 		}
 		return state.Submit(command);
 	}
@@ -196,8 +202,7 @@ namespace GoToItemMapClick
 				m_shownAt.store(now);
 				return !m_logged.exchange(true);
 			}
-			if (result >= 0)
-				m_logged.store(false);
+			if (result >= 0) m_logged.store(false);
 			return false;
 		}
 		bool Visible(double now) const

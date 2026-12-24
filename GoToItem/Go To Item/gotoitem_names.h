@@ -16,9 +16,6 @@ namespace GoToItem
 	// For a std::map or std::set keyed by such a name.
 	struct NameLess
 	{
-		bool operator()(const std::string& a, const std::string& b) const
-		{
-			return _stricmp(a.c_str(), b.c_str()) < 0;
-		}
+		bool operator()(const std::string& a, const std::string& b) const { return _stricmp(a.c_str(), b.c_str()) < 0; }
 	};
 }

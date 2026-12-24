@@ -23,53 +23,52 @@ namespace GoToItemWindow
 {
 	namespace
 	{
-		static_assert(GoToItemWindowView::kSourceSelectedFlag == GOTO_SOURCE_SELECTED,
-			"the view's pick flag must be the API's");
+		static_assert(GoToItemWindowView::kSourceSelectedFlag == GOTO_SOURCE_SELECTED, "the view's pick flag must be the API's");
 
-		IPluginSelf*        g_self = nullptr;
-		WidgetHandle        g_widget = nullptr;
-		PluginWidgetDesc    g_desc = {};
-		PluginWindowHints   g_hints = {};
-		void*               g_captureToken = nullptr;
-		bool                g_keyRegistered = false;
-		bool                g_escapeRegistered = false;
-		bool                g_tickRegistered = false;
+		IPluginSelf*      g_self             = nullptr;
+		WidgetHandle      g_widget           = nullptr;
+		PluginWidgetDesc  g_desc             = {};
+		PluginWindowHints g_hints            = {};
+		void*             g_captureToken     = nullptr;
+		bool              g_keyRegistered    = false;
+		bool              g_escapeRegistered = false;
+		bool              g_tickRegistered   = false;
 
 		// Written by the keybind callbacks, read by the render callback.
-		std::atomic<bool>   g_open{ false };
-		std::atomic<bool>   g_focusFilter{ false };
-		std::atomic<int>    g_placeFrames{ 0 };
-		std::atomic<bool>   g_resetStatus{ false };
-		std::atomic<bool>   g_closeConfirm{ false };
+		std::atomic<bool> g_open{ false };
+		std::atomic<bool> g_focusFilter{ false };
+		std::atomic<int>  g_placeFrames{ 0 };
+		std::atomic<bool> g_resetStatus{ false };
+		std::atomic<bool> g_closeConfirm{ false };
 
 		// Set by the render callback when GoToItem is off; the tick closes the window.
-		std::atomic<bool>   g_closeRequested{ false };
+		std::atomic<bool> g_closeRequested{ false };
 
 		// Render thread only.
-		GoToItemWindowView::Model g_model;
-		GoToItemWindowView::State g_state;
-		uint32_t                  g_browseVersion = 0;
-		bool                      g_haveModel = false;
+		GoToItemWindowView::Model                      g_model;
+		GoToItemWindowView::State                      g_state;
+		uint32_t                                       g_browseVersion = 0;
+		bool                                           g_haveModel     = false;
 		std::shared_ptr<const GoToItemState::Snapshot> g_snapshot;
-		float                     g_displayW = 1920.0f;
-		float                     g_displayH = 1080.0f;
+		float                                          g_displayW = 1920.0f;
+		float                                          g_displayH = 1080.0f;
 
 		// The width the player gave the window, at the baseline font (0 = none yet).
 		// Kept from a drag until it is saved; the saving waits for the mouse button
 		// to come up, so it is written once per resize.
-		float                     g_widthBase = 0.0f;
-		bool                      g_widthDirty = false;
+		float g_widthBase  = 0.0f;
+		bool  g_widthDirty = false;
 
 		// The window's height: fitted to its content until the player drags the bottom
 		// edge, then the height the player gave it (see HeightFit). Saved like the width.
 		GoToItemWindowView::HeightFit g_fit;
 		GoToItemWindowView::WidthGrip g_grip;
-		bool                      g_heightDirty = false;
+		bool                          g_heightDirty = false;
 
 		// The width and height to save, set by the render callback and written by the
 		// tick (0 = none).
-		std::atomic<int>          g_pendingWidth{ 0 };
-		std::atomic<int>          g_pendingHeight{ 0 };
+		std::atomic<int> g_pendingWidth{ 0 };
+		std::atomic<int> g_pendingHeight{ 0 };
 
 		// The browse list as the view wants it: map entries first, then ore, then the
 		// items, each by name. The window opens on the places; items come by search.
@@ -83,15 +82,15 @@ namespace GoToItemWindow
 			for (const GoToItemState::BrowseRow& in : browse.rows)
 			{
 				BrowseRow row;
-				row.kind = in.kind;
-				row.key = in.key;
-				row.name = in.name.empty() ? in.key : in.name;
-				row.lowerName = GoToItemBrowseMatch::ToLower(row.name);
-				row.hint = GoToItemBrowseMatch::RowHint(row.kind, row.key, in.hint);
-				row.lowerHint = GoToItemBrowseMatch::ToLower(row.hint);
-				row.iconId = in.iconId;
+				row.kind          = in.kind;
+				row.key           = in.key;
+				row.name          = in.name.empty() ? in.key : in.name;
+				row.lowerName     = GoToItemBrowseMatch::ToLower(row.name);
+				row.hint          = GoToItemBrowseMatch::RowHint(row.kind, row.key, in.hint);
+				row.lowerHint     = GoToItemBrowseMatch::ToLower(row.hint);
+				row.iconId        = in.iconId;
 				row.nearestMeters = in.nearestMeters;
-				row.tracked = in.tracked;
+				row.tracked       = in.tracked;
 				model.rows.push_back(std::move(row));
 			}
 			GoToItemBrowseMatch::SortRows(model.rows);
@@ -106,18 +105,17 @@ namespace GoToItemWindow
 			using namespace GoToItemWindowView;
 
 			std::shared_ptr<const GoToItemState::Snapshot> snapshot = GoToItemState::Instance().GetSnapshot();
-			if (!snapshot || snapshot == g_snapshot)
-				return;
+			if (!snapshot || snapshot == g_snapshot) return;
 			g_snapshot = snapshot;
 
 			g_model.tracked.clear();
 			for (const GoToItemState::ItemView& item : snapshot->tracked)
 			{
 				TrackedRow row;
-				row.kind = item.kind;
-				row.key = item.itemKey;
-				row.name = item.displayName.empty() ? item.itemKey : item.displayName;
-				row.iconId = item.iconId;
+				row.kind      = item.kind;
+				row.key       = item.itemKey;
+				row.name      = item.displayName.empty() ? item.itemKey : item.displayName;
+				row.iconId    = item.iconId;
 				row.colorRgba = item.colorRgba;
 				// A pick the list does not hold (too far for the 16) still counts and
 				// can still be unticked: SourcesWithPicks puts it after the list.
@@ -126,10 +124,10 @@ namespace GoToItemWindow
 				for (const GoToItemState::SourceView& source : shown)
 				{
 					SourceRow out;
-					out.key = source.key;
-					out.name = source.name;
+					out.key            = source.key;
+					out.name           = source.name;
 					out.distanceMeters = source.distanceMeters;
-					out.picked = IsPicked(source.flags);
+					out.picked         = IsPicked(source.flags);
 					row.sources.push_back(std::move(out));
 				}
 				g_model.tracked.push_back(std::move(row));
@@ -147,10 +145,9 @@ namespace GoToItemWindow
 				g_browseVersion = browse->version;
 			}
 			g_model.catalogUnavailable = GoToItemCatalog::GetState() == GoToItemCatalog::State::Unavailable;
-			g_model.serverNeedsGti = GoToItemNet::ServerNeedsGoToItem();
-			g_model.maxTracked = api->maxTrackedItems;
-			if (g_model.capMessage.empty() && api->ResultToString)
-				g_model.capMessage = api->ResultToString(GOTO_TRACKED_LIMIT);
+			g_model.serverNeedsGti     = GoToItemNet::ServerNeedsGoToItem();
+			g_model.maxTracked         = api->maxTrackedItems;
+			if (g_model.capMessage.empty() && api->ResultToString) g_model.capMessage = api->ResultToString(GOTO_TRACKED_LIMIT);
 			RefreshTracked();
 			g_haveModel = true;
 		}
@@ -162,28 +159,21 @@ namespace GoToItemWindow
 			int32_t result = GOTO_OK;
 			switch (action.op)
 			{
-			case Op::Track:
-				result = api->TrackTarget(action.kind, action.key.c_str());
-				break;
-			case Op::Untrack:
-				result = api->UntrackTarget(action.kind, action.key.c_str());
-				break;
-			case Op::Select:
-				result = api->SelectTargetSource(action.kind, action.key.c_str(), action.sourceKey);
-				break;
-			case Op::AddPick:
-			case Op::RemovePick:
-			{
-				GoToItemState::Command command;
-				command.type = action.op == Op::AddPick ? GoToItemState::CommandType::AddPick : GoToItemState::CommandType::RemovePick;
-				command.kind = action.kind;
-				command.itemKey = action.key;
-				command.sourceKey = action.sourceKey;
-				result = GoToItemState::Instance().Submit(command);
-				break;
-			}
-			case Op::None:
-				return;
+				case Op::Track: result = api->TrackTarget(action.kind, action.key.c_str()); break;
+				case Op::Untrack: result = api->UntrackTarget(action.kind, action.key.c_str()); break;
+				case Op::Select: result = api->SelectTargetSource(action.kind, action.key.c_str(), action.sourceKey); break;
+				case Op::AddPick:
+				case Op::RemovePick:
+				{
+					GoToItemState::Command command;
+					command.type = action.op == Op::AddPick ? GoToItemState::CommandType::AddPick : GoToItemState::CommandType::RemovePick;
+					command.kind = action.kind;
+					command.itemKey   = action.key;
+					command.sourceKey = action.sourceKey;
+					result            = GoToItemState::Instance().Submit(command);
+					break;
+				}
+				case Op::None: return;
 			}
 
 			if (result < 0)
@@ -196,8 +186,7 @@ namespace GoToItemWindow
 			// Show the new tick at once; the next browse snapshot confirms it.
 			if (action.op == Op::Track || action.op == Op::Untrack)
 				for (GoToItemWindowView::BrowseRow& row : g_model.rows)
-					if (row.kind == action.kind && GoToItem::SameName(row.key, action.key))
-						row.tracked = action.op == Op::Track;
+					if (row.kind == action.kind && GoToItem::SameName(row.key, action.key)) row.tracked = action.op == Op::Track;
 		}
 
 		// Follows a drag on the window's edge: the size it ends at becomes the window's size
@@ -211,8 +200,8 @@ namespace GoToItemWindow
 		{
 			float width = 0.0f, height = 0.0f;
 			imgui->GetWindowSize(&width, &height);
-			const bool mouseDown = imgui->IsMouseDown(0);
-			const bool autoHeight = g_fit.autoHeight;
+			const bool  mouseDown     = imgui->IsMouseDown(0);
+			const bool  autoHeight    = g_fit.autoHeight;
 			const float contentBottom = imgui->GetCursorPosY();
 			if (autoHeight)
 			{
@@ -220,7 +209,7 @@ namespace GoToItemWindow
 				const float asked = GoToItemWindowView::DrawWidthGrip(imgui, g_grip, contentBottom, fontScale);
 				if (asked > 0.0f)
 				{
-					g_widthBase = asked / fontScale;
+					g_widthBase  = asked / fontScale;
 					g_widthDirty = true;
 				}
 			}
@@ -229,10 +218,10 @@ namespace GoToItemWindow
 			float windowX = 0.0f, windowY = 0.0f;
 			imgui->GetWindowPos(&windowX, &windowY);
 			g_fit.EndFrame(contentBottom, height, (std::max)(0.0f, g_displayH - windowY));
-			g_hints.height = g_fit.Hint(fontScale, g_displayH);   // the next frame's window size, so a change fits at once
+			g_hints.height = g_fit.Hint(fontScale, g_displayH); // the next frame's window size, so a change fits at once
 			if (!autoHeight && mouseDown && std::fabs(width - g_hints.width) >= 1.0f)
 			{
-				g_widthBase = width / fontScale;
+				g_widthBase  = width / fontScale;
 				g_widthDirty = true;
 			}
 			if (g_widthDirty && !mouseDown)
@@ -250,8 +239,7 @@ namespace GoToItemWindow
 
 		void RenderWidget(IModLoaderImGui* imgui)
 		{
-			if (!imgui)
-				return;
+			if (!imgui) return;
 
 			const float fontScale = (std::max)(1.0f, imgui->GetFontSize() / GoToItemWindowView::kBaselineFontSize);
 			imgui->GetDisplaySize(&g_displayW, &g_displayH);
@@ -281,12 +269,9 @@ namespace GoToItemWindow
 			}
 
 			IPluginHooks* hooks = g_self ? g_self->hooks : nullptr;
-			if (g_focusFilter.exchange(false))
-				g_state.list.focusFilter = true;
-			if (g_resetStatus.exchange(false))
-				g_state.status.clear();
-			if (g_closeConfirm.exchange(false))
-				g_state.closeConfirm = true;
+			if (g_focusFilter.exchange(false)) g_state.list.focusFilter = true;
+			if (g_resetStatus.exchange(false)) g_state.status.clear();
+			if (g_closeConfirm.exchange(false)) g_state.closeConfirm = true;
 
 			// Turned off (a host denied it, or nothing resolved): the window closes
 			// on the next tick and stays closed when GoToItem comes back.
@@ -302,8 +287,7 @@ namespace GoToItemWindow
 			}
 
 			const GoToItemApi* api = GoToItem::Get();
-			if (!api || !GOTOITEM_HAS(api, TrackTarget) || !GOTOITEM_HAS(api, UntrackTarget)
-				|| !GOTOITEM_HAS(api, SelectTargetSource))
+			if (!api || !GOTOITEM_HAS(api, TrackTarget) || !GOTOITEM_HAS(api, UntrackTarget) || !GOTOITEM_HAS(api, SelectTargetSource))
 			{
 				GoToItemWindowView::Model none;
 				none.apiThere = false;
@@ -317,8 +301,7 @@ namespace GoToItemWindow
 			GoToItemWindowView::Action action;
 			GoToItemWindowView::Draw(imgui, hooks, g_model, g_state, action);
 			RunAction(api, action);
-			if (g_state.untrackAll)
-				GoToItemWindowView::UntrackAll(g_model, g_state, api->UntrackTarget);
+			if (g_state.untrackAll) GoToItemWindowView::UntrackAll(g_model, g_state, api->UntrackTarget);
 			TrackResize(imgui, fontScale);
 		}
 
@@ -327,24 +310,21 @@ namespace GoToItemWindow
 
 		void AcquireEscape()
 		{
-			if (g_escapeRegistered || !g_self || !g_self->hooks->Input)
-				return;
+			if (g_escapeRegistered || !g_self || !g_self->hooks->Input) return;
 			g_self->hooks->Input->RegisterKeybindByName("Escape", EModKeyEvent::Pressed, &OnEscapePressed);
 			g_escapeRegistered = true;
 		}
 
 		void ReleaseEscape()
 		{
-			if (!g_escapeRegistered || !g_self || !g_self->hooks->Input)
-				return;
+			if (!g_escapeRegistered || !g_self || !g_self->hooks->Input) return;
 			g_self->hooks->Input->UnregisterKeybindByName("Escape", EModKeyEvent::Pressed, &OnEscapePressed);
 			g_escapeRegistered = false;
 		}
 
 		void Open()
 		{
-			if (g_open.exchange(true))
-				return;
+			if (g_open.exchange(true)) return;
 			GoToItemConfig::RefreshAutoHeight();
 			g_placeFrames.store(2);
 			g_focusFilter.store(true);
@@ -353,24 +333,21 @@ namespace GoToItemWindow
 			if (g_self && g_self->hooks->UI && g_widget)
 			{
 				g_self->hooks->UI->SetWidgetVisible(g_widget, true);
-				if (!g_captureToken)
-					g_captureToken = g_self->hooks->UI->AcquireInputCapture();
+				if (!g_captureToken) g_captureToken = g_self->hooks->UI->AcquireInputCapture();
 			}
 			AcquireEscape();
 		}
 
 		void Close()
 		{
-			if (!g_open.exchange(false))
-				return;
+			if (!g_open.exchange(false)) return;
 			// A modal that was up stays open in ImGui while the window is not drawn.
 			g_closeConfirm.store(true);
 			GoToItemState::Instance().SetBrowseWanted(false);
 			if (g_self && g_self->hooks->UI && g_widget)
 			{
 				g_self->hooks->UI->SetWidgetVisible(g_widget, false);
-				if (g_captureToken)
-					g_self->hooks->UI->ReleaseInputCapture(g_captureToken);
+				if (g_captureToken) g_self->hooks->UI->ReleaseInputCapture(g_captureToken);
 				g_captureToken = nullptr;
 			}
 			ReleaseEscape();
@@ -383,14 +360,11 @@ namespace GoToItemWindow
 
 		void OnTick(float)
 		{
-			if (g_closeRequested.exchange(false))
-				Close();
+			if (g_closeRequested.exchange(false)) Close();
 			const int width = g_pendingWidth.exchange(0);
-			if (width > 0)
-				GoToItemConfig::SaveWindowWidth(width);
+			if (width > 0) GoToItemConfig::SaveWindowWidth(width);
 			const int height = g_pendingHeight.exchange(0);
-			if (height > 0)
-				GoToItemConfig::SaveWindowHeight(height);
+			if (height > 0) GoToItemConfig::SaveWindowHeight(height);
 		}
 
 		void OnWindowKeyPressed(EModKey, EModKeyEvent)
@@ -411,30 +385,29 @@ namespace GoToItemWindow
 			return;
 		}
 
-		g_widthBase = static_cast<float>(GoToItemConfig::GetWindowWidth());
+		g_widthBase  = static_cast<float>(GoToItemConfig::GetWindowWidth());
 		g_widthDirty = false;
 		g_pendingWidth.store(0);
 		g_heightDirty = false;
 		g_pendingHeight.store(0);
-		g_hints.width = GoToItemWindowView::WindowWidth(g_widthBase, 1.0f, g_displayW);
-		g_fit = GoToItemWindowView::HeightFit();
-		g_fit.userBase = static_cast<float>(GoToItemConfig::GetWindowHeight());
-		g_hints.height = g_fit.Hint(1.0f, g_displayH);
-		g_hints.pos_x = -1.0f;
-		g_hints.pos_y = -1.0f;
-		g_hints.pivot_x = 0.5f;
-		g_hints.pivot_y = 0.0f;   // top-anchored, so the list grows downwards
+		g_hints.width     = GoToItemWindowView::WindowWidth(g_widthBase, 1.0f, g_displayW);
+		g_fit             = GoToItemWindowView::HeightFit();
+		g_fit.userBase    = static_cast<float>(GoToItemConfig::GetWindowHeight());
+		g_hints.height    = g_fit.Hint(1.0f, g_displayH);
+		g_hints.pos_x     = -1.0f;
+		g_hints.pos_y     = -1.0f;
+		g_hints.pivot_x   = 0.5f;
+		g_hints.pivot_y   = 0.0f; // top-anchored, so the list grows downwards
 		g_hints.size_cond = 0;
-		g_hints.pos_cond = 0;
-		g_hints.extra_window_flags = PluginWindowFlags_NoTitleBar |
-			PluginWindowFlags_NoSavedSettings | PluginWindowFlags_PauseMenuMouseInputs;
+		g_hints.pos_cond  = 0;
+		g_hints.extra_window_flags =
+			PluginWindowFlags_NoTitleBar | PluginWindowFlags_NoSavedSettings | PluginWindowFlags_PauseMenuMouseInputs;
 
-		g_desc.name = "Go to Item";
-		g_desc.renderFn = &RenderWidget;
+		g_desc.name        = "Go to Item";
+		g_desc.renderFn    = &RenderWidget;
 		g_desc.windowHints = &g_hints;
-		g_widget = self->hooks->UI->RegisterWidget(&g_desc);
-		if (g_widget)
-			self->hooks->UI->SetWidgetVisible(g_widget, false);
+		g_widget           = self->hooks->UI->RegisterWidget(&g_desc);
+		if (g_widget) self->hooks->UI->SetWidgetVisible(g_widget, false);
 
 		char keyName[32] = {};
 		GoToItemConfig::GetWindowKey(keyName, sizeof(keyName));
@@ -453,8 +426,7 @@ namespace GoToItemWindow
 
 	void Shutdown(IPluginSelf* self, bool)
 	{
-		if (g_tickRegistered && self && self->hooks && self->hooks->Engine)
-			self->hooks->Engine->UnregisterOnTick(&OnTick);
+		if (g_tickRegistered && self && self->hooks && self->hooks->Engine) self->hooks->Engine->UnregisterOnTick(&OnTick);
 		g_tickRegistered = false;
 		g_closeRequested.store(false);
 		Close();
@@ -467,9 +439,8 @@ namespace GoToItemWindow
 		}
 		g_keyRegistered = false;
 
-		if (g_widget && self && self->hooks && self->hooks->UI)
-			self->hooks->UI->UnregisterWidget(g_widget);
+		if (g_widget && self && self->hooks && self->hooks->UI) self->hooks->UI->UnregisterWidget(g_widget);
 		g_widget = nullptr;
-		g_self = nullptr;
+		g_self   = nullptr;
 	}
 }

@@ -11,7 +11,15 @@
 using namespace GoToItemRecipes;
 
 static int g_fail = 0;
-#define CHECK(cond) do { if (!(cond)) { ++g_fail; std::printf("FAIL line %d: %s\n", __LINE__, #cond); } } while (0)
+#define CHECK(cond)                                                                                                                        \
+	do                                                                                                                                     \
+	{                                                                                                                                      \
+		if (!(cond))                                                                                                                       \
+		{                                                                                                                                  \
+			++g_fail;                                                                                                                      \
+			std::printf("FAIL line %d: %s\n", __LINE__, #cond);                                                                            \
+		}                                                                                                                                  \
+	} while (0)
 
 static std::string Text(const std::unordered_map<std::string, std::string>& m, const char* item)
 {
@@ -24,7 +32,7 @@ int main()
 	// Asset names split into a tier-independent key and a tier.
 	{
 		std::string key;
-		int tier = 0;
+		int         tier = 0;
 		ParseBuildingAssetName("BD_Crafter", key, tier);
 		CHECK(key == "bd_crafter" && tier == 1);
 		ParseBuildingAssetName("BD_CrafterTier2", key, tier);
@@ -43,7 +51,7 @@ int main()
 	// The same names spelled with other capitals read the same way.
 	{
 		std::string key;
-		int tier = 0;
+		int         tier = 0;
 		ParseBuildingAssetName("BD_CRAFTERTIER2", key, tier);
 		CHECK(key == "bd_crafter" && tier == 2);
 		ParseBuildingAssetName("bd_crafter_tier_3", key, tier);
@@ -67,7 +75,7 @@ int main()
 	// A building with one tier shows its plain name.
 	{
 		std::vector<Crafter> crafters = { { "BD_Smelter", "Smelter", { { "R_Plate", "Plate" } } } };
-		auto result = StationsByItem(crafters);
+		auto                 result   = StationsByItem(crafters);
 		CHECK(Text(result, "Plate") == "Smelter");
 		CHECK(result.size() == 1);
 	}
@@ -136,7 +144,6 @@ int main()
 		CHECK(!GoToItemCatalog::HasShownName("MISSING STRING TABLE ENTRY: Item.Name"));
 	}
 
-	if (g_fail == 0)
-		std::printf("catalog_test: all checks passed\n");
+	if (g_fail == 0) std::printf("catalog_test: all checks passed\n");
 	return g_fail == 0 ? 0 : 1;
 }

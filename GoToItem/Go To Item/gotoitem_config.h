@@ -24,44 +24,15 @@
 namespace GoToItemConfig
 {
 	static const ConfigEntry CONFIG_ENTRIES[] = {
-		{
-			"General",
-			"Enabled",
-			ConfigValueType::Boolean,
-			"true",
-			"Enable or disable GoToItem"
-		},
-		{
-			"General",
-			"HideLocationsInFog",
-			ConfigValueType::Boolean,
-			"true",
-			"Hide locations that are still in fog"
-		},
-		{
-			"General",
-			"TrackerSize",
-			ConfigValueType::Integer,
-			"100",
-			"Size of the on-screen locator, in percent (50 to 200)",
-			50.0f,
-			200.0f
-		},
-		{
-			"Window",
-			"AutoHeight",
-			ConfigValueType::Boolean,
-			"true",
-			"Auto height: the window's height follows its content. Turn it off to drag the bottom edge and keep the height you set"
-		},
-		{
-			"Menu",
-			"WindowKey",
-			ConfigValueType::Keybind,
-			"Shift+T",
-			"Key to open (or close) the Go to Item window"
-		},
-		{ "Tracked", "Items", ConfigValueType::Hidden, "", "The items tracked, as item keys separated by semicolons, tracked again at the next start (empty = none)" },
+		{ "General", "Enabled", ConfigValueType::Boolean, "true", "Enable or disable GoToItem" },
+		{ "General", "HideLocationsInFog", ConfigValueType::Boolean, "true", "Hide locations that are still in fog" },
+		{ "General", "TrackerSize", ConfigValueType::Integer, "100", "Size of the on-screen locator, in percent (50 to 200)", 50.0f,
+		  200.0f },
+		{ "Window", "AutoHeight", ConfigValueType::Boolean, "true",
+		  "Auto height: the window's height follows its content. Turn it off to drag the bottom edge and keep the height you set" },
+		{ "Menu", "WindowKey", ConfigValueType::Keybind, "Shift+T", "Key to open (or close) the Go to Item window" },
+		{ "Tracked", "Items", ConfigValueType::Hidden, "",
+		  "The items tracked, as item keys separated by semicolons, tracked again at the next start (empty = none)" },
 		{ "Tracked", "Item1", ConfigValueType::Hidden, "", "The item tracked in slot 1, tracked again at the next start (empty = none)" },
 		{ "Tracked", "Item2", ConfigValueType::Hidden, "", "The item tracked in slot 2, tracked again at the next start (empty = none)" },
 		{ "Tracked", "Item3", ConfigValueType::Hidden, "", "The item tracked in slot 3, tracked again at the next start (empty = none)" },
@@ -69,28 +40,17 @@ namespace GoToItemConfig
 		{ "Tracked", "Item5", ConfigValueType::Hidden, "", "The item tracked in slot 5, tracked again at the next start (empty = none)" },
 		{ "Tracked", "Item6", ConfigValueType::Hidden, "", "The item tracked in slot 6, tracked again at the next start (empty = none)" },
 		{ "Tracked", "Item7", ConfigValueType::Hidden, "", "The item tracked in slot 7, tracked again at the next start (empty = none)" },
-		{
-			"Tracked",
-			"Targets",
-			ConfigValueType::Hidden,
-			"",
-			"Map and ore targets tracked, as kind:key pairs separated by semicolons (empty = none)"
-		},
-		{
-			"Tracked",
-			"ColorOverrides",
-			ConfigValueType::Hidden,
-			"",
-			"Colours picked for items, as ItemKey=AARRGGBB pairs separated by semicolons (empty = none)"
-		},
-		{ "Window", "Width", ConfigValueType::Hidden, "0", "Width of the Go to Item window after the player resized it (0 = the default width)" },
-		{ "Window", "Height", ConfigValueType::Hidden, "0", "Height of the Go to Item window after the player resized it (0 = fitted to its content)" },
+		{ "Tracked", "Targets", ConfigValueType::Hidden, "",
+		  "Map and ore targets tracked, as kind:key pairs separated by semicolons (empty = none)" },
+		{ "Tracked", "ColorOverrides", ConfigValueType::Hidden, "",
+		  "Colours picked for items, as ItemKey=AARRGGBB pairs separated by semicolons (empty = none)" },
+		{ "Window", "Width", ConfigValueType::Hidden, "0",
+		  "Width of the Go to Item window after the player resized it (0 = the default width)" },
+		{ "Window", "Height", ConfigValueType::Hidden, "0",
+		  "Height of the Go to Item window after the player resized it (0 = fitted to its content)" },
 	};
 
-	static const ConfigSchema SCHEMA = {
-		CONFIG_ENTRIES,
-		sizeof(CONFIG_ENTRIES) / sizeof(ConfigEntry)
-	};
+	static const ConfigSchema SCHEMA = { CONFIG_ENTRIES, sizeof(CONFIG_ENTRIES) / sizeof(ConfigEntry) };
 
 	void Initialize(IPluginSelf* self);
 	bool IsEnabled();
@@ -100,7 +60,7 @@ namespace GoToItemConfig
 
 	// The saved window width (0 = none), and writing a new one. The write is skipped
 	// when the value is the one last written.
-	int GetWindowWidth();
+	int  GetWindowWidth();
 	void SaveWindowWidth(int width);
 
 	// Whether the window's height follows its content (Window.AutoHeight, default on),
@@ -112,7 +72,7 @@ namespace GoToItemConfig
 	void RefreshAutoHeight();
 
 	// The same for the window's height (0 = none: the window fits its content).
-	int GetWindowHeight();
+	int  GetWindowHeight();
 	void SaveWindowHeight(int height);
 
 	// Hands the saved tracked items, targets and colour overrides to the state as

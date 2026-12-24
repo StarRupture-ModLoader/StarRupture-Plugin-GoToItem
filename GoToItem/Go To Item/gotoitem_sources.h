@@ -15,7 +15,10 @@
 
 struct IPluginSelf;
 struct IPluginHookScanner;
-namespace SDK { class UWorld; }
+namespace SDK
+{
+	class UWorld;
+}
 
 namespace GoToItemSources
 {

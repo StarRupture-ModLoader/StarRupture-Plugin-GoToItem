@@ -13,23 +13,40 @@
 using namespace GoToItemState;
 
 static int g_fail = 0;
-#define CHECK(cond) do { if (!(cond)) { ++g_fail; std::printf("FAIL line %d: %s\n", __LINE__, #cond); } } while (0)
+#define CHECK(cond)                                                                                                                        \
+	do                                                                                                                                     \
+	{                                                                                                                                      \
+		if (!(cond))                                                                                                                       \
+		{                                                                                                                                  \
+			++g_fail;                                                                                                                      \
+			std::printf("FAIL line %d: %s\n", __LINE__, #cond);                                                                            \
+		}                                                                                                                                  \
+	} while (0)
 
 // The fog the fake provider reports: every point with x below this (in metres) is
 // fogged, as long as the fog is readable.
-static bool   g_readable = true;
-static double g_foggedBelowMeters = 0.0;
+static bool                    g_readable          = true;
+static double                  g_foggedBelowMeters = 0.0;
 static std::vector<SourceData> g_sources;
 
-static void GetSources(uint32_t, const std::string&, std::vector<SourceData>& out) { out = g_sources; }
-static bool FakeFogReadable() { return g_readable; }
-static bool FakeIsFogged(double x, double) { return x < g_foggedBelowMeters * 100.0; }
+static void GetSources(uint32_t, const std::string&, std::vector<SourceData>& out)
+{
+	out = g_sources;
+}
+static bool FakeFogReadable()
+{
+	return g_readable;
+}
+static bool FakeIsFogged(double x, double)
+{
+	return x < g_foggedBelowMeters * 100.0;
+}
 
 static SourceData Src(uint64_t key, double xMeters)
 {
 	SourceData s;
-	s.key = key;
-	s.x = xMeters * 100.0;
+	s.key  = key;
+	s.x    = xMeters * 100.0;
 	s.name = "loc";
 	return s;
 }
@@ -44,8 +61,8 @@ static Camera Cam()
 static Command Cmd(CommandType type, uint64_t source = 0)
 {
 	Command c;
-	c.type = type;
-	c.itemKey = "A";
+	c.type      = type;
+	c.itemKey   = "A";
 	c.sourceKey = source;
 	return c;
 }
@@ -74,8 +91,8 @@ int main()
 
 	// The cell under a point: segment and byte, the edges, outside, not a number.
 	{
-		const GoToItemFog::Grid g = MapGrid();
-		int seg = -1, idx = -1;
+		const GoToItemFog::Grid g   = MapGrid();
+		int                     seg = -1, idx = -1;
 		// The origin is the first byte of the first segment.
 		CHECK(LocateCell(g, -480000.0, -380000.0, &seg, &idx) && seg == 0 && idx == 0);
 		// Anywhere inside the first cell is the same cell.
@@ -86,8 +103,8 @@ int main()
 		CHECK(LocateCell(g, -480000.0 + 128 * 781.25, -380000.0, &seg, &idx) && seg == 1 && idx == 0);
 		CHECK(LocateCell(g, -480000.0, -380000.0 + 128 * 781.25, &seg, &idx) && seg == 6 && idx == 0);
 		// The last cell: segment 35, byte 128*128-1.
-		CHECK(LocateCell(g, -480000.0 + 767 * 781.25 + 1.0, -380000.0 + 767 * 781.25 + 1.0, &seg, &idx)
-			&& seg == 35 && idx == 128 * 128 - 1);
+		CHECK(LocateCell(g, -480000.0 + 767 * 781.25 + 1.0, -380000.0 + 767 * 781.25 + 1.0, &seg, &idx) && seg == 35 &&
+		      idx == 128 * 128 - 1);
 		// Just inside and just outside each edge.
 		CHECK(LocateCell(g, 119999.0, 219999.0, &seg, &idx) && seg == 35);
 		CHECK(!LocateCell(g, 120000.0, 0.0, &seg, &idx));
@@ -110,16 +127,16 @@ int main()
 	CHECK(!IsRevealedByte(0) && !IsRevealedByte(127) && IsRevealedByte(128) && IsRevealedByte(255));
 
 	Provider provider;
-	provider.GetSources = &GetSources;
+	provider.GetSources  = &GetSources;
 	provider.FogReadable = &FakeFogReadable;
-	provider.IsFogged = &FakeIsFogged;
+	provider.IsFogged    = &FakeIsFogged;
 
 	// Off: nothing is filtered, even where the fog is readable.
 	{
 		State s;
-		g_readable = true;
+		g_readable          = true;
 		g_foggedBelowMeters = 200.0;
-		g_sources = { Src(1, 100), Src(2, 300) };
+		g_sources           = { Src(1, 100), Src(2, 300) };
 		s.Submit(Cmd(CommandType::Track));
 		s.Tick(Cam(), provider);
 		CHECK(s.GetSnapshot()->tracked[0].sources.size() == 2 && !s.HideFogged());
@@ -128,9 +145,9 @@ int main()
 	// On: a location in fog is dropped, the nearest skips it.
 	{
 		State s;
-		g_readable = true;
+		g_readable          = true;
 		g_foggedBelowMeters = 200.0;
-		g_sources = { Src(1, 100), Src(2, 300), Src(3, 400) };
+		g_sources           = { Src(1, 100), Src(2, 300), Src(3, 400) };
 		s.Submit(Cmd(CommandType::Track));
 		s.SetHideFogged(true);
 		s.Tick(Cam(), provider);
@@ -147,9 +164,9 @@ int main()
 	// Every location in fog: no sources, the "no location yet" state.
 	{
 		State s;
-		g_readable = true;
+		g_readable          = true;
 		g_foggedBelowMeters = 1000.0;
-		g_sources = { Src(1, 100), Src(2, 300) };
+		g_sources           = { Src(1, 100), Src(2, 300) };
 		s.Submit(Cmd(CommandType::Track));
 		s.SetHideFogged(true);
 		s.Tick(Cam(), provider);
@@ -160,26 +177,24 @@ int main()
 	// A pick in fog is kept and shown as not located; it comes back when uncovered.
 	{
 		State s;
-		g_readable = true;
+		g_readable          = true;
 		g_foggedBelowMeters = 0.0;
-		g_sources = { Src(1, 100), Src(2, 300) };
+		g_sources           = { Src(1, 100), Src(2, 300) };
 		s.Submit(Cmd(CommandType::Track));
 		s.Submit(Cmd(CommandType::AddPick, 2));
 		s.SetHideFogged(true);
 		s.Tick(Cam(), provider);
 		const PickView* p = nullptr;
 		for (const PickView& pv : s.GetSnapshot()->tracked[0].picks)
-			if (pv.key == 2)
-				p = &pv;
+			if (pv.key == 2) p = &pv;
 		CHECK(p && p->listed && p->located && p->distanceMeters > 299.9f);
 
 		g_foggedBelowMeters = 400.0;
 		s.Tick(Cam(), provider);
 		const ItemView& a = s.GetSnapshot()->tracked[0];
-		p = nullptr;
+		p                 = nullptr;
 		for (const PickView& pv : a.picks)
-			if (pv.key == 2)
-				p = &pv;
+			if (pv.key == 2) p = &pv;
 		CHECK(a.picks.size() == 1);
 		CHECK(p && !p->listed && !p->located && p->distanceMeters < 0.0f && p->name.empty());
 		CHECK(a.selectedSourceKey != 2);
@@ -188,17 +203,16 @@ int main()
 		s.Tick(Cam(), provider);
 		p = nullptr;
 		for (const PickView& pv : s.GetSnapshot()->tracked[0].picks)
-			if (pv.key == 2)
-				p = &pv;
+			if (pv.key == 2) p = &pv;
 		CHECK(p && p->listed && p->located && p->distanceMeters > 299.9f);
 	}
 
 	// Fog not readable: nothing is filtered, even with the option on.
 	{
 		State s;
-		g_readable = false;
+		g_readable          = false;
 		g_foggedBelowMeters = 1000.0;
-		g_sources = { Src(1, 100), Src(2, 300) };
+		g_sources           = { Src(1, 100), Src(2, 300) };
 		s.Submit(Cmd(CommandType::Track));
 		s.SetHideFogged(true);
 		s.Tick(Cam(), provider);
@@ -210,11 +224,11 @@ int main()
 
 	// A provider without the fog callbacks filters nothing.
 	{
-		State s;
+		State    s;
 		Provider bare;
-		bare.GetSources = &GetSources;
+		bare.GetSources     = &GetSources;
 		g_foggedBelowMeters = 1000.0;
-		g_sources = { Src(1, 100) };
+		g_sources           = { Src(1, 100) };
 		s.Submit(Cmd(CommandType::Track));
 		s.SetHideFogged(true);
 		s.Tick(Cam(), bare);
@@ -224,9 +238,9 @@ int main()
 	// The option is a plain on/off: a change shows on the next Tick, Reset turns it off.
 	{
 		State s;
-		g_readable = true;
+		g_readable          = true;
 		g_foggedBelowMeters = 200.0;
-		g_sources = { Src(1, 100), Src(2, 300) };
+		g_sources           = { Src(1, 100), Src(2, 300) };
 		s.Submit(Cmd(CommandType::Track));
 		s.SetHideFogged(true);
 		s.Tick(Cam(), provider);

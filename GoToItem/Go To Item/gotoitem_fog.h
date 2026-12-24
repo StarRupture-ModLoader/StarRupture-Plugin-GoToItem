@@ -23,7 +23,10 @@ namespace GoToItemFog
 	// a place standing at the very edge of explored ground).
 	constexpr int kRevealedMin = 128;
 
-	inline bool IsRevealedByte(uint8_t value) { return value >= kRevealedMin; }
+	inline bool IsRevealedByte(uint8_t value)
+	{
+		return value >= kRevealedMin;
+	}
 
 	// The mask laid on the map: where its top-left corner sits in the world, the
 	// size of one cell, how many segments there are across and down, and how
@@ -45,12 +48,12 @@ namespace GoToItemFog
 			return false;
 		out->originX = pivotX;
 		out->originY = pivotY;
-		out->segX = segGridX;
-		out->segY = segGridY;
-		out->segW = rtX;
-		out->segH = rtY;
-		out->cellX = kMapExtentCm / (static_cast<double>(segGridX) * rtX);
-		out->cellY = kMapExtentCm / (static_cast<double>(segGridY) * rtY);
+		out->segX    = segGridX;
+		out->segY    = segGridY;
+		out->segW    = rtX;
+		out->segH    = rtY;
+		out->cellX   = kMapExtentCm / (static_cast<double>(segGridX) * rtX);
+		out->cellY   = kMapExtentCm / (static_cast<double>(segGridY) * rtY);
 		return true;
 	}
 
@@ -59,19 +62,15 @@ namespace GoToItemFog
 	// point just before the origin is outside, not in the first cell.
 	inline bool LocateCell(const Grid& grid, double x, double y, int* segment, int* byteIndex)
 	{
-		if (!std::isfinite(x) || !std::isfinite(y) || grid.cellX <= 0.0 || grid.cellY <= 0.0)
-			return false;
+		if (!std::isfinite(x) || !std::isfinite(y) || grid.cellX <= 0.0 || grid.cellY <= 0.0) return false;
 		const double fx = std::floor((x - grid.originX) / grid.cellX);
 		const double fy = std::floor((y - grid.originY) / grid.cellY);
-		const double w = static_cast<double>(grid.segX) * grid.segW;
-		const double h = static_cast<double>(grid.segY) * grid.segH;
-		if (fx < 0.0 || fy < 0.0 || fx >= w || fy >= h)
-			return false;
+		const double w  = static_cast<double>(grid.segX) * grid.segW;
+		const double h  = static_cast<double>(grid.segY) * grid.segH;
+		if (fx < 0.0 || fy < 0.0 || fx >= w || fy >= h) return false;
 		const int cx = static_cast<int>(fx), cy = static_cast<int>(fy);
-		if (segment)
-			*segment = (cy / grid.segH) * grid.segX + (cx / grid.segW);
-		if (byteIndex)
-			*byteIndex = (cy % grid.segH) * grid.segW + (cx % grid.segW);
+		if (segment) *segment = (cy / grid.segH) * grid.segX + (cx / grid.segW);
+		if (byteIndex) *byteIndex = (cy % grid.segH) * grid.segW + (cx % grid.segW);
 		return true;
 	}
 

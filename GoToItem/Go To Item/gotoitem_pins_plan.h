@@ -19,8 +19,7 @@ namespace GoToItemPins
 		bool picked = false;
 		for (const GoToItemState::PickView& p : item.picks)
 		{
-			if (!p.located)
-				continue;
+			if (!p.located) continue;
 			picked = true;
 			emit(p.x, p.y, p.z, p.distanceMeters);
 		}
@@ -34,7 +33,12 @@ namespace GoToItemPins
 	// How a location looks on the full map. Picked and Nearest both have an arrow:
 	// Picked is a location the player ticked, Nearest the one the arrow goes to
 	// while nothing is ticked.
-	enum class MarkStyle { Plain, Nearest, Picked };
+	enum class MarkStyle
+	{
+		Plain,
+		Nearest,
+		Picked
+	};
 
 	// Calls emit(key, x, y, style) for every location of a target the map shows: each
 	// listed source, and each located pick the sources do not show (it dropped out
@@ -48,8 +52,8 @@ namespace GoToItemPins
 
 		for (size_t i = 0; i < item.sources.size(); ++i)
 		{
-			const GoToItemState::SourceView& s = item.sources[i];
-			MarkStyle style = MarkStyle::Plain;
+			const GoToItemState::SourceView& s     = item.sources[i];
+			MarkStyle                        style = MarkStyle::Plain;
 			if (s.flags & GOTO_SOURCE_SELECTED)
 				style = MarkStyle::Picked;
 			else if (!picked && i == 0)
@@ -58,13 +62,11 @@ namespace GoToItemPins
 		}
 		for (const GoToItemState::PickView& p : item.picks)
 		{
-			if (!p.located)
-				continue;
+			if (!p.located) continue;
 			bool shown = false;
 			for (const GoToItemState::SourceView& s : item.sources)
 				shown = shown || (s.key == p.key && (s.flags & GOTO_SOURCE_SELECTED));
-			if (!shown)
-				emit(p.key, p.x, p.y, MarkStyle::Picked);
+			if (!shown) emit(p.key, p.x, p.y, MarkStyle::Picked);
 		}
 	}
 

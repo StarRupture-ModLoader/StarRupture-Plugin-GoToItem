@@ -16,18 +16,29 @@
 using namespace GoToItemPinsMath;
 
 static int g_fail = 0;
-#define CHECK(cond) do { if (!(cond)) { ++g_fail; std::printf("FAIL line %d: %s\n", __LINE__, #cond); } } while (0)
-static bool Near(double a, double b, double eps = 0.01) { return std::fabs(a - b) <= eps; }
+#define CHECK(cond)                                                                                                                        \
+	do                                                                                                                                     \
+	{                                                                                                                                      \
+		if (!(cond))                                                                                                                       \
+		{                                                                                                                                  \
+			++g_fail;                                                                                                                      \
+			std::printf("FAIL line %d: %s\n", __LINE__, #cond);                                                                            \
+		}                                                                                                                                  \
+	} while (0)
+static bool Near(double a, double b, double eps = 0.01)
+{
+	return std::fabs(a - b) <= eps;
+}
 
 static const float kW = 1920.0f, kH = 1080.0f, kMargin = 40.0f;
 
 static Pose Cam(double yaw = 0.0, double pitch = 0.0, double roll = 0.0, double fov = 90.0)
 {
 	Pose p;
-	p.yawDeg = yaw;
+	p.yawDeg   = yaw;
 	p.pitchDeg = pitch;
-	p.rollDeg = roll;
-	p.fovDeg = fov;
+	p.rollDeg  = roll;
+	p.fovDeg   = fov;
 	return p;
 }
 
@@ -45,7 +56,7 @@ int main()
 	{
 		const Result r = Project(Cam(), 1000, 500, 0, kW, kH, 0.0f);
 		CHECK(r.onScreen && Near(r.x, kW * 0.75));
-		const Result up = Project(Cam(), 1000, 0, 100, kW, kH, 0.0f);   // up is toward y = 0
+		const Result up = Project(Cam(), 1000, 0, 100, kW, kH, 0.0f); // up is toward y = 0
 		CHECK(up.onScreen && up.y < kH * 0.5);
 	}
 
@@ -56,9 +67,11 @@ int main()
 		const double fx = std::cos(pitch * d2r) * std::cos(yaw * d2r);
 		const double fy = std::cos(pitch * d2r) * std::sin(yaw * d2r);
 		const double fz = std::sin(pitch * d2r);
-		Pose p = Cam(yaw, pitch);
-		p.x = 500; p.y = -300; p.z = 200;
-		const Result r = Project(p, p.x + fx * 2000, p.y + fy * 2000, p.z + fz * 2000, kW, kH, kMargin);
+		Pose         p  = Cam(yaw, pitch);
+		p.x             = 500;
+		p.y             = -300;
+		p.z             = 200;
+		const Result r  = Project(p, p.x + fx * 2000, p.y + fy * 2000, p.z + fz * 2000, kW, kH, kMargin);
 		CHECK(r.inFront && r.onScreen && Near(r.x, kW * 0.5, 0.05) && Near(r.y, kH * 0.5, 0.05));
 	}
 
@@ -82,7 +95,7 @@ int main()
 	{
 		const Result r = Project(Cam(), -1000, 0, 0, kW, kH, kMargin);
 		CHECK(r.valid && !r.inFront && !r.onScreen);
-		CHECK(Near(r.x, kW * 0.5) && Near(r.y, kH - kMargin));          // exactly behind: bottom edge
+		CHECK(Near(r.x, kW * 0.5) && Near(r.y, kH - kMargin)); // exactly behind: bottom edge
 		CHECK(Near(r.arrowRad, kPi * 0.5));
 
 		const Result right = Project(Cam(), -1000, 800, 0, kW, kH, kMargin);
@@ -120,17 +133,17 @@ int main()
 
 	// Inside the screen but within the margin of the edge: clamped to the inset, continuous.
 	{
-		const Result r = Project(Cam(), 1000, 990, 0, kW, kH, kMargin);   // x = 0.995 * W
+		const Result r = Project(Cam(), 1000, 990, 0, kW, kH, kMargin); // x = 0.995 * W
 		CHECK(!r.onScreen && Near(r.x, kW - kMargin) && Near(r.y, kH * 0.5));
 	}
 
 	// Near the near plane.
 	{
-		const Result close = Project(Cam(), 5, 1, 0, kW, kH, kMargin);    // 5 cm ahead, 1 cm right
+		const Result close = Project(Cam(), 5, 1, 0, kW, kH, kMargin); // 5 cm ahead, 1 cm right
 		CHECK(close.inFront);
 		const Result onPlane = Project(Cam(), 0.5, 100, 0, kW, kH, kMargin); // closer than the near plane, to the right
 		CHECK(!onPlane.inFront && !onPlane.onScreen && Near(onPlane.arrowRad, 0.0) && Near(onPlane.x, kW - kMargin));
-		const Result atCamera = Project(Cam(), 0, 0, 0, kW, kH, kMargin);  // on the camera itself
+		const Result atCamera = Project(Cam(), 0, 0, 0, kW, kH, kMargin); // on the camera itself
 		CHECK(atCamera.valid && !atCamera.inFront && !atCamera.onScreen);
 		CHECK(std::isfinite(atCamera.x) && std::isfinite(atCamera.y));
 	}
@@ -139,13 +152,13 @@ int main()
 	// right == up == depth/2 lands a quarter in from the right edge, and
 	// aspect/4 of the height from the top.
 	{
-		const float widths[] = { 2560.0f, 1440.0f, 1920.0f };
-		const float heights[] = { 1080.0f, 1080.0f, 1440.0f };   // 21:9, 4:3, 4:3 wide
+		const float widths[]  = { 2560.0f, 1440.0f, 1920.0f };
+		const float heights[] = { 1080.0f, 1080.0f, 1440.0f }; // 21:9, 4:3, 4:3 wide
 		for (int i = 0; i < 3; ++i)
 		{
-			const double aspect = static_cast<double>(widths[i]) / heights[i];
-			const double halfVert = 1.0 / aspect;               // tan of the vertical half angle at 90 deg horizontal
-			const Result r = Project(Cam(), 1000, 500, 1000 * halfVert * 0.5, widths[i], heights[i], 0.0f);
+			const double aspect   = static_cast<double>(widths[i]) / heights[i];
+			const double halfVert = 1.0 / aspect; // tan of the vertical half angle at 90 deg horizontal
+			const Result r        = Project(Cam(), 1000, 500, 1000 * halfVert * 0.5, widths[i], heights[i], 0.0f);
 			CHECK(r.onScreen);
 			CHECK(Near(r.x, widths[i] * 0.75));
 			CHECK(Near(r.y, heights[i] * 0.25));
@@ -153,12 +166,12 @@ int main()
 		// The same world point, above the centre, is higher up on the wide screen.
 		const Result wide = Project(Cam(), 1000, 0, 200, 2560.0f, 1080.0f, 0.0f);
 		const Result tall = Project(Cam(), 1000, 0, 200, 1440.0f, 1080.0f, 0.0f);
-		CHECK(wide.y < tall.y && wide.y < 540.0f);   // the wide screen's vertical field is narrower: nearer the top edge
+		CHECK(wide.y < tall.y && wide.y < 540.0f); // the wide screen's vertical field is narrower: nearer the top edge
 	}
 
 	// A narrower field of view pushes a point outward.
 	{
-		const Result wide = Project(Cam(0, 0, 0, 90.0), 1000, 200, 0, kW, kH, 0.0f);
+		const Result wide   = Project(Cam(0, 0, 0, 90.0), 1000, 200, 0, kW, kH, 0.0f);
 		const Result narrow = Project(Cam(0, 0, 0, 60.0), 1000, 200, 0, kW, kH, 0.0f);
 		CHECK(narrow.x > wide.x);
 	}
@@ -172,10 +185,9 @@ int main()
 
 	// ---- The locator -------------------------------------------------------------------
 	const Metrics met = MetricsFor(16.0f);
-	const float lw = 40.0f, lh = 16.0f;   // a distance label's size
-	auto Inside = [](const Layout& l, float w, float h) {
-		return l.minX >= -0.001f && l.minY >= -0.001f && l.maxX <= w + 0.001f && l.maxY <= h + 0.001f;
-	};
+	const float   lw = 40.0f, lh = 16.0f; // a distance label's size
+	auto          Inside = [](const Layout& l, float w, float h)
+	{ return l.minX >= -0.001f && l.minY >= -0.001f && l.maxX <= w + 0.001f && l.maxY <= h + 0.001f; };
 
 	// Sizes come from the font size: they scale with it and nothing is fixed in pixels.
 	{
@@ -194,13 +206,13 @@ int main()
 		CHECK(ClampTrackerPercent(49) == 50 && ClampTrackerPercent(0) == 50 && ClampTrackerPercent(-30) == 50);
 		CHECK(ClampTrackerPercent(201) == 200 && ClampTrackerPercent(100000) == 200);
 		CHECK(Near(TrackerScale(100), 1.0) && Near(TrackerScale(50), 0.5) && Near(TrackerScale(200), 2.0));
-		CHECK(Near(TrackerScale(10), 0.5) && Near(TrackerScale(999), 2.0));       // out of range: clamped
+		CHECK(Near(TrackerScale(10), 0.5) && Near(TrackerScale(999), 2.0)); // out of range: clamped
 		CHECK(kTrackerPercentDefault == 100);
 
 		// The label's font size is part of the metrics, so the text scales with the icon and arrow.
 		CHECK(Near(met.fontSize, 16.0) && Near(MetricsFor(0.0f).fontSize, 0.0));
 		const Metrics half = MetricsFor(16.0f * TrackerScale(50));
-		const Metrics dbl = MetricsFor(16.0f * TrackerScale(200));
+		const Metrics dbl  = MetricsFor(16.0f * TrackerScale(200));
 		CHECK(Near(half.fontSize, 8.0) && Near(dbl.fontSize, 32.0));
 		CHECK(Near(half.iconRadius, met.iconRadius * 0.5) && Near(dbl.iconRadius, met.iconRadius * 2.0));
 		CHECK(Near(half.arrowLen, met.arrowLen * 0.5) && Near(dbl.arrowLen, met.arrowLen * 2.0));
@@ -210,15 +222,15 @@ int main()
 	// On screen: the tip is on the target, the arrow points down, the label is above the arrow
 	// and the icon above the label, all on one vertical line.
 	{
-		const Layout l = Locate(Cam(), 1000, 200, -100, kW, kH, met, lw, lh);   // right of and below the centre
+		const Layout l = Locate(Cam(), 1000, 200, -100, kW, kH, met, lw, lh); // right of and below the centre
 		const Result p = Project(Cam(), 1000, 200, -100, kW, kH, met.edge);
 		CHECK(l.valid && l.atTarget && p.onScreen);
 		CHECK(Near(l.tipX, p.x) && Near(l.tipY, p.y));
 		CHECK(Near(l.dirX, 0.0) && Near(l.dirY, 1.0));
 		CHECK(Near(l.baseX, l.tipX) && Near(l.baseY, l.tipY - met.arrowLen));
 		CHECK(Near(l.labelX, l.tipX) && Near(l.iconX, l.tipX));
-		CHECK(Near(l.labelY, l.tipY - met.arrowLen - met.gap - lh * 0.5));                   // label sits above the arrow
-		CHECK(Near(l.iconY, l.labelY - lh * 0.5 - met.gap - met.iconRadius));                // icon above the label
+		CHECK(Near(l.labelY, l.tipY - met.arrowLen - met.gap - lh * 0.5));    // label sits above the arrow
+		CHECK(Near(l.iconY, l.labelY - lh * 0.5 - met.gap - met.iconRadius)); // icon above the label
 		CHECK(l.iconY < l.labelY && l.labelY < l.baseY && l.baseY < l.tipY);
 		CHECK(Inside(l, kW, kH));
 	}
@@ -233,8 +245,8 @@ int main()
 	// On screen, but too near the top for the group above it: it is placed at the edge instead,
 	// the arrow pointing up toward the target.
 	{
-		const Layout l = Locate(Cam(), 1000, 0, 450, kW, kH, met, lw, lh);     // about 108 px from the top: room for the group
-		const Layout high = Locate(Cam(), 1000, 0, 520, kW, kH, met, lw, lh);   // about 41 px from the top: inside, but no room above
+		const Layout l    = Locate(Cam(), 1000, 0, 450, kW, kH, met, lw, lh); // about 108 px from the top: room for the group
+		const Layout high = Locate(Cam(), 1000, 0, 520, kW, kH, met, lw, lh); // about 41 px from the top: inside, but no room above
 		CHECK(l.valid && l.atTarget);
 		CHECK(high.valid && !high.atTarget && Inside(high, kW, kH));
 		CHECK(high.dirY < -0.9f && high.iconY > high.tipY);
@@ -243,12 +255,16 @@ int main()
 	// Off screen, each edge: the tip is on the inset edge, the arrow points out, the label and
 	// the icon follow toward the centre, the group is inside the screen.
 	{
-		struct Case { double ty, tz; double dx, dy; };
+		struct Case
+		{
+			double ty, tz;
+			double dx, dy;
+		};
 		const Case cases[] = {
-			{  3000,     0,  1.0,  0.0 },   // right
-			{ -3000,     0, -1.0,  0.0 },   // left
-			{     0,  3000,  0.0, -1.0 },   // above
-			{     0, -3000,  0.0,  1.0 },   // below
+			{ 3000, 0, 1.0, 0.0 },   // right
+			{ -3000, 0, -1.0, 0.0 }, // left
+			{ 0, 3000, 0.0, -1.0 },  // above
+			{ 0, -3000, 0.0, 1.0 },  // below
 		};
 		for (const Case& c : cases)
 		{
@@ -257,9 +273,9 @@ int main()
 			CHECK(Near(l.dirX, c.dx) && Near(l.dirY, c.dy));
 			CHECK(Inside(l, kW, kH));
 			// Walking from the tip along the opposite of the arrow: base, label, icon.
-			const double sBase = (l.tipX - l.baseX) * l.dirX + (l.tipY - l.baseY) * l.dirY;
+			const double sBase  = (l.tipX - l.baseX) * l.dirX + (l.tipY - l.baseY) * l.dirY;
 			const double sLabel = (l.tipX - l.labelX) * l.dirX + (l.tipY - l.labelY) * l.dirY;
-			const double sIcon = (l.tipX - l.iconX) * l.dirX + (l.tipY - l.iconY) * l.dirY;
+			const double sIcon  = (l.tipX - l.iconX) * l.dirX + (l.tipY - l.iconY) * l.dirY;
 			CHECK(Near(sBase, met.arrowLen) && sLabel > sBase && sIcon > sLabel);
 		}
 		const Layout right = Locate(Cam(), 1000, 3000, 0, kW, kH, met, lw, lh);
@@ -279,7 +295,7 @@ int main()
 				const Layout l = Locate(Cam(), 1000, ty, tz, kW, kH, met, lw, lh);
 				CHECK(l.valid && !l.atTarget && Inside(l, kW, kH));
 				CHECK((ty > 0) == (l.dirX > 0.0f) && (tz > 0) == (l.dirY < 0.0f));
-				const double cross = (l.tipX - kW * 0.5) * l.dirY - (l.tipY - kH * 0.5) * l.dirX;   // the tip is on the ray from the centre
+				const double cross = (l.tipX - kW * 0.5) * l.dirY - (l.tipY - kH * 0.5) * l.dirX; // the tip is on the ray from the centre
 				CHECK(std::fabs(cross) < 1.0);
 			}
 	}
@@ -297,7 +313,7 @@ int main()
 	// The group is inside the screen for every direction, a few screens and label sizes, and the
 	// camera sitting on the target.
 	{
-		const float sizes[][2] = { { 1920, 1080 }, { 1280, 720 }, { 800, 600 }, { 2560, 1080 } };
+		const float sizes[][2]  = { { 1920, 1080 }, { 1280, 720 }, { 800, 600 }, { 2560, 1080 } };
 		const float labels[][2] = { { 0, 0 }, { 40, 16 }, { 72, 16 } };
 		for (const auto& sz : sizes)
 			for (const auto& lb : labels)
@@ -324,20 +340,33 @@ int main()
 	// Distance text.
 	{
 		char b[32];
-		FormatDistance(85.0f, b, sizeof b);     CHECK(std::string(b) == "85 m");
-		FormatDistance(0.0f, b, sizeof b);      CHECK(std::string(b) == "0 m");
-		FormatDistance(84.6f, b, sizeof b);     CHECK(std::string(b) == "85 m");
-		FormatDistance(999.0f, b, sizeof b);    CHECK(std::string(b) == "999 m");
-		FormatDistance(999.6f, b, sizeof b);    CHECK(std::string(b) == "1.0 km");   // never "1000 m"
-		FormatDistance(1000.0f, b, sizeof b);   CHECK(std::string(b) == "1.0 km");
-		FormatDistance(1234.0f, b, sizeof b);   CHECK(std::string(b) == "1.2 km");
-		FormatDistance(9940.0f, b, sizeof b);   CHECK(std::string(b) == "9.9 km");
-		FormatDistance(9960.0f, b, sizeof b);   CHECK(std::string(b) == "10 km");
-		FormatDistance(12500.0f, b, sizeof b);  CHECK(std::string(b) == "13 km");
-		FormatDistance(-1.0f, b, sizeof b);     CHECK(b[0] == '\0');
-		FormatDistance(std::nanf(""), b, sizeof b); CHECK(b[0] == '\0');
+		FormatDistance(85.0f, b, sizeof b);
+		CHECK(std::string(b) == "85 m");
+		FormatDistance(0.0f, b, sizeof b);
+		CHECK(std::string(b) == "0 m");
+		FormatDistance(84.6f, b, sizeof b);
+		CHECK(std::string(b) == "85 m");
+		FormatDistance(999.0f, b, sizeof b);
+		CHECK(std::string(b) == "999 m");
+		FormatDistance(999.6f, b, sizeof b);
+		CHECK(std::string(b) == "1.0 km"); // never "1000 m"
+		FormatDistance(1000.0f, b, sizeof b);
+		CHECK(std::string(b) == "1.0 km");
+		FormatDistance(1234.0f, b, sizeof b);
+		CHECK(std::string(b) == "1.2 km");
+		FormatDistance(9940.0f, b, sizeof b);
+		CHECK(std::string(b) == "9.9 km");
+		FormatDistance(9960.0f, b, sizeof b);
+		CHECK(std::string(b) == "10 km");
+		FormatDistance(12500.0f, b, sizeof b);
+		CHECK(std::string(b) == "13 km");
+		FormatDistance(-1.0f, b, sizeof b);
+		CHECK(b[0] == '\0');
+		FormatDistance(std::nanf(""), b, sizeof b);
+		CHECK(b[0] == '\0');
 		char tiny[4];
-		FormatDistance(123456.0f, tiny, sizeof tiny);   CHECK(tiny[3] == '\0');   // truncated, never overrun
+		FormatDistance(123456.0f, tiny, sizeof tiny);
+		CHECK(tiny[3] == '\0'); // truncated, never overrun
 	}
 
 	// The fallback letter.
@@ -346,7 +375,7 @@ int main()
 		CHECK(FirstLetter("Cave") == "C");
 		CHECK(FirstLetter("7 base") == "7");
 		CHECK(FirstLetter("").empty() && FirstLetter(" x").empty());
-		CHECK(FirstLetter("\xC3\x89t\xC3\xA9") == "\xC3\x89");   // a two-byte character comes whole
+		CHECK(FirstLetter("\xC3\x89t\xC3\xA9") == "\xC3\x89"); // a two-byte character comes whole
 	}
 
 	// Which arrows a target gets.
@@ -354,25 +383,43 @@ int main()
 		using GoToItemState::ItemView;
 		using GoToItemState::PickView;
 		using GoToItemState::SourceView;
-		struct Arrow { double x, y, z; float meters; };
-		auto arrows = [](const ItemView& item) {
+		struct Arrow
+		{
+			double x, y, z;
+			float  meters;
+		};
+		auto arrows = [](const ItemView& item)
+		{
 			std::vector<Arrow> out;
 			GoToItemPins::ForEachArrow(item, [&](double x, double y, double z, float m) { out.push_back({ x, y, z, m }); });
 			return out;
 		};
-		auto source = [](uint64_t key, double x, uint32_t flags, float meters) {
+		auto source = [](uint64_t key, double x, uint32_t flags, float meters)
+		{
 			SourceView s;
-			s.key = key; s.x = x; s.y = x * 2; s.z = x * 3; s.flags = flags; s.distanceMeters = meters;
+			s.key            = key;
+			s.x              = x;
+			s.y              = x * 2;
+			s.z              = x * 3;
+			s.flags          = flags;
+			s.distanceMeters = meters;
 			return s;
 		};
-		auto pick = [](uint64_t key, double x, bool located, bool listed, float meters) {
+		auto pick = [](uint64_t key, double x, bool located, bool listed, float meters)
+		{
 			PickView p;
-			p.key = key; p.x = x; p.y = x * 2; p.z = x * 3; p.located = located; p.listed = listed; p.distanceMeters = meters;
+			p.key            = key;
+			p.x              = x;
+			p.y              = x * 2;
+			p.z              = x * 3;
+			p.located        = located;
+			p.listed         = listed;
+			p.distanceMeters = meters;
 			return p;
 		};
 
 		ItemView item;
-		CHECK(arrows(item).empty());   // nothing known: no arrow
+		CHECK(arrows(item).empty()); // nothing known: no arrow
 
 		// Nearest mode: one arrow, at the nearest source (the first).
 		item.sources = { source(1, 10, GOTO_SOURCE_NEAREST, 5.0f), source(2, 20, 0, 9.0f), source(3, 30, 0, 12.0f) };
@@ -400,7 +447,7 @@ int main()
 		// A pick with no position yet has no arrow; with no other located pick the nearest shows.
 		ItemView bare;
 		bare.sources = { source(1, 10, GOTO_SOURCE_NEAREST, 5.0f), source(2, 20, 0, 9.0f), source(3, 30, 0, 12.0f) };
-		bare.picks = { pick(77, 0, false, false, -1.0f) };
+		bare.picks   = { pick(77, 0, false, false, -1.0f) };
 		{
 			const std::vector<Arrow> a = arrows(bare);
 			CHECK(a.size() == 1 && Near(a[0].x, 10));
@@ -429,8 +476,13 @@ int main()
 
 		// Which style each location gets on the map.
 		using GoToItemPins::MarkStyle;
-		struct Mark { double x; MarkStyle style; };
-		auto marks = [](const ItemView& v) {
+		struct Mark
+		{
+			double    x;
+			MarkStyle style;
+		};
+		auto marks = [](const ItemView& v)
+		{
 			std::vector<Mark> out;
 			GoToItemPins::ForEachMark(v, [&](double x, double, MarkStyle s) { out.push_back({ x, s }); });
 			return out;
@@ -474,7 +526,7 @@ int main()
 		// A pick with no position makes no mark and leaves the nearest in its style.
 		ItemView unplaced;
 		unplaced.sources = { source(1, 10, GOTO_SOURCE_NEAREST, 5.0f), source(2, 20, 0, 9.0f) };
-		unplaced.picks = { pick(77, 0, false, false, -1.0f) };
+		unplaced.picks   = { pick(77, 0, false, false, -1.0f) };
 		{
 			const std::vector<Mark> m = marks(unplaced);
 			CHECK(m.size() == 2 && m[0].style == MarkStyle::Nearest && m[1].style == MarkStyle::Plain);

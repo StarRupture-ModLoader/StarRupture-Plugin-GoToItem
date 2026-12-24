@@ -23,8 +23,8 @@ namespace GoToItemWindowView
 {
 	// The kinds a row or a tracked target can have. The values are the API's GOTO_KIND_*.
 	constexpr uint32_t kKindItem = 0;
-	constexpr uint32_t kKindMap = 1;
-	constexpr uint32_t kKindOre = 2;
+	constexpr uint32_t kKindMap  = 1;
+	constexpr uint32_t kKindOre  = 2;
 
 	// One thing that can be tracked: an item, a kind of map entry or a kind of ore.
 	struct BrowseRow
@@ -32,12 +32,12 @@ namespace GoToItemWindowView
 		uint32_t    kind = kKindItem;
 		std::string key;
 		std::string name;
-		std::string lowerName;     // name in lower case, for the filter
-		std::string hint;          // dim text after the name; empty for an item
-		std::string lowerHint;     // hint in lower case, for the filter
-		uint32_t    iconId = 0;    // 0 = none
-		float       nearestMeters = -1.0f;   // < 0 = no location known yet
-		bool        tracked = false;
+		std::string lowerName;             // name in lower case, for the filter
+		std::string hint;                  // dim text after the name; empty for an item
+		std::string lowerHint;             // hint in lower case, for the filter
+		uint32_t    iconId        = 0;     // 0 = none
+		float       nearestMeters = -1.0f; // < 0 = no location known yet
+		bool        tracked       = false;
 	};
 
 	struct SourceRow
@@ -45,48 +45,48 @@ namespace GoToItemWindowView
 		uint64_t    key = 0;
 		std::string name;
 		float       distanceMeters = -1.0f;
-		bool        picked = false;          // ticked: this location has its own tracker
+		bool        picked         = false; // ticked: this location has its own tracker
 	};
 
 	struct TrackedRow
 	{
-		uint32_t    kind = kKindItem;
-		std::string key;
-		std::string name;
-		uint32_t    iconId = 0;
-		uint32_t    colorRgba = 0;           // 0xAARRGGBB
-		std::vector<SourceRow> sources;      // nearest first, then picks that are out of the list; none picked = nearest mode
+		uint32_t               kind = kKindItem;
+		std::string            key;
+		std::string            name;
+		uint32_t               iconId    = 0;
+		uint32_t               colorRgba = 0; // 0xAARRGGBB
+		std::vector<SourceRow> sources;       // nearest first, then picks that are out of the list; none picked = nearest mode
 	};
 
 	struct Model
 	{
-		bool                    apiThere = true;      // the plugin's API answered
-		bool                    off = false;          // GoToItem is turned off right now
-		bool                    catalogUnavailable = false;   // the item list cannot be built on this game build
-		bool                    serverNeedsGti = false;       // a client's server never answered: it has no Go to Item
-		uint32_t                maxTracked = 64;
-		std::string             capMessage;           // the tooltip on a tick that cannot be ticked at the cap
-		uint32_t                rowsVersion = 0;      // changes whenever `rows` is replaced
-		std::vector<BrowseRow>  rows;                 // map entries, then ore, then items, each by name
-		std::vector<TrackedRow> tracked;              // in tracking order
+		bool                    apiThere           = true;  // the plugin's API answered
+		bool                    off                = false; // GoToItem is turned off right now
+		bool                    catalogUnavailable = false; // the item list cannot be built on this game build
+		bool                    serverNeedsGti     = false; // a client's server never answered: it has no Go to Item
+		uint32_t                maxTracked         = 64;
+		std::string             capMessage;      // the tooltip on a tick that cannot be ticked at the cap
+		uint32_t                rowsVersion = 0; // changes whenever `rows` is replaced
+		std::vector<BrowseRow>  rows;            // map entries, then ore, then items, each by name
+		std::vector<TrackedRow> tracked;         // in tracking order
 	};
 
 	// What the window keeps between frames.
 	struct State
 	{
 		GoToItemSearchList::State list;      // the filter text and the highlight
-		std::string pickerKey;               // the tracked target whose location list is open
-		uint32_t    pickerKind = kKindItem;
-		std::string status;                  // why the last click did nothing; cleared when the filter text changes
-		bool        untrackAll = false;      // Yes was clicked in the Untrack all popup; the window clears it once it has untracked the rows
-		bool        closeConfirm = false;    // the window was closed: the Untrack all popup, if still open, closes on the next draw
+		std::string               pickerKey; // the tracked target whose location list is open
+		uint32_t                  pickerKind = kKindItem;
+		std::string               status; // why the last click did nothing; cleared when the filter text changes
+		bool untrackAll   = false;        // Yes was clicked in the Untrack all popup; the window clears it once it has untracked the rows
+		bool closeConfirm = false;        // the window was closed: the Untrack all popup, if still open, closes on the next draw
 
 		// The rows that match the filter, as indexes into Model::rows. Rebuilt
 		// only when the rows or the filter text change.
 		std::vector<uint32_t> matches;
-		uint32_t    matchesVersion = 0;
-		bool        matchesValid = false;
-		std::string matchesFilter;
+		uint32_t              matchesVersion = 0;
+		bool                  matchesValid   = false;
+		std::string           matchesFilter;
 
 		// The locations of the target being drawn, in the form the drawer takes. Kept
 		// here so a frame allocates nothing once it has grown.
@@ -99,8 +99,8 @@ namespace GoToItemWindowView
 	// The window's width at the baseline font size, and the narrowest the player can
 	// make it. Both scale with the font, like the rest of the window.
 	constexpr float kBaselineFontSize = 15.0f;
-	constexpr float kDefaultWidth = 520.0f;
-	constexpr float kMinWidth = 400.0f;
+	constexpr float kDefaultWidth     = 520.0f;
+	constexpr float kMinWidth         = 400.0f;
 
 	// The width to give the window: the width the player left it at (savedBase, at
 	// the baseline font; 0 = none yet) or the default, scaled to the current font,
@@ -108,7 +108,7 @@ namespace GoToItemWindowView
 	inline float WindowWidth(float savedBase, float fontScale, float displayWidth)
 	{
 		const float width = (savedBase > 0.0f ? savedBase : kDefaultWidth) * fontScale;
-		const float most = (std::max)(kMinWidth * fontScale, displayWidth);
+		const float most  = (std::max)(kMinWidth * fontScale, displayWidth);
 		return (std::min)((std::max)(width, kMinWidth * fontScale), most);
 	}
 
@@ -158,30 +158,27 @@ namespace GoToItemWindowView
 	// bottom edge.
 	struct HeightFit
 	{
-		float height = 0.0f;       // the window's height when the last fit ended
-		float content = -1.0f;     // the content's height at the end of the last frame
-		int   fitFrames = 2;       // frames still to ask for a fit
-		float userBase = 0.0f;     // the height the player gave the window, at the baseline font (0 = none yet)
-		bool  autoHeight = false;  // the window fits its content whatever height the player gave it
-		float room = (std::numeric_limits<float>::max)();   // the space below the window's top; the auto height stays within it
+		float height     = 0.0f;  // the window's height when the last fit ended
+		float content    = -1.0f; // the content's height at the end of the last frame
+		int   fitFrames  = 2;     // frames still to ask for a fit
+		float userBase   = 0.0f;  // the height the player gave the window, at the baseline font (0 = none yet)
+		bool  autoHeight = false; // the window fits its content whatever height the player gave it
+		float room       = (std::numeric_limits<float>::max)(); // the space below the window's top; the auto height stays within it
 
 		// Turns auto height on or off. A change makes the next frames fit again, so the
 		// window takes its new height at once.
 		void SetAutoHeight(bool on)
 		{
-			if (autoHeight == on)
-				return;
+			if (autoHeight == on) return;
 			autoHeight = on;
-			content = -1.0f;
-			fitFrames = 2;
+			content    = -1.0f;
+			fitFrames  = 2;
 		}
 
 		float Hint(float fontScale, float displayHeight) const
 		{
-			if (userBase > 0.0f && !autoHeight)
-				return WindowHeight(userBase, fontScale, displayHeight);
-			if (fitFrames > 0)
-				return 0.0f;
+			if (userBase > 0.0f && !autoHeight) return WindowHeight(userBase, fontScale, displayHeight);
+			if (fitFrames > 0) return 0.0f;
 			return autoHeight ? (std::min)(height, (std::max)(room, kMinHeight * fontScale)) : height;
 		}
 
@@ -191,26 +188,23 @@ namespace GoToItemWindowView
 		void EndFrame(float contentBottom, float windowHeight, float roomBelow = (std::numeric_limits<float>::max)())
 		{
 			room = roomBelow;
-			if (userBase > 0.0f && !autoHeight)
-				return;
+			if (userBase > 0.0f && !autoHeight) return;
 			const bool fitted = fitFrames > 0;
 			if (std::fabs(contentBottom - content) >= 0.5f)
 			{
-				content = contentBottom;
+				content   = contentBottom;
 				fitFrames = 2;
 			}
 			else if (fitted)
 				--fitFrames;
-			if (fitted)
-				height = windowHeight;
+			if (fitted) height = windowHeight;
 		}
 
 		// Keeps the player's height within the room below the window's top, so the bottom
 		// edge and the grip are on screen when the window opens. A height that fits is kept.
 		void LimitTo(float roomBelow, float fontScale)
 		{
-			if (userBase > 0.0f)
-				userBase = (std::min)(userBase, (std::max)(roomBelow / fontScale, kMinHeight));
+			if (userBase > 0.0f) userBase = (std::min)(userBase, (std::max)(roomBelow / fontScale, kMinHeight));
 		}
 
 		// A drag on the window's bottom edge: the mouse is down and the window is not the
@@ -220,8 +214,7 @@ namespace GoToItemWindowView
 		// Returns true when the drag moved the height.
 		bool Drag(float hintUsed, float windowHeight, bool mouseDown, float fontScale)
 		{
-			if (autoHeight || !mouseDown || hintUsed <= 0.0f || std::fabs(windowHeight - hintUsed) < 1.0f)
-				return false;
+			if (autoHeight || !mouseDown || hintUsed <= 0.0f || std::fabs(windowHeight - hintUsed) < 1.0f) return false;
 			userBase = windowHeight / fontScale;
 			return true;
 		}
@@ -234,7 +227,7 @@ namespace GoToItemWindowView
 	// asks for, or 0 when there is no drag.
 	struct WidthGrip
 	{
-		bool  active = false;
+		bool  active     = false;
 		float startWidth = 0.0f;
 
 		float Update(bool held, float dragDx, float windowWidth)
@@ -246,7 +239,7 @@ namespace GoToItemWindowView
 			}
 			if (!active)
 			{
-				active = true;
+				active     = true;
 				startWidth = windowWidth;
 			}
 			return startWidth + dragDx;
@@ -274,14 +267,14 @@ namespace GoToItemWindowView
 	// has no Go to Item. Only tracked items: the server answers for those alone, and a
 	// map target or ore is read on the client itself.
 	constexpr const char* kServerNeedsText = "Server needs Go to Item";
-	inline bool ServerNeedsNote(const Model& model, uint32_t kind, bool tracked, bool hasLocation)
+	inline bool           ServerNeedsNote(const Model& model, uint32_t kind, bool tracked, bool hasLocation)
 	{
 		return model.serverNeedsGti && kind == kKindItem && tracked && !hasLocation;
 	}
 
 	// GOTO_SOURCE_SELECTED in the API's source flags: the source is a pick.
 	constexpr uint32_t kSourceSelectedFlag = 1u << 1;
-	inline bool IsPicked(uint32_t sourceFlags)
+	inline bool        IsPicked(uint32_t sourceFlags)
 	{
 		return (sourceFlags & kSourceSelectedFlag) != 0;
 	}
@@ -291,8 +284,7 @@ namespace GoToItemWindowView
 	{
 		uint32_t n = 0;
 		for (const SourceRow& s : item.sources)
-			if (s.picked)
-				++n;
+			if (s.picked) ++n;
 		return n;
 	}
 

@@ -34,7 +34,7 @@ namespace GoToItemRecipes
 
 		constexpr int kBuildingsPerTick = 4;
 
-		using CollectionList = std::vector<SDK::UCrItemRecipeCollection*>;
+		using CollectionList      = std::vector<SDK::UCrItemRecipeCollection*>;
 		using LinkedCollectionMap = std::unordered_map<SDK::UCrItemRecipeCollection*, CollectionList>;
 
 		std::vector<GoToItemCatalog::AssetName> g_queue;
@@ -42,12 +42,12 @@ namespace GoToItemRecipes
 		std::vector<Crafter>                    g_crafters;
 		// Set when a game struct or function is not what this reads: the scan ends and
 		// offers no text, the same as the group being off.
-		bool                                    g_rejected = false;
+		bool g_rejected = false;
 
 		// Kept after the scan, for the sources part: it names a machine by the recipe
 		// it crafted. Plain strings, so nothing in it can go stale.
-		std::mutex                                           g_stationMutex;
-		std::unordered_map<std::string, std::string>         g_stationOfRecipe;
+		std::mutex                                   g_stationMutex;
+		std::unordered_map<std::string, std::string> g_stationOfRecipe;
 
 		bool LooksBroken(const std::string& text)
 		{
@@ -63,8 +63,7 @@ namespace GoToItemRecipes
 
 		void Reject(const char* what)
 		{
-			if (!g_rejected)
-				LOG_WARN("GoToItemRecipes: %s does not match the running game; no station text.", what);
+			if (!g_rejected) LOG_WARN("GoToItemRecipes: %s does not match the running game; no station text.", what);
 			g_rejected = true;
 		}
 
@@ -77,47 +76,45 @@ namespace GoToItemRecipes
 		{
 			LinkedCollectionMap result;
 
-			IPluginHooks* hooks = GetHooks();
+			IPluginHooks*        hooks  = GetHooks();
 			IPluginObjectWalker* walker = hooks ? hooks->ObjectWalker : nullptr;
-			if (!walker || !walker->IsReady())
-				return result;
+			if (!walker || !walker->IsReady()) return result;
 
-			constexpr int kMaxSubsystems = 8;
+			constexpr int    kMaxSubsystems = 8;
 			PluginObjectInfo infos[kMaxSubsystems]{};
-			int total = walker->FindObjectsByClassNameInto("CrItemRecipeCollectionSubsystem", PluginObjectLookup_InstanceOnly, infos, kMaxSubsystems);
-			total = (std::min)(total, kMaxSubsystems);
+			int total = walker->FindObjectsByClassNameInto("CrItemRecipeCollectionSubsystem", PluginObjectLookup_InstanceOnly, infos,
+			                                               kMaxSubsystems);
+			total     = (std::min)(total, kMaxSubsystems);
 
 			for (int i = 0; i < total; ++i)
 			{
 				auto* subsystem = reinterpret_cast<SDK::UCrItemRecipeCollectionSubsystem*>(infos[i].object);
 				auto* linkedMap = subsystem ? Rows::LinkedCollections.In(subsystem) : nullptr;
-				if (!linkedMap)
-					continue;
+				if (!linkedMap) continue;
 				try
 				{
 					// The key is a pointer; the value is a struct of one TArray, so it
 					// aligns as a TArray does.
-					const PluginMap::ScriptMapView map(linkedMap, PluginMap::MapLayout(
-						sizeof(void*), alignof(void*),
-						Rows::NestedCollectionsSize.resolvedSize, alignof(SDK::TArray<uint8_t>)));
+					const PluginMap::ScriptMapView map(linkedMap, PluginMap::MapLayout(sizeof(void*), alignof(void*),
+					                                                                   Rows::NestedCollectionsSize.resolvedSize,
+					                                                                   alignof(SDK::TArray<uint8_t>)));
 					if (!map)
 					{
 						Reject("LinkedCollections");
 						return LinkedCollectionMap();
 					}
-					map.ForEach([&](uint8_t* key, uint8_t* value)
-					{
-						auto* base = *reinterpret_cast<SDK::UCrItemRecipeCollection**>(key);
-						const auto* extras = base ? Rows::LinkedList.In(value) : nullptr;
-						if (!extras)
-							return;
-						CollectionList& linked = result[base];
-						for (SDK::UCrItemRecipeCollection* extra : *extras)
+					map.ForEach(
+						[&](uint8_t* key, uint8_t* value)
 						{
-							if (extra && std::find(linked.begin(), linked.end(), extra) == linked.end())
-								linked.push_back(extra);
-						}
-					});
+							auto*       base   = *reinterpret_cast<SDK::UCrItemRecipeCollection**>(key);
+							const auto* extras = base ? Rows::LinkedList.In(value) : nullptr;
+							if (!extras) return;
+							CollectionList& linked = result[base];
+							for (SDK::UCrItemRecipeCollection* extra : *extras)
+							{
+								if (extra && std::find(linked.begin(), linked.end(), extra) == linked.end()) linked.push_back(extra);
+							}
+						});
 				}
 				catch (...)
 				{
@@ -131,17 +128,16 @@ namespace GoToItemRecipes
 		SDK::UCrItemRecipeCollection* FindBuildingCollection(SDK::UCrBuildingData* building, bool& loadedPackage)
 		{
 			const auto* entityType = Rows::EntityType.In(building);
-			if (!entityType)
-				return nullptr;
+			if (!entityType) return nullptr;
 
-			SDK::UMassEntityConfigAsset* config = GoToItemFields::ValueOr<SDK::UMassEntityConfigAsset*>(Rows::EntityConfigPtr, entityType, nullptr);
+			SDK::UMassEntityConfigAsset* config =
+				GoToItemFields::ValueOr<SDK::UMassEntityConfigAsset*>(Rows::EntityConfigPtr, entityType, nullptr);
 			const auto* configRef = Rows::EntityConfigRef.In(entityType);
-			if (!config && configRef)
-				config = configRef->Get();
+			if (!config && configRef) config = configRef->Get();
 			if (!config && configRef)
 			{
 				const auto& path = configRef->ObjectID.AssetPath;
-				config = static_cast<SDK::UMassEntityConfigAsset*>(GoToItemCatalog::LoadAsset(
+				config           = static_cast<SDK::UMassEntityConfigAsset*>(GoToItemCatalog::LoadAsset(
 					path.PackageName.GetRawString(), path.AssetName.ToString(), SDK::UMassEntityConfigAsset::StaticClass(), loadedPackage));
 			}
 
@@ -168,16 +164,14 @@ namespace GoToItemRecipes
 			using Type = decltype(SDK::UCrBuildingData::Type);
 			switch (GoToItemFields::ValueOr<Type>(Rows::BuildingType, building, static_cast<Type>(0xFF)))
 			{
-			case SDK::ECrBuildingType::Habitat:
-			case SDK::ECrBuildingType::Power:
-			case SDK::ECrBuildingType::Transport:
-			case SDK::ECrBuildingType::Defensive:
-			case SDK::ECrBuildingType::CustomBuilding:
-			case SDK::ECrBuildingType::TemperatureManagement:
-			case SDK::ECrBuildingType::Test:
-				return true;
-			default:
-				return false;
+				case SDK::ECrBuildingType::Habitat:
+				case SDK::ECrBuildingType::Power:
+				case SDK::ECrBuildingType::Transport:
+				case SDK::ECrBuildingType::Defensive:
+				case SDK::ECrBuildingType::CustomBuilding:
+				case SDK::ECrBuildingType::TemperatureManagement:
+				case SDK::ECrBuildingType::Test: return true;
+				default: return false;
 			}
 		}
 
@@ -186,54 +180,50 @@ namespace GoToItemRecipes
 		void ReadBuilding(SDK::UCrBuildingData* building, const LinkedCollectionMap& linked, bool& loadedPackage)
 		{
 			SDK::UCrItemRecipeCollection* collection = nullptr;
-			try { collection = FindBuildingCollection(building, loadedPackage); }
-			catch (...) { return; }
-			if (!collection)
+			try
+			{
+				collection = FindBuildingCollection(building, loadedPackage);
+			}
+			catch (...)
+			{
 				return;
+			}
+			if (!collection) return;
 
 			Crafter crafter;
 			crafter.assetName = building->GetName();
 			if (const SDK::FText* name = Rows::BuildingName.In(building))
 				crafter.displayName = SDK::UKismetTextLibrary::Conv_TextToString(*name).ToString();
-			if (crafter.displayName.empty() || LooksBroken(crafter.displayName))
-				crafter.displayName = crafter.assetName;
+			if (crafter.displayName.empty() || LooksBroken(crafter.displayName)) crafter.displayName = crafter.assetName;
 
 			CollectionList sources;
-			if (auto it = linked.find(collection); it != linked.end())
-				sources = it->second;
+			if (auto it = linked.find(collection); it != linked.end()) sources = it->second;
 			sources.push_back(collection);
 
 			std::unordered_set<SDK::UCrItemRecipeData*> seen;
 			for (SDK::UCrItemRecipeCollection* source : sources)
 			{
 				const auto* recipes = source ? Rows::Recipes.In(source) : nullptr;
-				if (!recipes)
-					continue;
+				if (!recipes) continue;
 				for (SDK::UCrItemRecipeData* recipe : *recipes)
 				{
-					if (!recipe || !seen.insert(recipe).second || g_rejected)
-						continue;
+					if (!recipe || !seen.insert(recipe).second || g_rejected) continue;
 
 					// Buildings without real recipes yet ship a placeholder recipe.
 					const std::string recipeName = recipe->GetName();
-					if (ToLowerAscii(recipeName).find("placeholder") != std::string::npos)
-						continue;
+					if (ToLowerAscii(recipeName).find("placeholder") != std::string::npos) continue;
 
 					SDK::UAuItemDataBase* output = OutputItemOf(recipe);
-					if (!output)
-						continue;
+					if (!output) continue;
 					const SDK::EUIItemType* type = GoToItemFields::UIItemType.In(output);
-					if (type && *type == SDK::EUIItemType::BlueprintItem)
-						continue;
+					if (type && *type == SDK::EUIItemType::BlueprintItem) continue;
 
 					const std::string key = GoToItem::ItemKeyOf(output);
-					if (!key.empty())
-						crafter.recipes.push_back({ recipe->GetFullName(), key });
+					if (!key.empty()) crafter.recipes.push_back({ recipe->GetFullName(), key });
 				}
 			}
 
-			if (!crafter.recipes.empty())
-				g_crafters.push_back(std::move(crafter));
+			if (!crafter.recipes.empty()) g_crafters.push_back(std::move(crafter));
 		}
 	}
 
@@ -241,7 +231,7 @@ namespace GoToItemRecipes
 	{
 		// Resolved once: a UFunction lives as long as its class.
 		static SDK::UFunction* s_function = SDK::UAuItemRecipeData::StaticClass()->GetFunction("AuItemRecipeData", "GetOutputItem");
-		namespace Src = GoToItemFields::SourceRows;
+		namespace Src                     = GoToItemFields::SourceRows;
 
 		PluginMap::ParamsBlock call = PluginMap::ParamsBlockOf(Src::OutputItemParamsSize, { &Src::OutputItemReturn });
 		if (!s_function || !call || !OutputStackMatches())
@@ -251,24 +241,27 @@ namespace GoToItemRecipes
 			{
 				s_logged = true;
 				LOG_WARN("GoToItem: GetOutputItem does not return an item stack of 0x%X bytes (return value 0x%X), "
-					"recipe outputs are not read", static_cast<unsigned>(Src::ItemStackSize.resolvedSize),
-					static_cast<unsigned>(Src::OutputItemReturn.resolvedSize));
+				         "recipe outputs are not read",
+				         static_cast<unsigned>(Src::ItemStackSize.resolvedSize), static_cast<unsigned>(Src::OutputItemReturn.resolvedSize));
 			}
 			return nullptr;
 		}
 
 		// Native flag set around the call, as the SDK's own wrappers do, on the
 		// game thread only.
-		if (!GoToItemFields::MayFlipFunctionFlags())
-			return nullptr;
+		if (!GoToItemFields::MayFlipFunctionFlags()) return nullptr;
 		const auto flags = s_function->FunctionFlags;
 		s_function->FunctionFlags |= 0x400;
 		bool called = false;
-		try { called = PluginMap::Call(recipe, s_function, call); }
-		catch (...) {}
+		try
+		{
+			called = PluginMap::Call(recipe, s_function, call);
+		}
+		catch (...)
+		{
+		}
 		s_function->FunctionFlags = flags;
-		if (!called)
-			return nullptr;
+		if (!called) return nullptr;
 
 		return GoToItemFields::ValueOr<SDK::UAuItemDataBase*>(Src::ItemStackData, call.Param("ReturnValue"), nullptr);
 	}
@@ -276,7 +269,7 @@ namespace GoToItemRecipes
 	std::string StationOfRecipe(const std::string& recipeId)
 	{
 		std::lock_guard<std::mutex> lock(g_stationMutex);
-		auto it = g_stationOfRecipe.find(recipeId);
+		auto                        it = g_stationOfRecipe.find(recipeId);
 		return it != g_stationOfRecipe.end() ? it->second : std::string();
 	}
 
@@ -292,8 +285,7 @@ namespace GoToItemRecipes
 	bool Begin()
 	{
 		Reset();
-		if (!OutputStackMatches())
-			return false;
+		if (!OutputStackMatches()) return false;
 		return GoToItemCatalog::ScanAssets(L"/Script/Chimera", L"CrBuildingData", g_queue);
 	}
 
@@ -303,18 +295,19 @@ namespace GoToItemRecipes
 		// The linked-collection walk is a whole-object-table search: once per tick, and
 		// only when a building is read.
 		LinkedCollectionMap linked;
-		bool haveLinked = false;
+		bool                haveLinked = false;
 		for (int i = 0; i < kBuildingsPerTick && g_next < g_queue.size() && !g_rejected; ++i, ++g_next)
 		{
-			const GoToItemCatalog::AssetName& asset = g_queue[g_next];
-			bool loadedPackage = false;
-			if (auto* building = static_cast<SDK::UCrBuildingData*>(GoToItemCatalog::LoadAsset(asset.package, asset.asset, buildingClass, loadedPackage)))
+			const GoToItemCatalog::AssetName& asset         = g_queue[g_next];
+			bool                              loadedPackage = false;
+			if (auto* building = static_cast<SDK::UCrBuildingData*>(
+					GoToItemCatalog::LoadAsset(asset.package, asset.asset, buildingClass, loadedPackage)))
 			{
 				if (!CanSkipBuildingType(building))
 				{
 					if (!haveLinked)
 					{
-						linked = CollectLinkedCollections();
+						linked     = CollectLinkedCollections();
 						haveLinked = true;
 					}
 					ReadBuilding(building, linked, loadedPackage);
@@ -332,17 +325,16 @@ namespace GoToItemRecipes
 	bool Result(std::unordered_map<std::string, std::string>& out)
 	{
 		out.clear();
-		if (!g_rejected)
-			out = StationsByItem(g_crafters);
+		if (!g_rejected) out = StationsByItem(g_crafters);
 		const bool ok = !g_rejected;
 		if (ok)
 		{
 			std::unordered_map<std::string, std::string> byRecipe = StationsByRecipe(g_crafters);
-			std::lock_guard<std::mutex> lock(g_stationMutex);
+			std::lock_guard<std::mutex>                  lock(g_stationMutex);
 			g_stationOfRecipe = std::move(byRecipe);
 		}
-		LOG_INFO("GoToItemRecipes: %d crafting building(s) read, station text for %d item(s).",
-			static_cast<int>(g_crafters.size()), static_cast<int>(out.size()));
+		LOG_INFO("GoToItemRecipes: %d crafting building(s) read, station text for %d item(s).", static_cast<int>(g_crafters.size()),
+		         static_cast<int>(out.size()));
 		Reset();
 		return ok;
 	}

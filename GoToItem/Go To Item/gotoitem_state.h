@@ -45,7 +45,7 @@ namespace GoToItemState
 		uint64_t    key = 0;
 		double      x = 0.0, y = 0.0, z = 0.0;
 		std::string name;
-		bool        remote = false;
+		bool        remote          = false;
 		float       outputPerMinute = -1.0f;
 	};
 
@@ -53,19 +53,19 @@ namespace GoToItemState
 	struct Camera
 	{
 		bool   valid = false;
-		double x = 0.0, y = 0.0, z = 0.0;   // view target (the pawn, or the drone), world units (cm)
+		double x = 0.0, y = 0.0, z = 0.0; // view target (the pawn, or the drone), world units (cm)
 		double camX = 0.0, camY = 0.0, camZ = 0.0;
-		double pitchDeg = 0.0, yawDeg = 0.0, rollDeg = 0.0;   // the camera's rotation
-		double fovDeg = 0.0;                                  // horizontal field of view; 0 = unknown
+		double pitchDeg = 0.0, yawDeg = 0.0, rollDeg = 0.0; // the camera's rotation
+		double fovDeg = 0.0;                                // horizontal field of view; 0 = unknown
 	};
 
 	// A source in a snapshot: distance filled in, flags set.
 	struct SourceView
 	{
-		uint64_t    key = 0;
-		uint32_t    flags = 0;              // GOTO_SOURCE_*
+		uint64_t    key   = 0;
+		uint32_t    flags = 0; // GOTO_SOURCE_*
 		double      x = 0.0, y = 0.0, z = 0.0;
-		float       distanceMeters = -1.0f;
+		float       distanceMeters  = -1.0f;
 		float       outputPerMinute = -1.0f;
 		std::string name;
 	};
@@ -75,9 +75,9 @@ namespace GoToItemState
 	// position it had until the player unticks it.
 	struct PickView
 	{
-		uint64_t    key = 0;
-		bool        located = false;        // x, y, z hold a position (a pick made by key alone has none yet)
-		bool        listed = false;         // the key is in the source list right now
+		uint64_t    key     = 0;
+		bool        located = false; // x, y, z hold a position (a pick made by key alone has none yet)
+		bool        listed  = false; // the key is in the source list right now
 		double      x = 0.0, y = 0.0, z = 0.0;
 		float       distanceMeters = -1.0f;
 		std::string name;
@@ -88,15 +88,16 @@ namespace GoToItemState
 	// nearest source (sources[0]).
 	struct ItemView
 	{
-		uint32_t                kind = GOTO_KIND_ITEM;   // GOTO_KIND_*
-		uint32_t                iconId = 0;              // PluginImageId value, 0 = none
-		std::string             itemKey;
-		std::string             displayName;
-		uint32_t                colorRgba = 0;
-		uint64_t                selectedSourceKey = 0;   // the nearest pick that is in the source list; 0 with none
-		std::vector<PickView>   picks;       // every pick: nearest first, those with no distance last
-		float                   nearestMeters = -1.0f;
-		std::vector<SourceView> sources;     // nearest first, at most GOTOITEM_MAX_SOURCES_PER_ITEM; every listed pick is in it (up to the cap), flagged GOTO_SOURCE_SELECTED
+		uint32_t              kind   = GOTO_KIND_ITEM; // GOTO_KIND_*
+		uint32_t              iconId = 0;              // PluginImageId value, 0 = none
+		std::string           itemKey;
+		std::string           displayName;
+		uint32_t              colorRgba         = 0;
+		uint64_t              selectedSourceKey = 0; // the nearest pick that is in the source list; 0 with none
+		std::vector<PickView> picks;                 // every pick: nearest first, those with no distance last
+		float                 nearestMeters = -1.0f;
+		std::vector<SourceView>
+			sources; // nearest first, at most GOTOITEM_MAX_SOURCES_PER_ITEM; every listed pick is in it (up to the cap), flagged GOTO_SOURCE_SELECTED
 	};
 
 	// A tracked target of kind MAP or ORE as the config keeps it. Items and places
@@ -116,7 +117,12 @@ namespace GoToItemState
 
 	// What this process is in the world that just loaded. Unresolved: the net mode is
 	// not known yet (or not reported), so the world cannot be told yet.
-	enum class WorldRole { Unresolved, Client, Host };
+	enum class WorldRole
+	{
+		Unresolved,
+		Client,
+		Host
+	};
 
 	// The tag for the world that just loaded, or false while it cannot be told yet:
 	// the role is Unresolved, or a Host has no session name set yet. The caller waits
@@ -140,21 +146,21 @@ namespace GoToItemState
 	// follow it ("W:" clears it): Format writes one whenever the tag changes, and an
 	// older build skips it as a part it does not know.
 	std::string FormatTargets(const std::vector<TargetRef>& targets);
-	void ParseTargets(const char* text, std::vector<TargetRef>& out);
+	void        ParseTargets(const char* text, std::vector<TargetRef>& out);
 
 	// A colour the user picked for an item. Kept per item key, whether or not the
 	// item is tracked; only SetColor with 0 removes it.
 	struct ColorOverride
 	{
 		std::string itemKey;
-		uint32_t    colorRgba = 0;           // 0xAARRGGBB, opaque
+		uint32_t    colorRgba = 0; // 0xAARRGGBB, opaque
 	};
 
 	struct Snapshot
 	{
-		uint32_t              changeCounter = 0;
-		Camera                camera;
-		std::vector<ItemView> tracked;       // in the order they were tracked
+		uint32_t                   changeCounter = 0;
+		Camera                     camera;
+		std::vector<ItemView>      tracked;   // in the order they were tracked
 		std::vector<ColorOverride> overrides; // every colour override, tracked item or not
 	};
 
@@ -162,19 +168,19 @@ namespace GoToItemState
 	// tracked or not.
 	struct BrowseRow
 	{
-		uint32_t    kind = GOTO_KIND_ITEM;   // GOTO_KIND_*
+		uint32_t    kind = GOTO_KIND_ITEM; // GOTO_KIND_*
 		std::string key;
 		std::string name;
-		std::string hint;                    // dim text after the name (the stations that make an item); may be empty
-		uint32_t    iconId = 0;              // PluginImageId value, 0 = none
-		float       nearestMeters = -1.0f;   // < 0 = unknown
-		bool        tracked = false;
+		std::string hint;                  // dim text after the name (the stations that make an item); may be empty
+		uint32_t    iconId        = 0;     // PluginImageId value, 0 = none
+		float       nearestMeters = -1.0f; // < 0 = unknown
+		bool        tracked       = false;
 	};
 
 	// Built on the game tick, at most once a second, while the window is open or an API caller keeps asking (SetBrowseWanted, RenewBrowseLease).
 	struct Browse
 	{
-		uint32_t               version = 0;  // climbs by one each time the rows are rebuilt
+		uint32_t               version = 0; // climbs by one each time the rows are rebuilt
 		std::vector<BrowseRow> rows;
 	};
 
@@ -182,18 +188,18 @@ namespace GoToItemState
 	// `kind` is GOTO_KIND_*; `key` is the target key of that kind.
 	struct Provider
 	{
-		void        (*GetSources)(uint32_t kind, const std::string& key, std::vector<SourceData>& out) = nullptr;
-		std::string (*DisplayName)(uint32_t kind, const std::string& key) = nullptr;
-		uint32_t    (*IconId)(uint32_t kind, const std::string& key) = nullptr;   // PluginImageId value, 0 = none
+		void (*GetSources)(uint32_t kind, const std::string& key, std::vector<SourceData>& out) = nullptr;
+		std::string (*DisplayName)(uint32_t kind, const std::string& key)                       = nullptr;
+		uint32_t (*IconId)(uint32_t kind, const std::string& key)                               = nullptr; // PluginImageId value, 0 = none
 		// Rows for the browse list (name, icon, nearest distance); State sets `tracked`
 		// and rounds the distance to whole metres. Called on the game thread, at most
 		// once a second, only while the window wants the list.
-		void        (*CopyBrowseRows)(std::vector<BrowseRow>& out) = nullptr;
+		void (*CopyBrowseRows)(std::vector<BrowseRow>& out) = nullptr;
 		// "Hide locations in fog": whether the player's fog can be read right now, and
 		// whether a world point (x, y) is in it. Game thread, once a tick; the first is
 		// asked every tick, the second only while the option is on and the first is true.
-		bool        (*FogReadable)() = nullptr;
-		bool        (*IsFogged)(double x, double y) = nullptr;
+		bool (*FogReadable)()                = nullptr;
+		bool (*IsFogged)(double x, double y) = nullptr;
 	};
 
 	// Select replaces the target's picks with that one key (0 = none, nearest mode).
@@ -209,24 +215,35 @@ namespace GoToItemState
 	// empty tag means the world is not known (not yet, or a client) and drops nothing. A
 	// MAP target tracked afterwards (not quiet) takes the tag of the world loaded, which
 	// is none when it is not known, so it is dropped by the next load of a known world.
-	enum class CommandType { Track, Untrack, ClearAll, Select, SetColor, ClearPicks, AddPick, RemovePick, SetWorld };
+	enum class CommandType
+	{
+		Track,
+		Untrack,
+		ClearAll,
+		Select,
+		SetColor,
+		ClearPicks,
+		AddPick,
+		RemovePick,
+		SetWorld
+	};
 
 	struct Command
 	{
 		CommandType type = CommandType::Track;
-		uint32_t    kind = GOTO_KIND_ITEM;   // GOTO_KIND_*, the kind of the key
-		std::string itemKey;                 // the target key of that kind
+		uint32_t    kind = GOTO_KIND_ITEM; // GOTO_KIND_*, the kind of the key
+		std::string itemKey;               // the target key of that kind
 		uint64_t    sourceKey = 0;
 		uint32_t    colorRgba = 0;
-		bool        quiet = false;           // restored from the config: not written back
-		std::string world;                   // Track, quiet: the tag saved with the target
+		bool        quiet     = false; // restored from the config: not written back
+		std::string world;             // Track, quiet: the tag saved with the target
 	};
 
 	// What the config keeps: the tracked items in order, the MAP and ORE targets in
 	// order (PLACE is never kept), and every colour override.
 	struct PersistData
 	{
-		std::vector<std::string>   tracked;     // ITEM keys
+		std::vector<std::string>   tracked; // ITEM keys
 		std::vector<TargetRef>     targets;
 		std::vector<ColorOverride> overrides;
 	};
@@ -234,8 +251,8 @@ namespace GoToItemState
 	// Sources of one item for a reader that is not in a snapshot (an item that is
 	// not tracked): distance, flags, nearest first, capped. The picks in `pickKeys`
 	// are kept (the nearest ones when they alone fill the cap) and flagged SELECTED.
-	void BuildSourceViews(const std::vector<SourceData>& raw, const Camera& camera,
-		const std::vector<uint64_t>& pickKeys, std::vector<SourceView>& out);
+	void BuildSourceViews(const std::vector<SourceData>& raw, const Camera& camera, const std::vector<uint64_t>& pickKeys,
+	                      std::vector<SourceView>& out);
 
 	// The locations to show for a tracked target: its source list (nearest first), then
 	// each pick that is not in it (the list is capped, and a pick can be a place no longer
@@ -260,7 +277,7 @@ namespace GoToItemState
 		// is rebuilt while it is wanted, at most once a second (`now` is for tests; the
 		// plugin leaves it), and its tracked flags follow a change of the set at once.
 		void Tick(const Camera& camera, const Provider& provider,
-			std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+		          std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
 
 		// Game thread: drop every pick (source keys do not survive a save load).
 		void ResetPicks();
@@ -286,7 +303,7 @@ namespace GoToItemState
 		// although the change is applied on the next Tick.
 		bool HasRoom() const;
 
-		uint32_t ChangeCounter() const { return m_changeCounter.load(std::memory_order_acquire); }
+		uint32_t                        ChangeCounter() const { return m_changeCounter.load(std::memory_order_acquire); }
 		std::shared_ptr<const Snapshot> GetSnapshot() const;
 
 		// Any thread: the browse list as last built; never null, empty until built.
@@ -322,20 +339,20 @@ namespace GoToItemState
 		// key 0 stands for "the nearest" on the projected side, where the nearest is not known.
 		struct Pick
 		{
-			uint64_t key = 0;
+			uint64_t key     = 0;
 			bool     located = false;
 			double   x = 0.0, y = 0.0, z = 0.0;
 		};
 
 		struct Entry
 		{
-			uint32_t    kind = GOTO_KIND_ITEM;
-			std::string itemKey;             // the target key, whatever the kind
-			std::string world;               // MAP only: WorldTag of the world it was tracked in; empty = none
-			int         slot = 0;
-			std::vector<Pick> picks;         // in pick order; empty = nearest mode
-			uint64_t    nearestKey = 0;      // live copy only: the nearest location as of the last tick
-			double      nearestX = 0.0, nearestY = 0.0, nearestZ = 0.0;
+			uint32_t          kind = GOTO_KIND_ITEM;
+			std::string       itemKey; // the target key, whatever the kind
+			std::string       world;   // MAP only: WorldTag of the world it was tracked in; empty = none
+			int               slot = 0;
+			std::vector<Pick> picks;          // in pick order; empty = nearest mode
+			uint64_t          nearestKey = 0; // live copy only: the nearest location as of the last tick
+			double            nearestX = 0.0, nearestY = 0.0, nearestZ = 0.0;
 		};
 		using EntryList = std::vector<Entry>;
 
@@ -344,38 +361,38 @@ namespace GoToItemState
 			bool                       projected = false;
 			EntryList                  entries;
 			std::vector<ColorOverride> overrides;
-			std::string                world;   // WorldTag of the world loaded; empty = not known yet
+			std::string                world; // WorldTag of the world loaded; empty = not known yet
 		};
 
 		// Starts somewhere that moves between loads of the DLL, so a counter value a
 		// caller cached before a RELOAD is not seen again.
-		static uint32_t SeedCounter();
-		static int32_t Apply(Model& model, const Command& command, bool& changed);
+		static uint32_t            SeedCounter();
+		static int32_t             Apply(Model& model, const Command& command, bool& changed);
 		static EntryList::iterator FindEntry(EntryList& entries, uint32_t kind, const std::string& key);
-		static int FreeSlot(const EntryList& entries, const std::string& itemKey);
-		static int Count(const EntryList& entries);
+		static int                 FreeSlot(const EntryList& entries, const std::string& itemKey);
+		static int                 Count(const EntryList& entries);
 
-		mutable std::mutex    m_queueMutex;
-		Model                 m_projected;   // the set once the queue is applied; picks not kept
-		std::vector<Command>  m_queue;
+		mutable std::mutex   m_queueMutex;
+		Model                m_projected; // the set once the queue is applied; picks not kept
+		std::vector<Command> m_queue;
 
-		Model                 m_live;        // game thread only
-		bool                  m_persistDirty = false;
-		std::shared_ptr<const Snapshot> m_lastPublished;   // game thread only: to see whether anything but a distance changed
+		Model                           m_live; // game thread only
+		bool                            m_persistDirty = false;
+		std::shared_ptr<const Snapshot> m_lastPublished; // game thread only: to see whether anything but a distance changed
 
 		// Browse list, game thread only: the rows the provider gave last, what was
 		// published, when the provider was last asked.
-		std::vector<BrowseRow>          m_browseRows;
-		std::shared_ptr<const Browse>   m_browseLast;
+		std::vector<BrowseRow>                m_browseRows;
+		std::shared_ptr<const Browse>         m_browseLast;
 		std::chrono::steady_clock::time_point m_browseAt;
-		bool                            m_browseHeld = false;   // the list was wanted on the last tick
-		uint32_t                        m_browseVersion = 0;
+		bool                                  m_browseHeld    = false; // the list was wanted on the last tick
+		uint32_t                              m_browseVersion = 0;
 
 		mutable std::mutex              m_snapshotMutex;
 		std::shared_ptr<const Snapshot> m_snapshot;
-		std::shared_ptr<const Browse>   m_browse;   // under m_snapshotMutex
+		std::shared_ptr<const Browse>   m_browse; // under m_snapshotMutex
 		std::atomic<bool>               m_browseWanted{ false };
-		std::atomic<int64_t>            m_browseLeaseUntil{ 0 };   // steady_clock ticks; 0 = no lease
+		std::atomic<int64_t>            m_browseLeaseUntil{ 0 }; // steady_clock ticks; 0 = no lease
 		std::atomic<bool>               m_hideFogged{ false };
 		std::atomic<uint32_t>           m_changeCounter{ SeedCounter() };
 	};

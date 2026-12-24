@@ -20,7 +20,10 @@
 #include <string>
 
 struct IPluginSelf;
-namespace SDK { class UWorld; }
+namespace SDK
+{
+	class UWorld;
+}
 
 namespace GoToItemPins
 {
@@ -47,9 +50,9 @@ namespace GoToItemPins
 	// first letter (`letter`, may be empty) when there is no icon or the image is
 	// not ready (drawn with a shadow shadowOffset pixels down and right), and a
 	// ring around it.
-	inline void DrawIconDisc(IModLoaderImGui* ui, PluginDrawList dl, IPluginImages* images,
-		float cx, float cy, float radius, unsigned int fillColor, unsigned int ringColor, float ringThickness,
-		float shadowOffset, PluginImageId icon, const std::string& letter)
+	inline void DrawIconDisc(IModLoaderImGui* ui, PluginDrawList dl, IPluginImages* images, float cx, float cy, float radius,
+	                         unsigned int fillColor, unsigned int ringColor, float ringThickness, float shadowOffset, PluginImageId icon,
+	                         const std::string& letter)
 	{
 		const unsigned int white = 0xFFFFFFFF;
 		ui->DL_AddCircleFilled(dl, cx, cy, radius, fillColor, 0);
@@ -67,9 +70,9 @@ namespace GoToItemPins
 		if (!drawn && !letter.empty())
 		{
 			const float size = radius * 1.1f;
-			float tw = 0.0f, th = 0.0f;
+			float       tw = 0.0f, th = 0.0f;
 			ui->CalcTextSize(letter.c_str(), &tw, &th, false, -1.0f);
-			const float font = ui->GetFontSize();
+			const float font  = ui->GetFontSize();
 			const float scale = font > 0.0f ? size / font : 1.0f;
 			const float x = cx - tw * scale * 0.5f, y = cy - th * scale * 0.5f;
 			ui->DL_AddTextSized(dl, size, x + shadowOffset, y + shadowOffset, 0xC0000000, letter.c_str());
@@ -80,13 +83,13 @@ namespace GoToItemPins
 
 	// Draws one locator laid out by GoToItemPinsMath::Locate: the arrow (target
 	// colour, dark outline), the distance label (empty = none) and the icon disc.
-	inline void DrawLocator(IModLoaderImGui* ui, PluginDrawList dl, IPluginImages* images,
-		const GoToItemPinsMath::Layout& l, const GoToItemPinsMath::Metrics& m,
-		uint32_t colorArgb, PluginImageId icon, const std::string& letter, const char* label, float labelW, float labelH)
+	inline void DrawLocator(IModLoaderImGui* ui, PluginDrawList dl, IPluginImages* images, const GoToItemPinsMath::Layout& l,
+	                        const GoToItemPinsMath::Metrics& m, uint32_t colorArgb, PluginImageId icon, const std::string& letter,
+	                        const char* label, float labelW, float labelH)
 	{
-		const unsigned int fill = ToDrawColor(colorArgb, 0xFF);
-		const unsigned int dark = 0xE6141414;
-		const unsigned int white = 0xFFFFFFFF;
+		const unsigned int fill   = ToDrawColor(colorArgb, 0xFF);
+		const unsigned int dark   = 0xE6141414;
+		const unsigned int white  = 0xFFFFFFFF;
 		const unsigned int shadow = 0xC0000000;
 
 		const float px = -l.dirY * m.arrowHalfWidth, py = l.dirX * m.arrowHalfWidth;

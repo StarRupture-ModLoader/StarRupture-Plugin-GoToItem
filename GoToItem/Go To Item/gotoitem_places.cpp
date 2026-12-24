@@ -48,8 +48,8 @@ namespace GoToItemPlaces
 		void SubmitClose(uint64_t key)
 		{
 			GoToItemState::Command command;
-			command.type = GoToItemState::CommandType::Untrack;
-			command.kind = GOTO_KIND_PLACE;
+			command.type    = GoToItemState::CommandType::Untrack;
+			command.kind    = GOTO_KIND_PLACE;
 			command.itemKey = std::to_string(key);
 			GoToItemState::Instance().Submit(command);
 		}
@@ -69,14 +69,13 @@ namespace GoToItemPlaces
 		// The place's actor position from its object reference; false when it is gone.
 		bool ResolveActor(const Place& place, double& x, double& y, double& z)
 		{
-			auto it = g_refs.find(place.key);
+			auto         it    = g_refs.find(place.key);
 			SDK::AActor* actor = it != g_refs.end() ? it->second.Get() : nullptr;
-			if (!actor)
-				return false;
+			if (!actor) return false;
 			const SDK::FVector at = actor->K2_GetActorLocation();
-			x = at.X;
-			y = at.Y;
-			z = at.Z;
+			x                     = at.X;
+			y                     = at.Y;
+			z                     = at.Z;
 			return true;
 		}
 
@@ -85,11 +84,9 @@ namespace GoToItemPlaces
 		// same tick the caller made the call is the identity.
 		bool BindActor(int32_t index, ObjectRef<SDK::AActor>& out)
 		{
-			if (index < 0 || !SDK::UObject::GObjects)
-				return false;
+			if (index < 0 || !SDK::UObject::GObjects) return false;
 			SDK::UObject* obj = SDK::UObject::GObjects->GetByIndex(index);
-			if (!obj || !obj->IsA(SDK::AActor::StaticClass()))
-				return false;
+			if (!obj || !obj->IsA(SDK::AActor::StaticClass())) return false;
 			out.Set(static_cast<SDK::AActor*>(obj));
 			return out.Get() != nullptr;
 		}
@@ -121,8 +118,7 @@ namespace GoToItemPlaces
 	void Tick(SDK::UWorld* world, float)
 	{
 #if !defined(MODLOADER_SERVER_BUILD)
-		if (!world)
-			return;
+		if (!world) return;
 		if (Book().Count() == 0)
 		{
 			g_refs.clear();
@@ -140,46 +136,38 @@ namespace GoToItemPlaces
 
 	int32_t Track(const GoToPlace& place, uint64_t* outKey)
 	{
-		if (outKey)
-			*outKey = 0;
+		if (outKey) *outKey = 0;
 #if defined(MODLOADER_SERVER_BUILD)
 		(void)place;
 		return GOTO_UNKNOWN_TARGET;
 #else
 		// The state takes the key first; the place opens only when it accepts.
-		if (!GoToItemState::Instance().HasRoom())
-			return GOTO_TRACKED_LIMIT;
+		if (!GoToItemState::Instance().HasRoom()) return GOTO_TRACKED_LIMIT;
 		Place opened;
-		if (!Book().Prepare(place, opened))
-			return GOTO_NOT_READY;
+		if (!Book().Prepare(place, opened)) return GOTO_NOT_READY;
 
 		// Followed by an object reference built now, while the caller's index is live. An
 		// index that is not a live actor leaves a fixed point at the coordinates.
 		ObjectRef<SDK::AActor> actorRef;
-		const bool follows = BindActor(opened.actorIndex, actorRef);
-		if (!follows)
-			opened.actorIndex = -1;
+		const bool             follows = BindActor(opened.actorIndex, actorRef);
+		if (!follows) opened.actorIndex = -1;
 
 		GoToItemState::Command command;
-		command.type = GoToItemState::CommandType::Track;
-		command.kind = GOTO_KIND_PLACE;
-		command.itemKey = std::to_string(opened.key);
+		command.type         = GoToItemState::CommandType::Track;
+		command.kind         = GOTO_KIND_PLACE;
+		command.itemKey      = std::to_string(opened.key);
 		const int32_t result = GoToItemState::Instance().Submit(command);
-		if (result < 0)
-			return result;
-		if (follows)
-			g_refs.emplace(opened.key, actorRef);
+		if (result < 0) return result;
+		if (follows) g_refs.emplace(opened.key, actorRef);
 		Book().Insert(opened);
-		if (outKey)
-			*outKey = opened.key;
+		if (outKey) *outKey = opened.key;
 		return result;
 #endif
 	}
 
 	int32_t Untrack(uint64_t placeKey)
 	{
-		if (!Book().Remove(placeKey))
-			return GOTO_UNKNOWN_TARGET;
+		if (!Book().Remove(placeKey)) return GOTO_UNKNOWN_TARGET;
 		SubmitClose(placeKey);
 		return GOTO_OK;
 	}
@@ -194,23 +182,21 @@ namespace GoToItemPlaces
 	{
 		out.clear();
 		uint64_t k = 0;
-		if (ParseKey(key, k))
-			Book().CopySources(k, out);
+		if (ParseKey(key, k)) Book().CopySources(k, out);
 	}
 
 	std::string DisplayName(const std::string& key)
 	{
 		uint64_t k = 0;
-		Place p;
+		Place    p;
 		return ParseKey(key, k) && Book().Get(k, p) ? p.name : std::string();
 	}
 
 	uint32_t IconId(const std::string& key)
 	{
 		uint64_t k = 0;
-		Place p;
-		if (!ParseKey(key, k) || !Book().Get(k, p) || p.iconItemKey.empty())
-			return 0;
+		Place    p;
+		if (!ParseKey(key, k) || !Book().Get(k, p) || p.iconItemKey.empty()) return 0;
 		return GoToItemIcons::ItemIcon(g_self, p.iconItemKey);
 	}
 }

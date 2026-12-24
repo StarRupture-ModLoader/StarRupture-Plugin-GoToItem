@@ -19,8 +19,7 @@ namespace GoToItemBrowseMatch
 		std::string out(text);
 		for (char& c : out)
 		{
-			if (c >= 'A' && c <= 'Z')
-				c = static_cast<char>(c - 'A' + 'a');
+			if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
 		}
 		return out;
 	}
@@ -29,20 +28,13 @@ namespace GoToItemBrowseMatch
 	// Empty for an item. `key` is the target key (see plugin_go_to_item.h).
 	inline std::string KindHint(uint32_t kind, const std::string& key)
 	{
-		if (kind == GOTO_KIND_ORE)
-			return "Ore";
-		if (kind != GOTO_KIND_MAP)
-			return std::string();
-		if (key.rfind("poi.", 0) == 0)
-			return "Point of interest";
-		if (key.rfind("building.", 0) == 0)
-			return "Building";
-		if (key.rfind("foundable.", 0) == 0)
-			return "Discovery";
-		if (key == "pin")
-			return "Map pin";
-		if (key == "player")
-			return "Player";
+		if (kind == GOTO_KIND_ORE) return "Ore";
+		if (kind != GOTO_KIND_MAP) return std::string();
+		if (key.rfind("poi.", 0) == 0) return "Point of interest";
+		if (key.rfind("building.", 0) == 0) return "Building";
+		if (key.rfind("foundable.", 0) == 0) return "Discovery";
+		if (key == "pin") return "Map pin";
+		if (key == "player") return "Player";
 		return "Map";
 	}
 
@@ -65,8 +57,7 @@ namespace GoToItemBrowseMatch
 	template <class Row>
 	bool Before(const Row& a, const Row& b)
 	{
-		if (a.kind != b.kind)
-			return Rank(a.kind) < Rank(b.kind);
+		if (a.kind != b.kind) return Rank(a.kind) < Rank(b.kind);
 		return a.lowerName != b.lowerName ? a.lowerName < b.lowerName : a.key < b.key;
 	}
 
@@ -80,13 +71,13 @@ namespace GoToItemBrowseMatch
 	// words' tiers; kNoMatch means the row is left out.
 	enum Tier : uint8_t
 	{
-		kNoMatch = 0,
-		kNameIs = 1,           // the name is the word
-		kNameStarts = 2,       // the name starts with it
-		kWordStarts = 3,       // a word of the name starts with it ("Pressure Tank" for "tank")
-		kInsideWord = 4,       // it sits inside a word of the name ("Radiation" for "ion")
-		kHintOnly = 5,         // only the stations or the kind's word hold it
-		kTierCount = 6,
+		kNoMatch    = 0,
+		kNameIs     = 1, // the name is the word
+		kNameStarts = 2, // the name starts with it
+		kWordStarts = 3, // a word of the name starts with it ("Pressure Tank" for "tank")
+		kInsideWord = 4, // it sits inside a word of the name ("Radiation" for "ion")
+		kHintOnly   = 5, // only the stations or the kind's word hold it
+		kTierCount  = 6,
 	};
 
 	// A letter or digit, or a byte of a multi-byte character: part of a word. Every
@@ -100,17 +91,14 @@ namespace GoToItemBrowseMatch
 	// The tier of one non-empty word against a lower-case name and hint.
 	inline uint8_t WordTier(const std::string& lowerName, const std::string& lowerHint, const std::string& word)
 	{
-		if (lowerName == word)
-			return kNameIs;
+		if (lowerName == word) return kNameIs;
 		size_t at = lowerName.find(word);
 		if (at != std::string::npos)
 		{
-			if (at == 0)
-				return kNameStarts;
+			if (at == 0) return kNameStarts;
 			for (size_t p = at; p != std::string::npos; p = lowerName.find(word, p + 1))
 			{
-				if (!IsWordByte(lowerName[p - 1]))
-					return kWordStarts;
+				if (!IsWordByte(lowerName[p - 1])) return kWordStarts;
 			}
 			return kInsideWord;
 		}
@@ -120,7 +108,7 @@ namespace GoToItemBrowseMatch
 	// A search text as its words (split at spaces and tabs), ready for TierOf.
 	struct Query
 	{
-		std::string              whole;   // the lower-case text as typed
+		std::string              whole; // the lower-case text as typed
 		std::vector<std::string> words;
 
 		explicit Query(const std::string& lowerTerm) : whole(lowerTerm)
@@ -146,11 +134,9 @@ namespace GoToItemBrowseMatch
 	// hint holds the text" check found still matches. An empty query matches every row.
 	inline uint8_t TierOf(const std::string& lowerName, const std::string& lowerHint, const Query& query)
 	{
-		if (query.whole.empty())
-			return kNameIs;
+		if (query.whole.empty()) return kNameIs;
 		const uint8_t whole = WordTier(lowerName, lowerHint, query.whole);
-		if (query.words.size() == 1 && query.words[0] == query.whole)
-			return whole;
+		if (query.words.size() == 1 && query.words[0] == query.whole) return whole;
 		uint8_t weakest = query.words.empty() ? kNoMatch : kNameIs;
 		for (const std::string& word : query.words)
 		{
@@ -162,8 +148,7 @@ namespace GoToItemBrowseMatch
 			}
 			weakest = (std::max)(weakest, tier);
 		}
-		if (whole == kNoMatch || weakest == kNoMatch)
-			return whole == kNoMatch ? weakest : whole;
+		if (whole == kNoMatch || weakest == kNoMatch) return whole == kNoMatch ? weakest : whole;
 		return (std::min)(whole, weakest);
 	}
 
@@ -174,13 +159,12 @@ namespace GoToItemBrowseMatch
 	template <class Row, class Keep>
 	std::vector<uint32_t> RankedHits(const std::vector<Row>& rows, const std::string& lowerTerm, Keep keep)
 	{
-		const Query query(lowerTerm);
+		const Query          query(lowerTerm);
 		std::vector<uint8_t> tiers(rows.size(), kNoMatch);
-		uint32_t counts[kTierCount] = {};
+		uint32_t             counts[kTierCount] = {};
 		for (size_t i = 0; i < rows.size(); ++i)
 		{
-			if (keep(rows[i]))
-				tiers[i] = TierOf(rows[i].lowerName, rows[i].lowerHint, query);
+			if (keep(rows[i])) tiers[i] = TierOf(rows[i].lowerName, rows[i].lowerHint, query);
 			++counts[tiers[i]];
 		}
 		uint32_t next[kTierCount] = {};
@@ -189,8 +173,7 @@ namespace GoToItemBrowseMatch
 		std::vector<uint32_t> hits(rows.size() - counts[kNoMatch]);
 		for (size_t i = 0; i < rows.size(); ++i)
 		{
-			if (tiers[i] != kNoMatch)
-				hits[next[tiers[i]]++] = static_cast<uint32_t>(i);
+			if (tiers[i] != kNoMatch) hits[next[tiers[i]]++] = static_cast<uint32_t>(i);
 		}
 		return hits;
 	}

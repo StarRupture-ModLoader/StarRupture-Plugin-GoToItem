@@ -11,7 +11,12 @@
 #include <vector>
 
 struct IPluginSelf;
-namespace SDK { class UWorld; class UObject; class UClass; }
+namespace SDK
+{
+	class UWorld;
+	class UObject;
+	class UClass;
+}
 
 namespace GoToItemCatalog
 {
@@ -25,8 +30,8 @@ namespace GoToItemCatalog
 
 	struct Item
 	{
-		std::string key;           // UAuItemDataBase::UniqueItemName
-		std::string displayName;   // the key when the game has no name for the item
+		std::string key;                 // UAuItemDataBase::UniqueItemName
+		std::string displayName;         // the key when the game has no name for the item
 		bool        hasShownName = true; // false = displayName is the key, not a name to show a player
 		// The stations that make the item ("Furnace (Tier 1)"), joined with ", ";
 		// empty when none is known. Filled in after the list is first published.
@@ -56,9 +61,9 @@ namespace GoToItemCatalog
 
 	enum class State
 	{
-		Loading,       // not built yet
-		Ready,         // built
-		Unavailable,   // could not be built on this game build; stays so until RELOAD
+		Loading,     // not built yet
+		Ready,       // built
+		Unavailable, // could not be built on this game build; stays so until RELOAD
 	};
 
 	State GetState();

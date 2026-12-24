@@ -41,33 +41,32 @@ namespace GoToItemMapHint
 
 		MenuOnce<ObjectRef<SDK::UCrUW_MapMenu>> g_once;
 		ObjectRef<SDK::UUserWidget>             g_row;
-		bool                                    g_logged = false;   // one line per session
+		bool                                    g_logged = false; // one line per session
 
 		// A box slot's layout, kept by value: the vertical and the horizontal box slot
 		// carry the same four settings.
 		struct SlotLayout
 		{
-			bool valid = false;
-			SDK::FMargin padding{};
-			SDK::FSlateChildSize size{};
+			bool                      valid = false;
+			SDK::FMargin              padding{};
+			SDK::FSlateChildSize      size{};
 			SDK::EHorizontalAlignment horizontal{};
-			SDK::EVerticalAlignment vertical{};
+			SDK::EVerticalAlignment   vertical{};
 		};
 
 		SlotLayout LayoutOf(const SDK::UPanelSlot* slot)
 		{
 			SlotLayout layout;
-			if (!slot)
-				return layout;
+			if (!slot) return layout;
 			if (slot->IsA(SDK::UVerticalBoxSlot::StaticClass()))
 			{
 				const auto* theirs = static_cast<const SDK::UVerticalBoxSlot*>(slot);
-				layout = { true, theirs->Padding, theirs->Size, theirs->HorizontalAlignment, theirs->VerticalAlignment };
+				layout             = { true, theirs->Padding, theirs->Size, theirs->HorizontalAlignment, theirs->VerticalAlignment };
 			}
 			else if (slot->IsA(SDK::UHorizontalBoxSlot::StaticClass()))
 			{
 				const auto* theirs = static_cast<const SDK::UHorizontalBoxSlot*>(slot);
-				layout = { true, theirs->Padding, theirs->Size, theirs->HorizontalAlignment, theirs->VerticalAlignment };
+				layout             = { true, theirs->Padding, theirs->Size, theirs->HorizontalAlignment, theirs->VerticalAlignment };
 			}
 			return layout;
 		}
@@ -83,8 +82,7 @@ namespace GoToItemMapHint
 
 		void Apply(SDK::UPanelSlot* slot, const SlotLayout& layout)
 		{
-			if (!slot || !layout.valid)
-				return;
+			if (!slot || !layout.valid) return;
 			if (slot->IsA(SDK::UVerticalBoxSlot::StaticClass()))
 				ApplyTo(static_cast<SDK::UVerticalBoxSlot*>(slot), layout);
 			else if (slot->IsA(SDK::UHorizontalBoxSlot::StaticClass()))
@@ -105,8 +103,7 @@ namespace GoToItemMapHint
 			for (PluginLazyField<Widget*>* field : candidates)
 			{
 				Widget** found = field->In(properties, map);
-				if (found && *found && (*found)->GetParent())
-					return *found;
+				if (found && *found && (*found)->GetParent()) return *found;
 			}
 			return nullptr;
 		}
@@ -129,72 +126,61 @@ namespace GoToItemMapHint
 		// and nothing keeps it alive.
 		std::string AddHint(SDK::UCrUW_MapMenu* map)
 		{
-			IPluginHooks* hooks = GetHooks();
+			IPluginHooks*                  hooks      = GetHooks();
 			const IPluginObjectProperties* properties = hooks ? hooks->ObjectProperties : nullptr;
-			if (!properties)
-				return "this loader cannot read the game's widgets by name";
+			if (!properties) return "this loader cannot read the game's widgets by name";
 
 			Widget* model = FindModel(properties, map);
-			if (!model)
-				return "the map has none of the game's hints to copy";
+			if (!model) return "the map has none of the game's hints to copy";
 			SDK::UPanelWidget* panel = model->GetParent();
 
 			const Combo combo = ParseCombo(GoToItemMapClick::kClickCombo);
-			if (!combo.valid)
-				return "the map click key is not one the hint can show";
+			if (!combo.valid) return "the map click key is not one the hint can show";
 
 			SDK::UClass* hintClass = Widget::StaticClass();
-			if (!hintClass)
-				return "the game's hint widget is not loaded";
+			if (!hintClass) return "the game's hint widget is not loaded";
 			SDK::UFunction* refresh = RefreshFunction(hintClass);
-			if (!refresh)
-				return "the game's hint has no icon refresh";
+			if (!refresh) return "the game's hint has no icon refresh";
 			SDK::APlayerController* owner = map->GetOwningPlayer();
-			if (!owner)
-				return "the map has no player to create a hint for";
+			if (!owner) return "the map has no player to create a hint for";
 			SDK::UUserWidget* made = SDK::UWidgetBlueprintLibrary::Create(map, hintClass, owner);
-			if (!made)
-				return "the game would not create a hint";
+			if (!made) return "the game would not create a hint";
 			Widget* row = static_cast<Widget*>(made);
 
 			SDK::UTextBlock** text = g_actionText.In(properties, row);
-			if (!text || !*text)
-				return "the game's hint has no text to set";
-			bool* overrideOn = g_overrideOn.In(properties, row);
+			if (!text || !*text) return "the game's hint has no text to set";
+			bool*      overrideOn  = g_overrideOn.In(properties, row);
 			SDK::FKey* overrideKey = g_overrideKey.In(properties, row);
-			if (!overrideOn || !overrideKey)
-				return "the game's hint cannot be given a key";
+			if (!overrideOn || !overrideKey) return "the game's hint cannot be given a key";
 
 			// A key that already looks up its details (anything but the unset key) is not
 			// ours to rename: that cache would still describe the old key.
 			const uint8_t* pad = overrideKey->Pad_8;
 			for (size_t i = 0; i < sizeof(overrideKey->Pad_8); ++i)
-				if (pad[i])
-					return "the game's hint already holds a key";
+				if (pad[i]) return "the game's hint already holds a key";
 
-			SDK::UTextBlock** modText = g_modifierText.In(properties, row);
-			SDK::USizeBox** modBox = g_modifierBox.In(properties, row);
-			const bool modifierShown = modText && *modText && modBox && *modBox;
+			SDK::UTextBlock** modText       = g_modifierText.In(properties, row);
+			SDK::USizeBox**   modBox        = g_modifierBox.In(properties, row);
+			const bool        modifierShown = modText && *modText && modBox && *modBox;
 
 			// Attached first: the widget's own construct code runs on attach, and the key
 			// and text are set after it.
 			row->SetVisibility(SDK::ESlateVisibility::HitTestInvisible);
 			const SlotLayout layout = LayoutOf(model->Slot);
-			SDK::UPanelSlot* slot = panel->AddChild(row);
-			if (!slot)
-				return "the map's hint panel would not take another hint";
+			SDK::UPanelSlot* slot   = panel->AddChild(row);
+			if (!slot) return "the map's hint panel would not take another hint";
 			if (!layout.valid)
 			{
 				if (!g_logged)
 					LOG_INFO("Map hint: the game's hints sit in a '%s', so the new one takes that slot's defaults",
-						model->Slot && model->Slot->Class ? model->Slot->Class->GetName().c_str() : "?");
+					         model->Slot && model->Slot->Class ? model->Slot->Class->GetName().c_str() : "?");
 			}
 			Apply(slot, layout);
 			g_row.Set(row);
 
 			const std::wstring keyName(combo.key.begin(), combo.key.end());
 			overrideKey->KeyName = SDK::UKismetStringLibrary::Conv_StringToName(SDK::FString(keyName.c_str()));
-			*overrideOn = true;
+			*overrideOn          = true;
 			Refresh(row, refresh);
 
 			// After the refresh, which sets the icon and may touch the texts.
@@ -207,7 +193,7 @@ namespace GoToItemMapHint
 
 			if (!g_logged)
 				LOG_INFO("Map hint added ('%s', %s)", GoToItemMapClick::kClickCombo,
-					modifierShown ? "modifier beside the icon" : "modifier in the text");
+				         modifierShown ? "modifier beside the icon" : "modifier in the text");
 			return {};
 		}
 	}
@@ -215,12 +201,10 @@ namespace GoToItemMapHint
 	void Tick()
 	{
 		SDK::UCrUW_MapMenu* map = GoToItemMapOverlay::ActiveLocalMap();
-		if (!map)
-			return;   // a menu that stays open keeps its hint, so nothing is forgotten here
+		if (!map) return; // a menu that stays open keeps its hint, so nothing is forgotten here
 
 		const ObjectRef<SDK::UCrUW_MapMenu> ref(map);
-		if (!g_once.Due(ref, g_row.Get() != nullptr))
-			return;
+		if (!g_once.Due(ref, g_row.Get() != nullptr)) return;
 
 		std::string why;
 		if (!map->IsA(SDK::UWBP_MapMenu_C::StaticClass()))
@@ -229,8 +213,7 @@ namespace GoToItemMapHint
 			why = AddHint(map);
 
 		g_once.Handled(ref, why.empty());
-		if (!why.empty() && !g_logged)
-			LOG_WARN("Map hint not added: %s", why.c_str());
+		if (!why.empty() && !g_logged) LOG_WARN("Map hint not added: %s", why.c_str());
 		g_logged = true;
 	}
 
@@ -239,18 +222,15 @@ namespace GoToItemMapHint
 	// is kept, so the same menu opened again is not given a second row.
 	void Off()
 	{
-		if (!GoToItemMapOverlay::ActiveLocalMap())
-			return;
-		if (SDK::UUserWidget* row = g_row.Get())
-			row->RemoveFromParent();
+		if (!GoToItemMapOverlay::ActiveLocalMap()) return;
+		if (SDK::UUserWidget* row = g_row.Get()) row->RemoveFromParent();
 		g_row.Reset();
 		g_once.Reset();
 	}
 
 	void Shutdown(bool onGameThread)
 	{
-		if (onGameThread)
-			Off();
+		if (onGameThread) Off();
 		g_row.Reset();
 		g_once.Reset();
 		g_logged = false;

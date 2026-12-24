@@ -31,15 +31,13 @@ namespace GoToItemIcons
 	// 0 when the loader has no image library or the item has no icon.
 	inline uint32_t ItemIcon(const IPluginSelf* self, const std::string& itemKey)
 	{
-		IPluginHooks* hooks = self ? self->hooks : nullptr;
+		IPluginHooks*  hooks  = self ? self->hooks : nullptr;
 		IPluginImages* images = hooks ? hooks->Images : nullptr;
-		if (!images || !images->Item)
-			return 0;
+		if (!images || !images->Item) return 0;
 
 		std::lock_guard<std::mutex> lock(detail::Lock());
-		auto it = detail::Cache().find(itemKey);
-		if (it != detail::Cache().end())
-			return it->second;
+		auto                        it = detail::Cache().find(itemKey);
+		if (it != detail::Cache().end()) return it->second;
 		const uint32_t id = images->Item(self, itemKey.c_str());
 		detail::Cache().emplace(itemKey, id);
 		return id;

@@ -20,8 +20,8 @@ namespace GoToItemMapHint
 	struct Combo
 	{
 		bool        valid = false;
-		std::string modifier;   // "Ctrl", "Shift", "Alt" or several joined with "+"; empty for none
-		std::string key;        // the game's key name, as written
+		std::string modifier; // "Ctrl", "Shift", "Alt" or several joined with "+"; empty for none
+		std::string key;      // the game's key name, as written
 	};
 
 	namespace Detail
@@ -39,23 +39,18 @@ namespace GoToItemMapHint
 		inline bool EqualsNoCase(const std::string& a, const char* b)
 		{
 			const size_t n = std::strlen(b);
-			if (a.size() != n)
-				return false;
+			if (a.size() != n) return false;
 			for (size_t i = 0; i < n; ++i)
-				if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i])))
-					return false;
+				if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i]))) return false;
 			return true;
 		}
 
 		// The modifier as the game's hints write it.
 		inline std::string ModifierWord(const std::string& token)
 		{
-			if (EqualsNoCase(token, "ctrl") || EqualsNoCase(token, "control"))
-				return "Ctrl";
-			if (EqualsNoCase(token, "shift"))
-				return "Shift";
-			if (EqualsNoCase(token, "alt"))
-				return "Alt";
+			if (EqualsNoCase(token, "ctrl") || EqualsNoCase(token, "control")) return "Ctrl";
+			if (EqualsNoCase(token, "shift")) return "Shift";
+			if (EqualsNoCase(token, "alt")) return "Alt";
 			return token;
 		}
 	}
@@ -65,28 +60,25 @@ namespace GoToItemMapHint
 	inline Combo ParseCombo(const char* text)
 	{
 		Combo combo;
-		if (!text)
-			return combo;
+		if (!text) return combo;
 
-		std::string tokens[8];
-		size_t count = 0;
-		const std::string all = text;
-		size_t start = 0;
+		std::string       tokens[8];
+		size_t            count = 0;
+		const std::string all   = text;
+		size_t            start = 0;
 		for (;;)
 		{
-			const size_t plus = all.find('+', start);
+			const size_t      plus  = all.find('+', start);
 			const std::string token = Detail::Trim(all.substr(start, plus == std::string::npos ? std::string::npos : plus - start));
-			if (token.empty() || count == 8)
-				return combo;
+			if (token.empty() || count == 8) return combo;
 			tokens[count++] = token;
-			if (plus == std::string::npos)
-				break;
+			if (plus == std::string::npos) break;
 			start = plus + 1;
 		}
 
 		for (size_t i = 0; i + 1 < count; ++i)
 			combo.modifier += (combo.modifier.empty() ? "" : "+") + Detail::ModifierWord(tokens[i]);
-		combo.key = tokens[count - 1];
+		combo.key   = tokens[count - 1];
 		combo.valid = true;
 		return combo;
 	}
@@ -95,8 +87,7 @@ namespace GoToItemMapHint
 	// names it ("Ctrl + click: Track / Untrack") so the modifier is not left out.
 	inline std::string Label(const Combo& combo, bool modifierShown)
 	{
-		if (modifierShown || combo.modifier.empty())
-			return kActionText;
+		if (modifierShown || combo.modifier.empty()) return kActionText;
 
 		std::string key = combo.key;
 		if (key == "LeftMouseButton")
@@ -116,29 +107,26 @@ namespace GoToItemMapHint
 	class MenuOnce
 	{
 	public:
-		bool Due(const Ref& menu, bool hintAlive) const
-		{
-			return !m_has || !(m_menu == menu) || (m_added && !hintAlive);
-		}
+		bool Due(const Ref& menu, bool hintAlive) const { return !m_has || !(m_menu == menu) || (m_added && !hintAlive); }
 
 		// The menu has been looked at; `added` is true when it now holds the hint.
 		void Handled(const Ref& menu, bool added)
 		{
-			m_menu = menu;
-			m_has = true;
+			m_menu  = menu;
+			m_has   = true;
 			m_added = added;
 		}
 
 		void Reset()
 		{
-			m_menu = Ref();
-			m_has = false;
+			m_menu  = Ref();
+			m_has   = false;
 			m_added = false;
 		}
 
 	private:
 		Ref  m_menu{};
-		bool m_has = false;
+		bool m_has   = false;
 		bool m_added = false;
 	};
 }

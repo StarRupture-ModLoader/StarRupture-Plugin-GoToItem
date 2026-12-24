@@ -20,8 +20,8 @@ namespace GoToItemSources
 	// through.
 	struct CraftEvent
 	{
-		uint32_t  index = 0;
-		uint32_t  serial = 0;
+		uint32_t  index    = 0;
+		uint32_t  serial   = 0;
 		uintptr_t worldKey = 0;
 
 		bool operator==(const CraftEvent& other) const
@@ -42,15 +42,13 @@ namespace GoToItemSources
 		// however many crafts it finished), which counts as success.
 		bool Push(uint32_t index, uint32_t serial, uintptr_t worldKey)
 		{
-			const CraftEvent event{ index, serial, worldKey };
+			const CraftEvent            event{ index, serial, worldKey };
 			std::lock_guard<std::mutex> lock(m_mutex);
 			for (size_t i = 0; i < m_count; ++i)
 			{
-				if (m_events[(m_head + i) % kCapacity] == event)
-					return true;
+				if (m_events[(m_head + i) % kCapacity] == event) return true;
 			}
-			if (m_count == kCapacity)
-				return false;
+			if (m_count == kCapacity) return false;
 			m_events[(m_head + m_count) % kCapacity] = event;
 			++m_count;
 			return true;
@@ -64,7 +62,7 @@ namespace GoToItemSources
 			std::vector<CraftEvent> taken;
 			{
 				std::lock_guard<std::mutex> lock(m_mutex);
-				const size_t count = m_count < maxCount ? m_count : maxCount;
+				const size_t                count = m_count < maxCount ? m_count : maxCount;
 				taken.reserve(count);
 				for (size_t i = 0; i < count; ++i)
 					taken.push_back(m_events[(m_head + i) % kCapacity]);
@@ -79,15 +77,15 @@ namespace GoToItemSources
 		void Clear()
 		{
 			std::lock_guard<std::mutex> lock(m_mutex);
-			m_head = 0;
+			m_head  = 0;
 			m_count = 0;
 		}
 
 	private:
-		std::mutex m_mutex;
+		std::mutex                        m_mutex;
 		std::array<CraftEvent, kCapacity> m_events{};
-		size_t m_head = 0;
-		size_t m_count = 0;
+		size_t                            m_head  = 0;
+		size_t                            m_count = 0;
 	};
 
 	// Tells the one signal name the hook wants from the rest by its 64-bit FName
@@ -106,14 +104,11 @@ namespace GoToItemSources
 		template <class IsWanted>
 		bool Matches(uint64_t name, IsWanted&& isWanted)
 		{
-			if (name == 0)
-				return false;
-			if (name == m_wanted.load(std::memory_order_relaxed))
-				return true;
+			if (name == 0) return false;
+			if (name == m_wanted.load(std::memory_order_relaxed)) return true;
 			const size_t count = std::min<size_t>(m_rejectedCount.load(std::memory_order_acquire), kMaxRejected);
 			for (size_t i = 0; i < count; ++i)
-				if (m_rejected[i].load(std::memory_order_relaxed) == name)
-					return false;
+				if (m_rejected[i].load(std::memory_order_relaxed) == name) return false;
 
 			if (isWanted())
 			{
@@ -121,14 +116,13 @@ namespace GoToItemSources
 				return true;
 			}
 			const size_t slot = m_rejectedCount.fetch_add(1, std::memory_order_acq_rel);
-			if (slot < kMaxRejected)
-				m_rejected[slot].store(name, std::memory_order_relaxed);
+			if (slot < kMaxRejected) m_rejected[slot].store(name, std::memory_order_relaxed);
 			return false;
 		}
 
 	private:
-		std::atomic<uint64_t> m_wanted{ 0 };
-		std::atomic<size_t>   m_rejectedCount{ 0 };
+		std::atomic<uint64_t>                           m_wanted{ 0 };
+		std::atomic<size_t>                             m_rejectedCount{ 0 };
 		std::array<std::atomic<uint64_t>, kMaxRejected> m_rejected{};
 	};
 }

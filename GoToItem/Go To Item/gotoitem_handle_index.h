@@ -14,8 +14,8 @@
 
 namespace GoToItemHandleIndex
 {
-	constexpr int     kRefreshEvery = 64;   // samples between full forgets
-	constexpr size_t  kMaxEntries   = 1024;
+	constexpr int    kRefreshEvery = 64; // samples between full forgets
+	constexpr size_t kMaxEntries   = 1024;
 
 	class Cache
 	{
@@ -48,8 +48,7 @@ namespace GoToItemHandleIndex
 		// Forgets everything, e.g. when the map is closed.
 		void Reset()
 		{
-			if (m_count == -1 && m_found.empty())
-				return;
+			if (m_count == -1 && m_found.empty()) return;
 			m_found.clear();
 			m_count = -1;
 			m_age   = 0;
@@ -61,14 +60,12 @@ namespace GoToItemHandleIndex
 		int32_t Find(int32_t index, int32_t serial, int32_t count, HandleAt&& handleAt)
 		{
 			const uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(index)) << 32) | static_cast<uint32_t>(serial);
-			const auto it = m_found.find(key);
+			const auto     it  = m_found.find(key);
 			if (it != m_found.end())
 			{
 				const int32_t at = it->second;
-				if (at < 0)
-					return -1;
-				if (at < count && Matches(at, index, serial, handleAt))
-					return at;
+				if (at < 0) return -1;
+				if (at < count && Matches(at, index, serial, handleAt)) return at;
 			}
 
 			int32_t found = -1;
@@ -94,7 +91,7 @@ namespace GoToItemHandleIndex
 		}
 
 		std::unordered_map<uint64_t, int32_t> m_found;
-		int32_t m_count = -1;
-		int     m_age   = 0;
+		int32_t                               m_count = -1;
+		int                                   m_age   = 0;
 	};
 }

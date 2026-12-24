@@ -33,17 +33,17 @@ namespace GoToItemMapMarks
 	{
 		struct Mark
 		{
-			double   worldX = 0.0, worldY = 0.0;
-			uint32_t color = 0;        // ImGui ABGR, opaque
-			uint32_t iconId = 0;       // 0 = the circle shows the letter
-			std::string letter;
+			double                  worldX = 0.0, worldY = 0.0;
+			uint32_t                color  = 0; // ImGui ABGR, opaque
+			uint32_t                iconId = 0; // 0 = the circle shows the letter
+			std::string             letter;
 			GoToItemPins::MarkStyle style = GoToItemPins::MarkStyle::Plain;
 		};
 
 		struct Shared
 		{
-			GoToItemMapOverlay::Snapshot map{};   // map.valid false = draw nothing
-			std::vector<Mark>          marks;
+			GoToItemMapOverlay::Snapshot map{}; // map.valid false = draw nothing
+			std::vector<Mark>            marks;
 		};
 
 		// A Ctrl+click Render saw on the map, waiting for the next Tick to act on it.
@@ -53,15 +53,15 @@ namespace GoToItemMapMarks
 			float x = 0.0f, y = 0.0f;
 		};
 
-		IPluginSelf*          g_self = nullptr;
-		std::mutex            g_lock;
-		Shared                g_shared;
-		Click                 g_click;             // under g_lock
+		IPluginSelf*                g_self = nullptr;
+		std::mutex                  g_lock;
+		Shared                      g_shared;
+		Click                       g_click; // under g_lock
 		GoToItemMapClick::CapNotice g_capNotice;
-		std::vector<Mark>     g_scratch;           // Tick only: keeps its storage between ticks
-		Shared                g_frame;             // Render only: keeps its storage between frames
-		bool                  g_faulted = false;   // game thread only; hides the marks until RELOAD
-		bool                  g_logged = false;    // one line per refusal
+		std::vector<Mark>           g_scratch;         // Tick only: keeps its storage between ticks
+		Shared                      g_frame;           // Render only: keeps its storage between frames
+		bool                        g_faulted = false; // game thread only; hides the marks until RELOAD
+		bool                        g_logged  = false; // one line per refusal
 
 		using GoToItemMapClick::kRadius;
 		using GoToItemMapClick::kArrowFactor;
@@ -75,7 +75,7 @@ namespace GoToItemMapMarks
 		// Null on a loader or build without the image library.
 		IPluginImages* Images()
 		{
-			IPluginSelf* self = g_self;
+			IPluginSelf*  self  = g_self;
 			IPluginHooks* hooks = self ? self->hooks : nullptr;
 			return hooks ? hooks->Images : nullptr;
 		}
@@ -104,17 +104,15 @@ namespace GoToItemMapMarks
 			std::vector<GoToItemState::SourceData> sources;
 			for (const GoToItemMapScan::Category& category : categories)
 			{
-				if (category.kind != GOTO_KIND_MAP)
-					continue;
+				if (category.kind != GOTO_KIND_MAP) continue;
 				GoToItemMapScan::CopySources(category.kind, category.key, sources);
 				for (GoToItemState::SourceData& source : sources)
 				{
-					if (!EntryClickable(source.x, source.y))
-						continue;
+					if (!EntryClickable(source.x, source.y)) continue;
 					GoToItemMapClick::Entry entry;
-					entry.categoryKey = category.key;
+					entry.categoryKey  = category.key;
 					entry.categoryName = category.name;
-					entry.source = std::move(source);
+					entry.source       = std::move(source);
 					out.push_back(std::move(entry));
 				}
 			}
@@ -126,28 +124,26 @@ namespace GoToItemMapMarks
 			using Op = GoToItemMapClick::Action::Op;
 			switch (action.op)
 			{
-			case Op::UntrackPlace:
-			{
-				uint64_t placeKey = 0;
-				if (!GoToItemPlaces::ParseKey(action.itemKey, placeKey))
-					return GOTO_UNKNOWN_TARGET;
-				return GoToItemPlaces::Untrack(placeKey);
-			}
-			case Op::TrackPlace:
-			{
-				GoToPlace place{};
-				place.size = sizeof(place);
-				strncpy_s(place.name, sizeof(place.name), action.name.c_str(), _TRUNCATE);
-				place.x = action.x;
-				place.y = action.y;
-				place.z = action.z;
-				place.actorIndex = -1;
-				place.actorSerial = -1;
-				uint64_t key = 0;
-				return GoToItemPlaces::Track(place, &key);
-			}
-			default:
-				return GoToItemMapClick::ApplyToState(GoToItemState::Instance(), action);
+				case Op::UntrackPlace:
+				{
+					uint64_t placeKey = 0;
+					if (!GoToItemPlaces::ParseKey(action.itemKey, placeKey)) return GOTO_UNKNOWN_TARGET;
+					return GoToItemPlaces::Untrack(placeKey);
+				}
+				case Op::TrackPlace:
+				{
+					GoToPlace place{};
+					place.size = sizeof(place);
+					strncpy_s(place.name, sizeof(place.name), action.name.c_str(), _TRUNCATE);
+					place.x           = action.x;
+					place.y           = action.y;
+					place.z           = action.z;
+					place.actorIndex  = -1;
+					place.actorSerial = -1;
+					uint64_t key      = 0;
+					return GoToItemPlaces::Track(place, &key);
+				}
+				default: return GoToItemMapClick::ApplyToState(GoToItemState::Instance(), action);
 			}
 		}
 
@@ -155,22 +151,19 @@ namespace GoToItemMapMarks
 		// handed to the next Tick.
 		void DetectClick(IModLoaderImGui* ui, const GoToItemMapOverlay::Snapshot& map)
 		{
-			if (!ui->IsMouseClicked(0, false))
-				return;
-			IPluginSelf* self = g_self;
+			if (!ui->IsMouseClicked(0, false)) return;
+			IPluginSelf*  self  = g_self;
 			IPluginHooks* hooks = self ? self->hooks : nullptr;
-			if (!hooks || !hooks->Input || !hooks->Input->IsKeyHeld || !hooks->Input->IsKeyHeld(GoToItemMapClick::kClickCombo))
-				return;
+			if (!hooks || !hooks->Input || !hooks->Input->IsKeyHeld || !hooks->Input->IsKeyHeld(GoToItemMapClick::kClickCombo)) return;
 			float x = 0.0f, y = 0.0f;
 			ui->GetMousePos(&x, &y);
-			if (x < map.clip[0] || x > map.clip[2] || y < map.clip[1] || y > map.clip[3])
-				return;
-			if (ui->IsWindowHovered(1 << 2))   // ImGuiHoveredFlags_AnyWindow
+			if (x < map.clip[0] || x > map.clip[2] || y < map.clip[1] || y > map.clip[3]) return;
+			if (ui->IsWindowHovered(1 << 2)) // ImGuiHoveredFlags_AnyWindow
 				return;
 			std::lock_guard<std::mutex> guard(g_lock);
 			g_click.pending = true;
-			g_click.x = x;
-			g_click.y = y;
+			g_click.x       = x;
+			g_click.y       = y;
 		}
 
 		// Tick: act on the click Render left, with the map as just sampled.
@@ -179,22 +172,20 @@ namespace GoToItemMapMarks
 			Click click;
 			{
 				std::lock_guard<std::mutex> guard(g_lock);
-				click = g_click;
+				click           = g_click;
 				g_click.pending = false;
 			}
-			if (!click.pending || !snapshot)
-				return;
+			if (!click.pending || !snapshot) return;
 
 			GoToItemMapClick::View view;
 			view.originX = map.originX;
 			view.originY = map.originY;
-			view.scale = map.scale;
-			view.dpi = map.dpi;
+			view.scale   = map.scale;
+			view.dpi     = map.dpi;
 			GoToItemFog::BeginTick();
 			const GoToItemMapClick::Action action = GoToItemMapClick::Decide(view, click.x, click.y, snapshot->tracked, &GatherEntries);
 			GoToItemFog::EndTick();
-			if (action.op == GoToItemMapClick::Action::Op::None)
-				return;
+			if (action.op == GoToItemMapClick::Action::Op::None) return;
 
 			const int32_t result = Execute(action);
 			if (g_capNotice.OnResult(result, NowSeconds()))
@@ -207,13 +198,11 @@ namespace GoToItemMapMarks
 		// Render thread: the cap text beside the cursor, with a shadow like the locator labels.
 		void DrawCapNotice(IModLoaderImGui* ui, float dpi)
 		{
-			if (!g_capNotice.Visible(NowSeconds()))
-				return;
-			const GoToItemApi* api = GoToItem::Get();
-			const char* text = api && api->ResultToString ? api->ResultToString(GOTO_TRACKED_LIMIT) : nullptr;
-			const PluginDrawList dl = ui->GetForegroundDrawList();
-			if (!text || !dl)
-				return;
+			if (!g_capNotice.Visible(NowSeconds())) return;
+			const GoToItemApi*   api  = GoToItem::Get();
+			const char*          text = api && api->ResultToString ? api->ResultToString(GOTO_TRACKED_LIMIT) : nullptr;
+			const PluginDrawList dl   = ui->GetForegroundDrawList();
+			if (!text || !dl) return;
 			float x = 0.0f, y = 0.0f;
 			ui->GetMousePos(&x, &y);
 			x += kRadius * dpi;
@@ -225,9 +214,9 @@ namespace GoToItemMapMarks
 
 	void Init(IPluginSelf* self)
 	{
-		g_self = self;
+		g_self    = self;
 		g_faulted = false;
-		g_logged = false;
+		g_logged  = false;
 		GoToItemMapOverlay::Init(self);
 	}
 
@@ -249,7 +238,7 @@ namespace GoToItemMapMarks
 		}
 
 		GoToItemMapOverlay::Snapshot map;
-		GoToItemMapOverlay::Result result;
+		GoToItemMapOverlay::Result   result;
 		if (!GoToItemMapOverlay::SampleGuarded(&map, &result))
 		{
 			g_faulted = true;
@@ -265,8 +254,7 @@ namespace GoToItemMapMarks
 				g_logged = true;
 				LOG_WARN("Map marks hidden: the game's own markers are not where the map transform puts them");
 			}
-			if (result.status != GoToItemMapOverlay::Status::NoMap)
-				GoToItemMapHint::Off();
+			if (result.status != GoToItemMapOverlay::Status::NoMap) GoToItemMapHint::Off();
 			Clear();
 			return;
 		}
@@ -283,18 +271,19 @@ namespace GoToItemMapMarks
 			for (const auto& item : snapshot->tracked)
 			{
 				const std::string letter = GoToItemPinsMath::FirstLetter(item.displayName.empty() ? item.itemKey : item.displayName);
-				const uint32_t color = GoToItemPins::ToDrawColor(item.colorRgba, 0xFF);
-				GoToItemPins::ForEachMark(item, [&](double x, double y, GoToItemPins::MarkStyle style)
-				{
-					marks.emplace_back();
-					Mark& mark = marks.back();
-					mark.worldX = x;
-					mark.worldY = y;
-					mark.color = color;
-					mark.iconId = item.iconId;
-					mark.letter = letter;
-					mark.style = style;
-				});
+				const uint32_t    color  = GoToItemPins::ToDrawColor(item.colorRgba, 0xFF);
+				GoToItemPins::ForEachMark(item,
+				                          [&](double x, double y, GoToItemPins::MarkStyle style)
+				                          {
+											  marks.emplace_back();
+											  Mark& mark  = marks.back();
+											  mark.worldX = x;
+											  mark.worldY = y;
+											  mark.color  = color;
+											  mark.iconId = item.iconId;
+											  mark.letter = letter;
+											  mark.style  = style;
+										  });
 			}
 		}
 
@@ -306,11 +295,10 @@ namespace GoToItemMapMarks
 	// Marks first, so the cap text beside the cursor is not covered by one.
 	static void DrawMarks(IModLoaderImGui* ui, const Shared& data)
 	{
-		IPluginImages* images = Images();
-		const float dpi = data.map.dpi;
-		const PluginDrawList dl = ui->GetForegroundDrawList();
-		if (!dl)
-			return;
+		IPluginImages*       images = Images();
+		const float          dpi    = data.map.dpi;
+		const PluginDrawList dl     = ui->GetForegroundDrawList();
+		if (!dl) return;
 		GoToItemMapOverlay::PushClip(ui, dl, data.map);
 
 		// The ones with an arrow go last, so they sit on top: plain, then the nearest, then picked.
@@ -321,17 +309,15 @@ namespace GoToItemMapMarks
 			const bool arrow = pass != MarkStyle::Plain;
 			for (const Mark& mark : data.marks)
 			{
-				if (mark.style != pass)
-					continue;
+				if (mark.style != pass) continue;
 
 				float px, py;
 				GoToItemMapOverlay::ToPixel(data.map, mark.worldX, mark.worldY, &px, &py);
 				const float r = kRadius * dpi * (arrow ? kArrowFactor : 1.0f);
 
-				GoToItemPins::DrawIconDisc(ui, dl, images, px, py, r, mark.color, kRingColor,
-					(arrow ? 3.0f : 1.5f) * dpi, dpi, mark.iconId, mark.letter);
-				if (pass == MarkStyle::Picked)
-					ui->DL_AddCircle(dl, px, py, r + 3.0f * dpi, mark.color, 0, 2.0f * dpi);
+				GoToItemPins::DrawIconDisc(ui, dl, images, px, py, r, mark.color, kRingColor, (arrow ? 3.0f : 1.5f) * dpi, dpi, mark.iconId,
+				                           mark.letter);
+				if (pass == MarkStyle::Picked) ui->DL_AddCircle(dl, px, py, r + 3.0f * dpi, mark.color, 0, 2.0f * dpi);
 			}
 		}
 
@@ -341,20 +327,17 @@ namespace GoToItemMapMarks
 	void Render(IModLoaderImGui* ui)
 	{
 		// Off (a host denied it, or nothing resolved): draw nothing, even a last frame.
-		if (!ui || !GoToItemFields::AnyFeatureOn())
-			return;
+		if (!ui || !GoToItemFields::AnyFeatureOn()) return;
 
 		Shared& data = g_frame;
 		{
 			std::lock_guard<std::mutex> guard(g_lock);
-			if (!g_shared.map.valid)
-				return;
+			if (!g_shared.map.valid) return;
 			data = g_shared;
 		}
 
 		DetectClick(ui, data.map);
-		if (!data.marks.empty())
-			DrawMarks(ui, data);
+		if (!data.marks.empty()) DrawMarks(ui, data);
 		DrawCapNotice(ui, data.map.dpi);
 	}
 }

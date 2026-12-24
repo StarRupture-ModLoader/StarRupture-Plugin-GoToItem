@@ -26,7 +26,10 @@
 // Global plugin self pointer: stable for the plugin's lifetime, retained from OnPluginLoadHooks
 static IPluginSelf* g_self = nullptr;
 
-IPluginSelf* GetSelf() { return g_self; }
+IPluginSelf* GetSelf()
+{
+	return g_self;
+}
 
 // Plugin metadata
 #ifndef MODLOADER_BUILD_TAG
@@ -46,16 +49,8 @@ static const char* kBuildFlavour = "client";
 
 // PLUGIN_DECLARED_INTERFACE is this plugin's own minimum (77, from the project
 // definitions), not the SDK's newest, so it loads on every loader that has it.
-static PluginInfo s_pluginInfo = {
-	"GoToItem",
-	MODLOADER_BUILD_TAG,
-	"msantoro12",
-	"Go to Item",
-	PLUGIN_DECLARED_INTERFACE,
-	PLUGIN_TARGET_THIS,
-	PLUGIN_GAME_BUILT_CL,
-	PLUGIN_MAP_MIGRATED
-};
+static PluginInfo s_pluginInfo = { "GoToItem",         MODLOADER_BUILD_TAG,  "msantoro12",       "Go to Item", PLUGIN_DECLARED_INTERFACE,
+                                   PLUGIN_TARGET_THIS, PLUGIN_GAME_BUILT_CL, PLUGIN_MAP_MIGRATED };
 
 // ---------------------------------------------------------------------------
 // Engine tick (game thread)
@@ -75,17 +70,18 @@ static void SamplePilot(SDK::APlayerController* pc, GoToItemState::Camera& camer
 	if (GoToItemFields::Pilot.On() && pc->IsA(SDK::ACrPlayerControllerBase::StaticClass()))
 		character = PluginMap::ValueOr(GoToItemFields::PlayerCharacter, static_cast<const SDK::ACrPlayerControllerBase*>(pc));
 
-	const bool piloting = character
-		&& PluginMap::ValueOr(GoToItemFields::PilotStatus, character, SDK::EPlayerCharacterStatus::None) == SDK::EPlayerCharacterStatus::BuildingDrone;
-	SDK::AActor* drone = piloting ? PluginMap::ValueOr(GoToItemFields::PilotDrone, character, static_cast<SDK::ACrCharacterDroneBase*>(nullptr)) : nullptr;
+	const bool   piloting = character && PluginMap::ValueOr(GoToItemFields::PilotStatus, character, SDK::EPlayerCharacterStatus::None) ==
+	                                         SDK::EPlayerCharacterStatus::BuildingDrone;
+	SDK::AActor* drone =
+		piloting ? PluginMap::ValueOr(GoToItemFields::PilotDrone, character, static_cast<SDK::ACrCharacterDroneBase*>(nullptr)) : nullptr;
 
-	SDK::FVector droneLoc{};
+	SDK::FVector  droneLoc{};
 	SDK::FRotator droneRot{};
-	bool followsDrone = true;
+	bool          followsDrone = true;
 	if (drone)
 	{
-		droneLoc = drone->K2_GetActorLocation();
-		droneRot = drone->K2_GetActorRotation();
+		droneLoc        = drone->K2_GetActorLocation();
+		droneRot        = drone->K2_GetActorRotation();
 		const double dx = camera.camX - droneLoc.X, dy = camera.camY - droneLoc.Y, dz = camera.camZ - droneLoc.Z;
 		followsDrone = dx * dx + dy * dy + dz * dz <= kDroneCameraMaxCm * kDroneCameraMaxCm;
 	}
@@ -95,9 +91,9 @@ static void SamplePilot(SDK::APlayerController* pc, GoToItemState::Camera& camer
 		camera.x = camera.camX = droneLoc.X;
 		camera.y = camera.camY = droneLoc.Y;
 		camera.z = camera.camZ = droneLoc.Z;
-		camera.pitchDeg = droneRot.Pitch;
-		camera.yawDeg = droneRot.Yaw;
-		camera.rollDeg = droneRot.Roll;
+		camera.pitchDeg        = droneRot.Pitch;
+		camera.yawDeg          = droneRot.Yaw;
+		camera.rollDeg         = droneRot.Roll;
 	}
 }
 #endif
@@ -108,33 +104,32 @@ static void SamplePilot(SDK::APlayerController* pc, GoToItemState::Camera& camer
 // look-at code reads it, since the control rotation can differ in a vehicle.
 static GoToItemState::Camera SampleCamera(SDK::UWorld* world)
 {
-	GoToItemState::Camera camera;
+	GoToItemState::Camera   camera;
 	SDK::APlayerController* pc = world ? SDK::UGameplayStatics::GetPlayerController(world, 0) : nullptr;
-	if (!pc)
-		return camera;
+	if (!pc) return camera;
 
-	SDK::FVector camLoc{};
+	SDK::FVector  camLoc{};
 	SDK::FRotator camRot{};
 	pc->GetPlayerViewPoint(&camLoc, &camRot);
 
-	SDK::AActor* viewTarget = pc->GetViewTarget();
-	const SDK::FVector target = viewTarget ? viewTarget->K2_GetActorLocation() : camLoc;
+	SDK::AActor*       viewTarget = pc->GetViewTarget();
+	const SDK::FVector target     = viewTarget ? viewTarget->K2_GetActorLocation() : camLoc;
 
-	camera.valid = true;
-	camera.x = target.X;
-	camera.y = target.Y;
-	camera.z = target.Z;
-	camera.camX = camLoc.X;
-	camera.camY = camLoc.Y;
-	camera.camZ = camLoc.Z;
+	camera.valid    = true;
+	camera.x        = target.X;
+	camera.y        = target.Y;
+	camera.z        = target.Z;
+	camera.camX     = camLoc.X;
+	camera.camY     = camLoc.Y;
+	camera.camZ     = camLoc.Z;
 	camera.pitchDeg = camRot.Pitch;
-	camera.yawDeg = camRot.Yaw;
-	camera.rollDeg = camRot.Roll;
+	camera.yawDeg   = camRot.Yaw;
+	camera.rollDeg  = camRot.Roll;
 
 	// The camera manager's field of view is the horizontal one, in degrees.
 	SDK::APlayerCameraManager* manager = SDK::UGameplayStatics::GetPlayerCameraManager(world, 0);
-	const float fov = manager ? manager->GetFOVAngle() : 0.0f;
-	camera.fovDeg = fov > 1.0f && fov < 179.0f ? fov : 0.0;
+	const float                fov     = manager ? manager->GetFOVAngle() : 0.0f;
+	camera.fovDeg                      = fov > 1.0f && fov < 179.0f ? fov : 0.0;
 
 #if defined(GOTOITEM_HAS_UI)
 	SamplePilot(pc, camera);
@@ -148,19 +143,11 @@ static void ProvideSources(uint32_t kind, const std::string& key, std::vector<Go
 {
 	switch (kind)
 	{
-	case GOTO_KIND_ITEM:
-		GoToItemSources::CopySources(key, out);
-		break;
-	case GOTO_KIND_MAP:
-	case GOTO_KIND_ORE:
-		GoToItemMapScan::CopySources(kind, key, out);
-		break;
-	case GOTO_KIND_PLACE:
-		GoToItemPlaces::CopySources(key, out);
-		break;
-	default:
-		out.clear();
-		break;
+		case GOTO_KIND_ITEM: GoToItemSources::CopySources(key, out); break;
+		case GOTO_KIND_MAP:
+		case GOTO_KIND_ORE: GoToItemMapScan::CopySources(kind, key, out); break;
+		case GOTO_KIND_PLACE: GoToItemPlaces::CopySources(key, out); break;
+		default: out.clear(); break;
 	}
 }
 
@@ -168,11 +155,11 @@ static std::string ProvideName(uint32_t kind, const std::string& key)
 {
 	switch (kind)
 	{
-	case GOTO_KIND_ITEM:  return GoToItemCatalog::DisplayName(key);
-	case GOTO_KIND_MAP:
-	case GOTO_KIND_ORE:   return GoToItemMapScan::DisplayName(kind, key);
-	case GOTO_KIND_PLACE: return GoToItemPlaces::DisplayName(key);
-	default:              return std::string();
+		case GOTO_KIND_ITEM: return GoToItemCatalog::DisplayName(key);
+		case GOTO_KIND_MAP:
+		case GOTO_KIND_ORE: return GoToItemMapScan::DisplayName(kind, key);
+		case GOTO_KIND_PLACE: return GoToItemPlaces::DisplayName(key);
+		default: return std::string();
 	}
 }
 
@@ -180,11 +167,11 @@ static uint32_t ProvideIcon(uint32_t kind, const std::string& key)
 {
 	switch (kind)
 	{
-	case GOTO_KIND_ITEM:  return GoToItemIcons::ItemIcon(g_self, key);
-	case GOTO_KIND_MAP:
-	case GOTO_KIND_ORE:   return GoToItemMapScan::IconId(kind, key);
-	case GOTO_KIND_PLACE: return GoToItemPlaces::IconId(key);
-	default:              return 0;
+		case GOTO_KIND_ITEM: return GoToItemIcons::ItemIcon(g_self, key);
+		case GOTO_KIND_MAP:
+		case GOTO_KIND_ORE: return GoToItemMapScan::IconId(kind, key);
+		case GOTO_KIND_PLACE: return GoToItemPlaces::IconId(key);
+		default: return 0;
 	}
 }
 
@@ -201,8 +188,9 @@ static bool HidingFogged()
 
 static void DropFogged(std::vector<GoToItemState::SourceData>& sources)
 {
-	sources.erase(std::remove_if(sources.begin(), sources.end(),
-		[](const GoToItemState::SourceData& s) { return GoToItemFog::IsFogged(s.x, s.y); }), sources.end());
+	sources.erase(
+		std::remove_if(sources.begin(), sources.end(), [](const GoToItemState::SourceData& s) { return GoToItemFog::IsFogged(s.x, s.y); }),
+		sources.end());
 }
 
 // The rows of the search window. The state asks at most once a second and only
@@ -211,11 +199,11 @@ static void DropFogged(std::vector<GoToItemState::SourceData>& sources)
 static void ProvideBrowseRows(std::vector<GoToItemState::BrowseRow>& out)
 {
 	out.clear();
-	const GoToItemState::Camera& at = g_camera;
-	const bool hideFogged = HidingFogged();
+	const GoToItemState::Camera& at         = g_camera;
+	const bool                   hideFogged = HidingFogged();
 
 	std::vector<GoToItemCatalog::Item> items;
-	GoToItemCatalog::State catalogState;
+	GoToItemCatalog::State             catalogState;
 	GoToItemCatalog::CopyAll(items, catalogState);
 
 	// A joined client only has the sources of the items it tracks; the rest stay unknown.
@@ -226,8 +214,7 @@ static void ProvideBrowseRows(std::vector<GoToItemState::BrowseRow>& out)
 		GoToItemSources::CopyAllSources(all);
 		for (GoToItemSources::LocalItemSources& item : all)
 		{
-			if (hideFogged)
-				DropFogged(item.sources);
+			if (hideFogged) DropFogged(item.sources);
 			nearest[item.itemKey] = GoToItemSources::NearestMeters(item.sources, at.x, at.y, at.z);
 		}
 	}
@@ -235,17 +222,15 @@ static void ProvideBrowseRows(std::vector<GoToItemState::BrowseRow>& out)
 	out.reserve(items.size());
 	for (const GoToItemCatalog::Item& item : items)
 	{
-		if (!item.hasShownName)
-			continue;
+		if (!item.hasShownName) continue;
 		GoToItemState::BrowseRow row;
-		row.kind = GOTO_KIND_ITEM;
-		row.key = item.key;
-		row.name = item.displayName;
-		row.hint = item.hint;
-		row.iconId = ProvideIcon(GOTO_KIND_ITEM, item.key);
+		row.kind         = GOTO_KIND_ITEM;
+		row.key          = item.key;
+		row.name         = item.displayName;
+		row.hint         = item.hint;
+		row.iconId       = ProvideIcon(GOTO_KIND_ITEM, item.key);
 		const auto found = nearest.find(item.key);
-		if (found != nearest.end())
-			row.nearestMeters = found->second;
+		if (found != nearest.end()) row.nearestMeters = found->second;
 		out.push_back(std::move(row));
 	}
 
@@ -255,15 +240,14 @@ static void ProvideBrowseRows(std::vector<GoToItemState::BrowseRow>& out)
 	for (const GoToItemMapScan::Category& category : categories)
 	{
 		GoToItemState::BrowseRow row;
-		row.kind = category.kind;
-		row.key = category.key;
-		row.name = category.name;
+		row.kind   = category.kind;
+		row.key    = category.key;
+		row.name   = category.name;
 		row.iconId = category.iconId;
 		if (at.valid)
 		{
 			GoToItemMapScan::CopySources(category.kind, category.key, places);
-			if (hideFogged)
-				DropFogged(places);
+			if (hideFogged) DropFogged(places);
 			row.nearestMeters = GoToItemSources::NearestMeters(places, at.x, at.y, at.z);
 		}
 		out.push_back(std::move(row));
@@ -292,7 +276,7 @@ static bool g_mapScanRan = false;
 // or the session name was still empty. Game thread only.
 static bool g_worldPending = false;
 // How long the tick has waited for it, and how long it waits before giving up.
-static float g_worldWaited = 0.0f;
+static float    g_worldWaited     = 0.0f;
 constexpr float kWorldWaitSeconds = 10.0f;
 
 static void SubmitWorld(SDK::UWorld* world);
@@ -326,8 +310,7 @@ static void OnTick(float deltaSeconds)
 #if defined(GOTOITEM_HAS_UI)
 		// Once, on the way off: put back what the map scan changed in the game. Then the
 		// pins and the map marks, which clear themselves while off, still run.
-		if (g_wasOn)
-			GoToItemMapScan::Release(world);
+		if (g_wasOn) GoToItemMapScan::Release(world);
 		GoToItemPins::Tick(world, deltaSeconds);
 		GoToItemMapMarks::Tick(world, deltaSeconds);
 #endif
@@ -358,13 +341,13 @@ static void OnTick(float deltaSeconds)
 #endif
 
 	GoToItemState::Provider provider;
-	provider.GetSources = &ProvideSources;
-	provider.DisplayName = &ProvideName;
-	provider.IconId = &ProvideIcon;
+	provider.GetSources     = &ProvideSources;
+	provider.DisplayName    = &ProvideName;
+	provider.IconId         = &ProvideIcon;
 	provider.CopyBrowseRows = &ProvideBrowseRows;
-	provider.FogReadable = &GoToItemFog::Readable;
-	provider.IsFogged = &GoToItemFog::IsFogged;
-	g_camera = SampleCamera(world);
+	provider.FogReadable    = &GoToItemFog::Readable;
+	provider.IsFogged       = &GoToItemFog::IsFogged;
+	g_camera                = SampleCamera(world);
 	GoToItemFog::BeginTick();
 	state.Tick(g_camera, provider);
 	GoToItemFog::EndTick();
@@ -374,8 +357,7 @@ static void OnTick(float deltaSeconds)
 
 	// Written on change only, never per frame.
 	GoToItemState::PersistData persist;
-	if (state.ConsumePersist(persist))
-		GoToItemConfig::Save(persist);
+	if (state.ConsumePersist(persist)) GoToItemConfig::Save(persist);
 
 #if defined(GOTOITEM_HAS_UI)
 	GoToItemPins::Tick(world, deltaSeconds);
@@ -390,8 +372,8 @@ static void OnTick(float deltaSeconds)
 
 // One invisible widget runs every frame so the pins and the map marks can draw
 // on the screen. It takes no input and has no background.
-static WidgetHandle g_overlayWidget = nullptr;
-static PluginWidgetDesc g_overlayDesc = {};
+static WidgetHandle     g_overlayWidget = nullptr;
+static PluginWidgetDesc g_overlayDesc   = {};
 
 static void RenderOverlay(IModLoaderImGui* imgui)
 {
@@ -401,23 +383,27 @@ static void RenderOverlay(IModLoaderImGui* imgui)
 
 static void RegisterOverlay(IPluginSelf* self)
 {
-	if (!self || !self->hooks || !self->hooks->UI)
-		return;
+	if (!self || !self->hooks || !self->hooks->UI) return;
 
-	constexpr int kWindowFlagAlwaysAutoResize = 1 << 6;
-	static PluginWindowHints hints = {
-		0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0,
-		PluginWindowFlags_NoTitleBar | PluginWindowFlags_NoResize | PluginWindowFlags_NoMove |
-		PluginWindowFlags_NoScrollbar | PluginWindowFlags_NoBackground | PluginWindowFlags_NoSavedSettings |
-		PluginWindowFlags_NoMouseInputs | kWindowFlagAlwaysAutoResize
-	};
+	constexpr int            kWindowFlagAlwaysAutoResize = 1 << 6;
+	static PluginWindowHints hints = { 0.0f,
+	                                   0.0f,
+	                                   0.0f,
+	                                   0.0f,
+	                                   0.0f,
+	                                   0.0f,
+	                                   0,
+	                                   0,
+	                                   PluginWindowFlags_NoTitleBar | PluginWindowFlags_NoResize | PluginWindowFlags_NoMove |
+	                                       PluginWindowFlags_NoScrollbar | PluginWindowFlags_NoBackground |
+	                                       PluginWindowFlags_NoSavedSettings | PluginWindowFlags_NoMouseInputs |
+	                                       kWindowFlagAlwaysAutoResize };
 
-	g_overlayDesc.name = "##GoToItemOverlay";
-	g_overlayDesc.renderFn = &RenderOverlay;
+	g_overlayDesc.name        = "##GoToItemOverlay";
+	g_overlayDesc.renderFn    = &RenderOverlay;
 	g_overlayDesc.windowHints = &hints;
-	g_overlayWidget = self->hooks->UI->RegisterWidget(&g_overlayDesc);
-	if (g_overlayWidget)
-		self->hooks->UI->SetWidgetVisible(g_overlayWidget, true);
+	g_overlayWidget           = self->hooks->UI->RegisterWidget(&g_overlayDesc);
+	if (g_overlayWidget) self->hooks->UI->SetWidgetVisible(g_overlayWidget, true);
 }
 
 static void UnregisterOverlay(IPluginSelf* self)
@@ -438,18 +424,14 @@ static void UnregisterOverlay(IPluginSelf* self)
 static GoToItemState::WorldRole CurrentWorldRole()
 {
 	IPluginHooks* hooks = GetHooks();
-	if (!hooks || !hooks->NetMode || !hooks->NetMode->GetNetMode)
-		return GoToItemState::WorldRole::Unresolved;
+	if (!hooks || !hooks->NetMode || !hooks->NetMode->GetNetMode) return GoToItemState::WorldRole::Unresolved;
 	switch (hooks->NetMode->GetNetMode())
 	{
-	case EPluginNetMode::Standalone:
-	case EPluginNetMode::ListenServer:
-	case EPluginNetMode::DedicatedServer:
-		return GoToItemState::WorldRole::Host;
-	case EPluginNetMode::Client:
-		return GoToItemState::WorldRole::Client;
-	default:
-		return GoToItemState::WorldRole::Unresolved;
+		case EPluginNetMode::Standalone:
+		case EPluginNetMode::ListenServer:
+		case EPluginNetMode::DedicatedServer: return GoToItemState::WorldRole::Host;
+		case EPluginNetMode::Client: return GoToItemState::WorldRole::Client;
+		default: return GoToItemState::WorldRole::Unresolved;
 	}
 }
 
@@ -464,13 +446,12 @@ static void SubmitWorld(SDK::UWorld* world)
 	if (GoToItemFields::World.On())
 	{
 		const GoToItemState::WorldRole role = CurrentWorldRole();
-		std::string sessionName;
+		std::string                    sessionName;
 		if (role == GoToItemState::WorldRole::Host)
 		{
 			const SDK::UGameInstance* instance = SDK::UGameplayStatics::GetGameInstance(world);
-			const SDK::FString* name = instance ? GoToItemFields::WorldRows::SessionName.In(instance) : nullptr;
-			if (name)
-				sessionName = name->ToString();
+			const SDK::FString*       name     = instance ? GoToItemFields::WorldRows::SessionName.In(instance) : nullptr;
+			if (name) sessionName = name->ToString();
 		}
 		if (!GoToItemState::LoadedWorldTag(role, sessionName, tag))
 		{
@@ -481,7 +462,7 @@ static void SubmitWorld(SDK::UWorld* world)
 	g_worldPending = false;
 
 	GoToItemState::Command setWorld;
-	setWorld.type = GoToItemState::CommandType::SetWorld;
+	setWorld.type    = GoToItemState::CommandType::SetWorld;
 	setWorld.itemKey = tag;
 	GoToItemState::Instance().Submit(setWorld);
 }
@@ -521,7 +502,8 @@ static void OnExperienceLoadComplete()
 	SubmitWorld(world);
 }
 
-extern "C" {
+extern "C"
+{
 
 	__declspec(dllexport) PluginInfo* GetPluginInfo()
 	{
@@ -581,10 +563,8 @@ extern "C" {
 		RegisterOverlay(self);
 #endif
 
-		if (self->hooks->Engine)
-			self->hooks->Engine->RegisterOnTick(&OnTick);
-		if (self->hooks->World)
-			self->hooks->World->RegisterOnExperienceLoadComplete(&OnExperienceLoadComplete);
+		if (self->hooks->Engine) self->hooks->Engine->RegisterOnTick(&OnTick);
+		if (self->hooks->World) self->hooks->World->RegisterOnExperienceLoadComplete(&OnExperienceLoadComplete);
 
 		GoToItemApiImpl::SetFeatureProbe(&GoToItemFields::AnyFeatureOn);
 		GoToItemApiImpl::SetActive(true);
@@ -602,25 +582,21 @@ extern "C" {
 
 		// The API goes first: new calls return at once, and calls already inside wait
 		// (briefly) to finish, before any part comes down.
-		if (!GoToItemApiImpl::Close(200))
-			LOG_WARN("An API call was still running after 200 ms; shutting down anyway");
+		if (!GoToItemApiImpl::Close(200)) LOG_WARN("An API call was still running after 200 ms; shutting down anyway");
 
 		IPluginSelf* self = g_self;
 		GoToItemConfig::UnregisterLive(self);
 		if (self && self->hooks)
 		{
-			if (self->hooks->Engine)
-				self->hooks->Engine->UnregisterOnTick(&OnTick);
-			if (self->hooks->World)
-				self->hooks->World->UnregisterOnExperienceLoadComplete(&OnExperienceLoadComplete);
+			if (self->hooks->Engine) self->hooks->Engine->UnregisterOnTick(&OnTick);
+			if (self->hooks->World) self->hooks->World->UnregisterOnExperienceLoadComplete(&OnExperienceLoadComplete);
 		}
 
 		// Shutdown also runs at process exit and, on older loaders, on the render
 		// thread, where a UObject must not be touched. Each part is told which.
-		const bool onGameThread = self && self->hooks && self->hooks->Engine
-			&& self->hooks->Engine->IsGameThread && self->hooks->Engine->IsGameThread();
-		if (!onGameThread)
-			LOG_DEBUG("Shutdown is not on the game thread: parts leave UObjects alone");
+		const bool onGameThread =
+			self && self->hooks && self->hooks->Engine && self->hooks->Engine->IsGameThread && self->hooks->Engine->IsGameThread();
+		if (!onGameThread) LOG_DEBUG("Shutdown is not on the game thread: parts leave UObjects alone");
 
 #if defined(GOTOITEM_HAS_UI)
 		UnregisterOverlay(self);

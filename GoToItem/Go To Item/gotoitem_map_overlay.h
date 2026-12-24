@@ -57,13 +57,16 @@
 #include <vector>
 #include <windows.h>
 
-#define GOTOITEM_MAP_OVERLAY_FIELD(Class, Member) \
-	SR_FIELD(decltype(SDK::Class::Member), Class, Member, 0)
+#define GOTOITEM_MAP_OVERLAY_FIELD(Class, Member) SR_FIELD(decltype(SDK::Class::Member), Class, Member, 0)
 // SR_FIELD_ANY_SIZE gives an untyped PluginFieldSpec; the overlay's rows are
 // typed PluginField<T>, so the next one stays.
-#define GOTOITEM_MAP_OVERLAY_FIELD_ANY_SIZE(Class, Member) \
-	PluginField<decltype(SDK::Class::Member)>{ { #Class "::" #Member, #Class, #Member, PLUGIN_FIELD_ANY_SIZE, 0, \
-	                                             static_cast<int32_t>(offsetof(SDK::Class, Member)) } }
+#define GOTOITEM_MAP_OVERLAY_FIELD_ANY_SIZE(Class, Member)                                                                                 \
+	PluginField<decltype(SDK::Class::Member)>                                                                                              \
+	{                                                                                                                                      \
+		{                                                                                                                                  \
+			#Class "::" #Member, #Class, #Member, PLUGIN_FIELD_ANY_SIZE, 0, static_cast<int32_t>(offsetof(SDK::Class, Member))             \
+		}                                                                                                                                  \
+	}
 
 namespace GoToItemMapOverlay
 {
@@ -90,8 +93,8 @@ namespace GoToItemMapOverlay
 
 	namespace Fields
 	{
-		inline auto MapDataHelper        = GOTOITEM_MAP_OVERLAY_FIELD(ACrGameStateBase, MapMenuDataReplicationHelper);
-		inline auto BuildingsMarkers     = GOTOITEM_MAP_OVERLAY_FIELD_ANY_SIZE(ACrMapMenuDataReplicationHelper, BuildingsMarkerDataContainer);
+		inline auto MapDataHelper    = GOTOITEM_MAP_OVERLAY_FIELD(ACrGameStateBase, MapMenuDataReplicationHelper);
+		inline auto BuildingsMarkers = GOTOITEM_MAP_OVERLAY_FIELD_ANY_SIZE(ACrMapMenuDataReplicationHelper, BuildingsMarkerDataContainer);
 		inline auto BuildingsMarkerData  = GOTOITEM_MAP_OVERLAY_FIELD(FBuildingsMarkerDataContainer, BuildingsMarkerData);
 		inline auto MarkerBuildingHandle = GOTOITEM_MAP_OVERLAY_FIELD(FBuildingMarkerDataFastArrayItem, BuildingHandle);
 		inline auto MarkerLocation       = GOTOITEM_MAP_OVERLAY_FIELD(FBuildingMarkerDataFastArrayItem, Location);
@@ -115,21 +118,20 @@ namespace GoToItemMapOverlay
 	template <class... Extra>
 	std::vector<const char*> KeysWith(const Extra&... extra)
 	{
-		return PluginMap::KeysOf(Fields::MapDataHelper, Fields::BuildingsMarkers, Fields::BuildingsMarkerData,
-			Fields::MarkerBuildingHandle, Fields::MarkerLocation, Fields::MapMenuMapArea, Fields::MapMassMarkers,
-			Fields::MapTerrain, Fields::MapCanvasPanel, Fields::MarkerWidget, Fields::MapPivotPoint,
-			Fields::MarkerItemSize, Fields::MarkerRepresentationSize, extra...);
+		return PluginMap::KeysOf(Fields::MapDataHelper, Fields::BuildingsMarkers, Fields::BuildingsMarkerData, Fields::MarkerBuildingHandle,
+		                         Fields::MarkerLocation, Fields::MapMenuMapArea, Fields::MapMassMarkers, Fields::MapTerrain,
+		                         Fields::MapCanvasPanel, Fields::MarkerWidget, Fields::MapPivotPoint, Fields::MarkerItemSize,
+		                         Fields::MarkerRepresentationSize, extra...);
 	}
 
 	// Asks the loader for every row above. Call in OnPluginLoadHooks. False
 	// when any did not resolve; the loader has then recorded the failure.
 	inline bool Resolve(IPluginSelf* self, IPluginHookScanner* scanner)
 	{
-		return PluginMap::ResolveFields(scanner, self,
-			Fields::MapDataHelper, Fields::BuildingsMarkers, Fields::BuildingsMarkerData, Fields::MarkerBuildingHandle,
-			Fields::MarkerLocation, Fields::MapMenuMapArea, Fields::MapMassMarkers, Fields::MapTerrain,
-			Fields::MapCanvasPanel, Fields::MarkerWidget, Fields::MapPivotPoint, Fields::MarkerItemSize,
-			Fields::MarkerRepresentationSize);
+		return PluginMap::ResolveFields(scanner, self, Fields::MapDataHelper, Fields::BuildingsMarkers, Fields::BuildingsMarkerData,
+		                                Fields::MarkerBuildingHandle, Fields::MarkerLocation, Fields::MapMenuMapArea,
+		                                Fields::MapMassMarkers, Fields::MapTerrain, Fields::MapCanvasPanel, Fields::MarkerWidget,
+		                                Fields::MapPivotPoint, Fields::MarkerItemSize, Fields::MarkerRepresentationSize);
 	}
 
 	// ---- the menu layer and the map-open gate ----------------------------------
@@ -149,12 +151,10 @@ namespace GoToItemMapOverlay
 	inline SDK::ACrPlayerControllerBase* LocalController()
 	{
 		SDK::UWorld* world = PluginSdkRuntime::GetWorld();
-		if (!world)
-			return nullptr;
+		if (!world) return nullptr;
 
 		SDK::APlayerController* pc = SDK::UGameplayStatics::GetPlayerController(world, 0);
-		if (!pc || !pc->IsA(SDK::ACrPlayerControllerBase::StaticClass()))
-			return nullptr;
+		if (!pc || !pc->IsA(SDK::ACrPlayerControllerBase::StaticClass())) return nullptr;
 
 		return static_cast<SDK::ACrPlayerControllerBase*>(pc);
 	}
@@ -166,25 +166,21 @@ namespace GoToItemMapOverlay
 		auto* ui = static_cast<SDK::UGameUIManagerSubsystem*>(
 			SDK::USubsystemBlueprintLibrary::GetGameInstanceSubsystem(pc, SDK::UCrUIManagerSubsystem::StaticClass()));
 		SDK::UGameUIPolicy* policy = ui ? ui->CurrentPolicy : nullptr;
-		if (!policy)
-			return nullptr;
+		if (!policy) return nullptr;
 
 		for (int32_t i = 0; i < policy->RootViewportLayouts.Num(); ++i)
 		{
 			const SDK::FRootViewportLayoutInfo& info = policy->RootViewportLayouts[i];
-			if (!info.RootLayout || info.LocalPlayer != pc->Player)
-				continue;
+			if (!info.RootLayout || info.LocalPlayer != pc->Player) continue;
 
 			// Not const: the SDK's const TMap indexer does not compile.
 			auto& layers = info.RootLayout->Layers;
 			for (int32_t l = 0; l < layers.NumAllocated(); ++l)
 			{
-				if (!layers.IsValidIndex(l))
-					continue;
+				if (!layers.IsValidIndex(l)) continue;
 
 				SDK::UCommonActivatableWidgetContainerBase* stack = layers[l].Value();
-				if (stack && GoToItem::SameName(layers[l].Key().TagName.ToString(), tag))
-					return stack;
+				if (stack && GoToItem::SameName(layers[l].Key().TagName.ToString(), tag)) return stack;
 			}
 		}
 
@@ -204,8 +200,7 @@ namespace GoToItemMapOverlay
 	T* ActiveMenu(SDK::UCommonActivatableWidgetContainerBase* layer)
 	{
 		SDK::UCommonActivatableWidget* top = layer->DisplayedWidget;
-		if (!top || !top->bIsActive || !top->IsA(T::StaticClass()))
-			return nullptr;
+		if (!top || !top->bIsActive || !top->IsA(T::StaticClass())) return nullptr;
 
 		return static_cast<T*>(top);
 	}
@@ -235,8 +230,7 @@ namespace GoToItemMapOverlay
 	// Call from PluginShutdown, after the last Sample or ActiveLocalMap.
 	inline void Shutdown(IPluginSelf* self)
 	{
-		if (self && self->hooks && self->hooks->GameMenu)
-			self->hooks->GameMenu->UnregisterOnUIStateChanged(&OnUIState, nullptr);
+		if (self && self->hooks && self->hooks->GameMenu) self->hooks->GameMenu->UnregisterOnUIStateChanged(&OnUIState, nullptr);
 
 		g_uiState.store(0, std::memory_order_relaxed);
 	}
@@ -246,10 +240,9 @@ namespace GoToItemMapOverlay
 	inline SDK::UCrUW_MapMenu* ActiveLocalMap()
 	{
 		// No map on the menu layer, no walk of it.
-		if (!(g_uiState.load(std::memory_order_relaxed) & PLUGIN_UI_MAP))
-			return nullptr;
+		if (!(g_uiState.load(std::memory_order_relaxed) & PLUGIN_UI_MAP)) return nullptr;
 
-		SDK::ACrPlayerControllerBase* pc = LocalController();
+		SDK::ACrPlayerControllerBase*               pc    = LocalController();
 		SDK::UCommonActivatableWidgetContainerBase* layer = pc ? FindMenuLayer(pc) : nullptr;
 		return layer ? ActiveMap(layer) : nullptr;
 	}
@@ -259,7 +252,7 @@ namespace GoToItemMapOverlay
 	struct Geo
 	{
 		bool   visible;
-		double topLeft[2];   // viewport pixels
+		double topLeft[2]; // viewport pixels
 		double absSize[2];
 		double localSize[2];
 	};
@@ -275,10 +268,10 @@ namespace GoToItemMapOverlay
 			const SDK::FGeometry geo       = w->GetCachedGeometry();
 			const SDK::FVector2D localSize = SDK::USlateBlueprintLibrary::GetLocalSize(geo);
 			const SDK::FVector2D absSize   = SDK::USlateBlueprintLibrary::GetAbsoluteSize(geo);
-			out->localSize[0] = localSize.X;
-			out->localSize[1] = localSize.Y;
-			out->absSize[0]   = absSize.X;
-			out->absSize[1]   = absSize.Y;
+			out->localSize[0]              = localSize.X;
+			out->localSize[1]              = localSize.Y;
+			out->absSize[0]                = absSize.X;
+			out->absSize[1]                = absSize.Y;
 
 			SDK::FVector2D origin;
 			origin.X = 0.0;
@@ -335,18 +328,17 @@ namespace GoToItemMapOverlay
 		// transform puts it outside the canvas (Slate does not paint it there, so
 		// its geometry is whatever it last was), else 1 when it is where the
 		// transform says and 0 when it is not.
-		inline int CompareReference(SDK::UCrUW_MapMenuMarker* marker, double worldX, double worldY, SDK::UObject* ctx,
-		                            const Transform& t, const Geo& canvas)
+		inline int CompareReference(SDK::UCrUW_MapMenuMarker* marker, double worldX, double worldY, SDK::UObject* ctx, const Transform& t,
+		                            const Geo& canvas)
 		{
 			const double expectedX = t.originX + worldX * t.scale;
 			const double expectedY = t.originY + worldY * t.scale;
-			if (expectedX < canvas.topLeft[0] || expectedX > canvas.topLeft[0] + canvas.absSize[0] ||
-				expectedY < canvas.topLeft[1] || expectedY > canvas.topLeft[1] + canvas.absSize[1])
+			if (expectedX < canvas.topLeft[0] || expectedX > canvas.topLeft[0] + canvas.absSize[0] || expectedY < canvas.topLeft[1] ||
+			    expectedY > canvas.topLeft[1] + canvas.absSize[1])
 				return -1;
 
 			Geo g;
-			if (!marker || !SampleGeo(marker, ctx, &g) || !g.visible || !LaidOut(g))
-				return -1;
+			if (!marker || !SampleGeo(marker, ctx, &g) || !g.visible || !LaidOut(g)) return -1;
 
 			const double dx = expectedX - g.topLeft[0];
 			const double dy = expectedY - g.topLeft[1];
@@ -357,9 +349,8 @@ namespace GoToItemMapOverlay
 		// how many sit where the transform puts them. When the widget map cannot be
 		// walked at the running game's layout, counts none and sets *widgetMapFault
 		// to the loader's reason text.
-		inline void CheckReferences(SDK::UCrUW_MapMenuMapArea* area, SDK::ACrMapMenuDataReplicationHelper* helper,
-		                            SDK::UObject* ctx, const Transform& t, const Geo& canvas, int* checked, int* agreed,
-		                            const char** widgetMapFault)
+		inline void CheckReferences(SDK::UCrUW_MapMenuMapArea* area, SDK::ACrMapMenuDataReplicationHelper* helper, SDK::UObject* ctx,
+		                            const Transform& t, const Geo& canvas, int* checked, int* agreed, const char** widgetMapFault)
 		{
 			*checked = 0;
 			*agreed  = 0;
@@ -368,81 +359,79 @@ namespace GoToItemMapOverlay
 				auto* widgetsAt   = Fields::MapMassMarkers.In(area);
 				auto* containerAt = Fields::BuildingsMarkers.In(helper);
 				auto* dataAt      = containerAt ? Fields::BuildingsMarkerData.In(containerAt) : nullptr;
-				if (!widgetsAt || !dataAt)
-					return;
+				if (!widgetsAt || !dataAt) return;
 
 				// The widget map is walked at the stride of the running game's
 				// pair layout (key and value sizes), not the compiled one.
 				const PluginMap::ScriptMapView widgets(widgetsAt,
-					PluginMap::MapLayout(sizeof(SDK::FMassEntityHandle), alignof(SDK::FMassEntityHandle),
-						Fields::MarkerRepresentationSize.resolvedSize, alignof(SDK::FEntityMarkerUIRepresentation)));
+				                                       PluginMap::MapLayout(sizeof(SDK::FMassEntityHandle), alignof(SDK::FMassEntityHandle),
+				                                                            Fields::MarkerRepresentationSize.resolvedSize,
+				                                                            alignof(SDK::FEntityMarkerUIRepresentation)));
 				if (!widgets)
 				{
 					*widgetMapFault = widgets.ReasonText();
 					return;
 				}
 
-				auto& data = *dataAt;
+				auto&         data    = *dataAt;
 				const int32_t dataNum = data.Num();
-				if (widgets.Num() > kMaxSaneCount || dataNum < 0 || dataNum > kMaxSaneCount)
-					return;
+				if (widgets.Num() > kMaxSaneCount || dataNum < 0 || dataNum > kMaxSaneCount) return;
 
 				g_buildingIndex.Begin(dataNum);
-				int scanned = 0;
-				bool done = false;
+				int  scanned = 0;
+				bool done    = false;
 				for (int pass = 0; pass < 2 && !done; ++pass)
 				{
-					widgets.ForEach([&](uint8_t* keyAt, uint8_t* valueAt)
-					{
-						const auto& handle = *reinterpret_cast<const SDK::FMassEntityHandle*>(keyAt);
-						const bool isLast = handle.Index == g_refIndex && handle.SerialNumber == g_refSerial;
-						if (isLast != (pass == 0))
-							return true;
-						if (pass == 1 && ++scanned > kMaxScan)
-							return false;
-
-						// Where this handle sits in the building markers is remembered
-						// and checked again each time, not searched for each tick.
-						const int32_t d = g_buildingIndex.Find(handle.Index, handle.SerialNumber, dataNum,
-							[&](int32_t at, int32_t* index, int32_t* serial)
-							{
-								const auto* h = Fields::MarkerBuildingHandle.In(PluginMap::ElementAt(data, at, Fields::MarkerItemSize));
-								if (!h)
-									return false;
-								*index  = h->Index;
-								*serial = h->SerialNumber;
-								return true;
-							});
-						if (d >= 0)
+					widgets.ForEach(
+						[&](uint8_t* keyAt, uint8_t* valueAt)
 						{
-							const uint8_t* b = PluginMap::ElementAt(data, d, Fields::MarkerItemSize);
-							const auto* location = Fields::MarkerLocation.In(b);
-							auto*       marker   = Fields::MarkerWidget.In(valueAt);
-							if (location && marker)
+							const auto& handle = *reinterpret_cast<const SDK::FMassEntityHandle*>(keyAt);
+							const bool  isLast = handle.Index == g_refIndex && handle.SerialNumber == g_refSerial;
+							if (isLast != (pass == 0)) return true;
+							if (pass == 1 && ++scanned > kMaxScan) return false;
+
+							// Where this handle sits in the building markers is remembered
+							// and checked again each time, not searched for each tick.
+							const int32_t d = g_buildingIndex.Find(handle.Index, handle.SerialNumber, dataNum,
+							                                       [&](int32_t at, int32_t* index, int32_t* serial)
+							                                       {
+																	   const auto* h = Fields::MarkerBuildingHandle.In(
+																		   PluginMap::ElementAt(data, at, Fields::MarkerItemSize));
+																	   if (!h) return false;
+																	   *index  = h->Index;
+																	   *serial = h->SerialNumber;
+																	   return true;
+																   });
+							if (d >= 0)
 							{
-								const int r = CompareReference(*marker, location->X, location->Y, ctx, t, canvas);
-								if (r >= 0)
+								const uint8_t* b        = PluginMap::ElementAt(data, d, Fields::MarkerItemSize);
+								const auto*    location = Fields::MarkerLocation.In(b);
+								auto*          marker   = Fields::MarkerWidget.In(valueAt);
+								if (location && marker)
 								{
-									++*checked;
-									if (r == 1)
+									const int r = CompareReference(*marker, location->X, location->Y, ctx, t, canvas);
+									if (r >= 0)
 									{
-										++*agreed;
-										g_refIndex  = handle.Index;
-										g_refSerial = handle.SerialNumber;
+										++*checked;
+										if (r == 1)
+										{
+											++*agreed;
+											g_refIndex  = handle.Index;
+											g_refSerial = handle.SerialNumber;
+										}
+										else if (isLast)
+											g_refIndex = -1;
 									}
-									else if (isLast)
-										g_refIndex = -1;
 								}
 							}
-						}
 
-						if (*checked >= kMaxReferences)
-						{
-							done = true;
-							return false;
-						}
-						return true;
-					});
+							if (*checked >= kMaxReferences)
+							{
+								done = true;
+								return false;
+							}
+							return true;
+						});
 				}
 			}
 			__except (EXCEPTION_EXECUTE_HANDLER)
@@ -455,8 +444,7 @@ namespace GoToItemMapOverlay
 		inline SDK::ACrMapMenuDataReplicationHelper* ReplicationHelper()
 		{
 			SDK::UWorld* world = PluginSdkRuntime::GetWorld();
-			if (!world || !world->GameState || !world->GameState->IsA(SDK::ACrGameStateBase::StaticClass()))
-				return nullptr;
+			if (!world || !world->GameState || !world->GameState->IsA(SDK::ACrGameStateBase::StaticClass())) return nullptr;
 
 			return PluginMap::ValueOr(Fields::MapDataHelper, static_cast<SDK::ACrGameStateBase*>(world->GameState));
 		}
@@ -476,10 +464,10 @@ namespace GoToItemMapOverlay
 
 	enum class Status
 	{
-		Ready,        // the snapshot is valid
-		NoMap,        // the map is not the active widget on the menu layer
-		Unreadable,   // a widget, the dev settings or the geometry could not be read
-		Mismatch      // the game's own markers are not where the transform puts them
+		Ready,      // the snapshot is valid
+		NoMap,      // the map is not the active widget on the menu layer
+		Unreadable, // a widget, the dev settings or the geometry could not be read
+		Mismatch    // the game's own markers are not where the transform puts them
 	};
 
 	struct Result
@@ -487,7 +475,7 @@ namespace GoToItemMapOverlay
 		Status      status;
 		int         checked;        // markers compared; with Mismatch, how many
 		const char* widgetMapFault; // null, or why the game's widget map could not be walked (the
-		                            // transform stands, as with no markers to compare against)
+									// transform stands, as with no markers to compare against)
 	};
 
 	// Game thread, once per tick. Fills `out`, valid only when the status is
@@ -499,17 +487,16 @@ namespace GoToItemMapOverlay
 	// behind that Feature check.
 	inline Result Sample(Snapshot* out)
 	{
-		*out = Snapshot{};
+		*out          = Snapshot{};
 		Result result = { Status::NoMap, 0, nullptr };
 
 		SDK::UCrUW_MapMenu* map = ActiveLocalMap();
-		if (!map)
-			Detail::g_buildingIndex.Reset(); // cheap when already empty
-		SDK::UCrUW_MapMenuMapArea* area = PluginMap::ValueOr(Fields::MapMenuMapArea, map);
-		SDK::UCrMapMenuDevSettings* settings = SDK::UCrMapMenuDevSettings::GetDefaultObj();
-		auto* terrainWidget = PluginMap::ValueOr(Fields::MapTerrain, area);
-		auto* canvasWidget  = PluginMap::ValueOr(Fields::MapCanvasPanel, area);
-		const auto* pivot   = Fields::MapPivotPoint.In(settings);
+		if (!map) Detail::g_buildingIndex.Reset(); // cheap when already empty
+		SDK::UCrUW_MapMenuMapArea*  area          = PluginMap::ValueOr(Fields::MapMenuMapArea, map);
+		SDK::UCrMapMenuDevSettings* settings      = SDK::UCrMapMenuDevSettings::GetDefaultObj();
+		auto*                       terrainWidget = PluginMap::ValueOr(Fields::MapTerrain, area);
+		auto*                       canvasWidget  = PluginMap::ValueOr(Fields::MapCanvasPanel, area);
+		const auto*                 pivot         = Fields::MapPivotPoint.In(settings);
 		if (!area || !terrainWidget || !canvasWidget || !pivot)
 		{
 			result.status = map ? Status::Unreadable : Status::NoMap;
@@ -517,9 +504,8 @@ namespace GoToItemMapOverlay
 		}
 
 		SDK::ACrPlayerControllerBase* pc = LocalController();
-		Geo terrain, canvas;
-		if (!SampleGeo(terrainWidget, pc, &terrain) || !SampleGeo(canvasWidget, pc, &canvas) ||
-			!LaidOut(terrain) || !LaidOut(canvas))
+		Geo                           terrain, canvas;
+		if (!SampleGeo(terrainWidget, pc, &terrain) || !SampleGeo(canvasWidget, pc, &canvas) || !LaidOut(terrain) || !LaidOut(canvas))
 		{
 			result.status = Status::Unreadable;
 			return result;
@@ -529,11 +515,10 @@ namespace GoToItemMapOverlay
 
 		// Hidden when markers the game placed are not where the transform says;
 		// with none to compare against, the transform stands.
-		SDK::ACrMapMenuDataReplicationHelper* helper = Detail::ReplicationHelper();
-		int checked = 0;
-		int agreed  = 0;
-		if (helper)
-			Detail::CheckReferences(area, helper, pc, t, canvas, &checked, &agreed, &result.widgetMapFault);
+		SDK::ACrMapMenuDataReplicationHelper* helper  = Detail::ReplicationHelper();
+		int                                   checked = 0;
+		int                                   agreed  = 0;
+		if (helper) Detail::CheckReferences(area, helper, pc, t, canvas, &checked, &agreed, &result.widgetMapFault);
 		result.checked = checked;
 		if (checked > 0 && agreed == 0)
 		{
@@ -541,15 +526,15 @@ namespace GoToItemMapOverlay
 			return result;
 		}
 
-		out->valid   = true;
-		out->originX = t.originX;
-		out->originY = t.originY;
-		out->scale   = t.scale;
-		out->dpi     = static_cast<float>(canvas.absSize[0] / canvas.localSize[0]);
-		out->clip[0] = static_cast<float>(canvas.topLeft[0]);
-		out->clip[1] = static_cast<float>(canvas.topLeft[1]);
-		out->clip[2] = static_cast<float>(canvas.topLeft[0] + canvas.absSize[0]);
-		out->clip[3] = static_cast<float>(canvas.topLeft[1] + canvas.absSize[1]);
+		out->valid    = true;
+		out->originX  = t.originX;
+		out->originY  = t.originY;
+		out->scale    = t.scale;
+		out->dpi      = static_cast<float>(canvas.absSize[0] / canvas.localSize[0]);
+		out->clip[0]  = static_cast<float>(canvas.topLeft[0]);
+		out->clip[1]  = static_cast<float>(canvas.topLeft[1]);
+		out->clip[2]  = static_cast<float>(canvas.topLeft[0] + canvas.absSize[0]);
+		out->clip[3]  = static_cast<float>(canvas.topLeft[1] + canvas.absSize[1]);
 		result.status = Status::Ready;
 		return result;
 	}

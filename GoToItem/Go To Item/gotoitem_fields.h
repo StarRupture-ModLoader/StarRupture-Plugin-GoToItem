@@ -53,8 +53,7 @@ namespace GoToItemFields
 	inline bool MayFlipFunctionFlags()
 	{
 		IPluginHooks* hooks = GetHooks();
-		if (!hooks || !hooks->Engine || !hooks->Engine->IsGameThread)
-			return true;
+		if (!hooks || !hooks->Engine || !hooks->Engine->IsGameThread) return true;
 		return hooks->Engine->IsGameThread();
 	}
 
@@ -84,18 +83,18 @@ namespace GoToItemFields
 		// FCrGridEntityHandle's two members sit in a struct the SDK keeps as
 		// padding. The rows below are CL-127004's, the build this plugin was
 		// compiled against; every other build comes from the loader's map.
-		inline auto GridEntityHandle = PluginField<uint64_t>{ { "FCrGridEntityHandle::EntityHandle",
-			"FCrGridEntityHandle", "EntityHandle", PLUGIN_FIELD_NATIVE, sizeof(uint64_t), 0x0 } };
-		inline auto GridEntityData = PluginField<SharedRef>{ { "FCrGridEntityHandle::Data",
-			"FCrGridEntityHandle", "Data", PLUGIN_FIELD_NATIVE, sizeof(SharedRef), 0x8 } };
+		inline auto GridEntityHandle = PluginField<uint64_t>{ { "FCrGridEntityHandle::EntityHandle", "FCrGridEntityHandle", "EntityHandle",
+		                                                        PLUGIN_FIELD_NATIVE, sizeof(uint64_t), 0x0 } };
+		inline auto GridEntityData   = PluginField<SharedRef>{ { "FCrGridEntityHandle::Data", "FCrGridEntityHandle", "Data",
+		                                                         PLUGIN_FIELD_NATIVE, sizeof(SharedRef), 0x8 } };
 		// Stepped through as an array element, at the size the running game reflects.
 		inline auto GridEntityHandleSize = SR_SIZE(FCrGridEntityHandle);
 
 		// An FTransform's translation. The engine's struct keeps it in a SIMD
 		// register, 0x20 bytes in the PDB, while the reflected member is the
 		// 0x18-byte FVector, so it is a native row at the size the plugin reads.
-		inline auto TransformTranslation = PluginField<SDK::FVector>{ { "FTransform::Translation",
-			"FTransform", "Translation", PLUGIN_FIELD_NATIVE, sizeof(SDK::FVector), 0x20 } };
+		inline auto TransformTranslation = PluginField<SDK::FVector>{ { "FTransform::Translation", "FTransform", "Translation",
+		                                                                PLUGIN_FIELD_NATIVE, sizeof(SDK::FVector), 0x20 } };
 
 		inline const PluginFieldCandidate kGridEntityHandleRows[] = {
 			{ 127004, 0x0, static_cast<uint32_t>(sizeof(uint64_t)), 0, nullptr },
@@ -112,43 +111,44 @@ namespace GoToItemFields
 		inline bool Resolve(IPluginSelf* self, IPluginHookScanner* scanner)
 		{
 			bool all = PluginMap::IsResolved(UniqueItemName) || PluginMap::ResolveField(scanner, self, UniqueItemName);
-			all = PluginMap::ResolveFields(scanner, self,
-				CraftingSelectedRecipe, CraftingCurrentRecipe,
-				ItemStackData, ItemStackSize, OutputItemParamsSize, OutputItemReturn,
-				ReplicationHelperSize, TransformFragmentTransform, GridEntityHandleSize) && all;
-			all = PluginMap::ResolveMassSignalWorld(scanner, self) && all;
-			all = PluginMap::ResolveMassEntityManager(scanner, self) && all;
-			all = PluginMap::ResolveField(scanner, self, GridEntityHandle, kGridEntityHandleRows,
-				static_cast<uint32_t>(std::size(kGridEntityHandleRows))) && all;
-			all = PluginMap::ResolveField(scanner, self, GridEntityData, kGridEntityDataRows,
-				static_cast<uint32_t>(std::size(kGridEntityDataRows))) && all;
-			all = PluginMap::ResolveField(scanner, self, TransformTranslation, kTransformTranslationRows,
-				static_cast<uint32_t>(std::size(kTransformTranslationRows))) && all;
+			all      = PluginMap::ResolveFields(scanner, self, CraftingSelectedRecipe, CraftingCurrentRecipe, ItemStackData, ItemStackSize,
+			                                    OutputItemParamsSize, OutputItemReturn, ReplicationHelperSize, TransformFragmentTransform,
+			                                    GridEntityHandleSize) &&
+			           all;
+			all      = PluginMap::ResolveMassSignalWorld(scanner, self) && all;
+			all      = PluginMap::ResolveMassEntityManager(scanner, self) && all;
+			all      = PluginMap::ResolveField(scanner, self, GridEntityHandle, kGridEntityHandleRows,
+			                                   static_cast<uint32_t>(std::size(kGridEntityHandleRows))) &&
+			           all;
+			all      = PluginMap::ResolveField(scanner, self, GridEntityData, kGridEntityDataRows,
+			                                   static_cast<uint32_t>(std::size(kGridEntityDataRows))) &&
+			           all;
+			all      = PluginMap::ResolveField(scanner, self, TransformTranslation, kTransformTranslationRows,
+			                                   static_cast<uint32_t>(std::size(kTransformTranslationRows))) &&
+			           all;
 			return all;
 		}
 	}
 
 	// Finding the machines that make an item: the craft hook, the base core
 	// lookup and the Mass locations.
-	inline PluginMap::Feature Sources{ "sources", "Finding where items are made",
+	inline PluginMap::Feature Sources{
+		"sources",
+		"Finding where items are made",
 		KeysOf("UWorld::GetSubsystem<UMassEntitySubsystem>", "FCrCraftingFragment::StaticStruct",
-			"FMassEntityManager::InternalGetFragmentDataPtr", "UMassSignalSubsystem::SignalEntity",
-			"FMassEntityManager::IsEntityValid",
-			"UCrBaseCoreSubsystem::GetBaseCoresRangedBuilding",
-			"FCrMassEntityReplicationHelper::FCrMassEntityReplicationHelper",
-			"UCrBuildingCustomNameSubsystem::GetBuildingCustomNameByReplicationHelper",
-			UniqueItemName,
-			SourceRows::CraftingSelectedRecipe, SourceRows::CraftingCurrentRecipe,
-			SourceRows::ItemStackData, SourceRows::ItemStackSize,
-			SourceRows::OutputItemParamsSize, SourceRows::OutputItemReturn,
-			SourceRows::ReplicationHelperSize, SourceRows::TransformFragmentTransform,
-			SourceRows::GridEntityHandle, SourceRows::GridEntityData, SourceRows::GridEntityHandleSize,
-			SourceRows::TransformTranslation,
-			PluginMap::MassEntityManagerField, PluginMap::MassSignalWorldField()), {} };
+		       "FMassEntityManager::InternalGetFragmentDataPtr", "UMassSignalSubsystem::SignalEntity", "FMassEntityManager::IsEntityValid",
+		       "UCrBaseCoreSubsystem::GetBaseCoresRangedBuilding", "FCrMassEntityReplicationHelper::FCrMassEntityReplicationHelper",
+		       "UCrBuildingCustomNameSubsystem::GetBuildingCustomNameByReplicationHelper", UniqueItemName,
+		       SourceRows::CraftingSelectedRecipe, SourceRows::CraftingCurrentRecipe, SourceRows::ItemStackData, SourceRows::ItemStackSize,
+		       SourceRows::OutputItemParamsSize, SourceRows::OutputItemReturn, SourceRows::ReplicationHelperSize,
+		       SourceRows::TransformFragmentTransform, SourceRows::GridEntityHandle, SourceRows::GridEntityData,
+		       SourceRows::GridEntityHandleSize, SourceRows::TransformTranslation, PluginMap::MassEntityManagerField,
+		       PluginMap::MassSignalWorldField()),
+		{}
+	};
 
 	// The list of all items with their names and icons.
-	inline PluginMap::Feature Catalog{ "catalog", "The item list",
-		PluginMap::KeysOf(UniqueItemName, ItemName, UIItemType), {} };
+	inline PluginMap::Feature Catalog{ "catalog", "The item list", PluginMap::KeysOf(UniqueItemName, ItemName, UIItemType), {} };
 
 	// The crafting stations that make each item, for the grey text under an item's
 	// name. Rows as Codex has them (same keys), so the loader's map already holds
@@ -158,8 +158,10 @@ namespace GoToItemFields
 	namespace RecipeRows
 	{
 		// Rows that take any size: only their own members are read.
-		inline auto EntityType         = PluginField<decltype(SDK::UAuActorPlacementData::EntityType)>{ SR_FIELD_ANY_SIZE(UAuActorPlacementData, EntityType, 0) };
-		inline auto CraftingParameters = PluginField<decltype(SDK::UCrBuildingCraftingTrait::CraftingParameters)>{ SR_FIELD_ANY_SIZE(UCrBuildingCraftingTrait, CraftingParameters, 0) };
+		inline auto EntityType =
+			PluginField<decltype(SDK::UAuActorPlacementData::EntityType)>{ SR_FIELD_ANY_SIZE(UAuActorPlacementData, EntityType, 0) };
+		inline auto CraftingParameters = PluginField<decltype(SDK::UCrBuildingCraftingTrait::CraftingParameters)>{ SR_FIELD_ANY_SIZE(
+			UCrBuildingCraftingTrait, CraftingParameters, 0) };
 
 		inline auto BuildingType      = GOTOITEM_FIELD(UCrBuildingData, Type);
 		inline auto BuildingName      = GOTOITEM_FIELD(UCrBuildingData, BuildingName);
@@ -175,14 +177,15 @@ namespace GoToItemFields
 		inline auto NestedCollectionsSize = SR_SIZE(FNestedItemRecipeCollectionArray);
 	}
 
-	inline PluginMap::Feature Recipes{ "recipes", "Where items are made",
-		KeysOf(UniqueItemName, ItemName, UIItemType,
-			RecipeRows::EntityType, RecipeRows::CraftingParameters, RecipeRows::BuildingType, RecipeRows::BuildingName,
-			RecipeRows::LinkedCollections, RecipeRows::Recipes, RecipeRows::LinkedList,
-			RecipeRows::EntityConfigPtr, RecipeRows::EntityConfigRef, RecipeRows::RecipeCollection,
-			RecipeRows::NestedCollectionsSize,
-			SourceRows::ItemStackData, SourceRows::ItemStackSize,
-			SourceRows::OutputItemParamsSize, SourceRows::OutputItemReturn), {} };
+	inline PluginMap::Feature Recipes{
+		"recipes",
+		"Where items are made",
+		KeysOf(UniqueItemName, ItemName, UIItemType, RecipeRows::EntityType, RecipeRows::CraftingParameters, RecipeRows::BuildingType,
+		       RecipeRows::BuildingName, RecipeRows::LinkedCollections, RecipeRows::Recipes, RecipeRows::LinkedList,
+		       RecipeRows::EntityConfigPtr, RecipeRows::EntityConfigRef, RecipeRows::RecipeCollection, RecipeRows::NestedCollectionsSize,
+		       SourceRows::ItemStackData, SourceRows::ItemStackSize, SourceRows::OutputItemParamsSize, SourceRows::OutputItemReturn),
+		{}
+	};
 
 	// The Cargo Receivers: the game's package list names each one with the item it
 	// is set to receive and where it stands. Rows as WAILA has them (same keys),
@@ -192,7 +195,7 @@ namespace GoToItemFields
 	// function. Its own group: without a row only the receivers are off.
 	namespace ReceiverRows
 	{
-		inline auto Replicator = GOTOITEM_FIELD(ACrGameStateBase, PackageTransportReplicator);
+		inline auto Replicator       = GOTOITEM_FIELD(ACrGameStateBase, PackageTransportReplicator);
 		inline auto SendersContainer = GOTOITEM_FIELD(ACrPackageTransportReplicator, SenderReceiversContainer);
 		inline auto Entries          = GOTOITEM_FIELD(FCrSenderReceiversContainer, AllSenderReceiversData);
 		inline auto IsSender         = GOTOITEM_FIELD(FCrSenderReceiverData, bIsSender);
@@ -209,8 +212,8 @@ namespace GoToItemFields
 		inline auto ConnectionItem       = GOTOITEM_FIELD(FCrPackageTransportConnectionData, Item);
 		inline auto ConnectionSize       = SR_SIZE(FCrPackageTransportConnectionData);
 
-		inline auto HelperNetId   = GOTOITEM_FIELD(FCrMassEntityReplicationHelper, NetID);
-		inline auto HelperEntity  = GOTOITEM_FIELD(FCrMassEntityReplicationHelper, Entity);
+		inline auto HelperNetId      = GOTOITEM_FIELD(FCrMassEntityReplicationHelper, NetID);
+		inline auto HelperEntity     = GOTOITEM_FIELD(FCrMassEntityReplicationHelper, Entity);
 		inline auto PersistentIdSize = SR_SIZE(FCrMassPersistentEntityID);
 		inline auto EntityHandleSize = SR_SIZE_CHECK(FMassEntityHandle);
 
@@ -218,29 +221,28 @@ namespace GoToItemFields
 	}
 
 	// Not part of AnyFeatureOn: it adds locations to items and nothing GoToItem could run on.
-	inline PluginMap::Feature Receivers{ "receivers", "Cargo Receivers as locations",
-		KeysOf(ReceiverRows::kGetHandleKey,
-			ReceiverRows::Replicator, ReceiverRows::SendersContainer, ReceiverRows::Entries,
-			ReceiverRows::IsSender, ReceiverRows::Location, ReceiverRows::ItemType, ReceiverRows::Entity,
-			ReceiverRows::EntrySize,
-			ReceiverRows::ConnectionsContainer, ReceiverRows::Connections, ReceiverRows::ConnectionReceiver,
-			ReceiverRows::ConnectionItem, ReceiverRows::ConnectionSize,
-			ReceiverRows::HelperNetId, ReceiverRows::HelperEntity,
-			SourceRows::ReplicationHelperSize, ReceiverRows::PersistentIdSize, ReceiverRows::EntityHandleSize), {} };
+	inline PluginMap::Feature Receivers{
+		"receivers",
+		"Cargo Receivers as locations",
+		KeysOf(ReceiverRows::kGetHandleKey, ReceiverRows::Replicator, ReceiverRows::SendersContainer, ReceiverRows::Entries,
+		       ReceiverRows::IsSender, ReceiverRows::Location, ReceiverRows::ItemType, ReceiverRows::Entity, ReceiverRows::EntrySize,
+		       ReceiverRows::ConnectionsContainer, ReceiverRows::Connections, ReceiverRows::ConnectionReceiver,
+		       ReceiverRows::ConnectionItem, ReceiverRows::ConnectionSize, ReceiverRows::HelperNetId, ReceiverRows::HelperEntity,
+		       SourceRows::ReplicationHelperSize, ReceiverRows::PersistentIdSize, ReceiverRows::EntityHandleSize),
+		{}
+	};
 
 	// Asks the loader for the receiver rows; a miss turns the receivers off only.
 	// The helper's size is the sources part's row, asked again only when it did not
 	// get it.
 	inline bool ResolveReceivers(IPluginSelf* self, IPluginHookScanner* scanner)
 	{
-		bool all = PluginMap::ResolveFields(scanner, self,
-			ReceiverRows::Replicator, ReceiverRows::SendersContainer, ReceiverRows::Entries,
-			ReceiverRows::IsSender, ReceiverRows::Location, ReceiverRows::ItemType, ReceiverRows::Entity,
-			ReceiverRows::EntrySize,
-			ReceiverRows::ConnectionsContainer, ReceiverRows::Connections, ReceiverRows::ConnectionReceiver,
-			ReceiverRows::ConnectionItem, ReceiverRows::ConnectionSize,
-			ReceiverRows::HelperNetId, ReceiverRows::HelperEntity,
-			ReceiverRows::PersistentIdSize, ReceiverRows::EntityHandleSize);
+		bool all = PluginMap::ResolveFields(scanner, self, ReceiverRows::Replicator, ReceiverRows::SendersContainer, ReceiverRows::Entries,
+		                                    ReceiverRows::IsSender, ReceiverRows::Location, ReceiverRows::ItemType, ReceiverRows::Entity,
+		                                    ReceiverRows::EntrySize, ReceiverRows::ConnectionsContainer, ReceiverRows::Connections,
+		                                    ReceiverRows::ConnectionReceiver, ReceiverRows::ConnectionItem, ReceiverRows::ConnectionSize,
+		                                    ReceiverRows::HelperNetId, ReceiverRows::HelperEntity, ReceiverRows::PersistentIdSize,
+		                                    ReceiverRows::EntityHandleSize);
 		if (!PluginMap::IsResolved(SourceRows::ReplicationHelperSize))
 			all = PluginMap::ResolveField(scanner, self, SourceRows::ReplicationHelperSize) && all;
 		return all;
@@ -263,16 +265,16 @@ namespace GoToItemFields
 	inline void ResolveCatalog(IPluginSelf* self, IPluginHookScanner* scanner)
 	{
 		PluginMap::ResolveFields(scanner, self, UniqueItemName, ItemName, UIItemType);
-		PluginMap::ResolveFields(scanner, self,
-			RecipeRows::EntityType, RecipeRows::CraftingParameters, RecipeRows::BuildingType, RecipeRows::BuildingName,
-			RecipeRows::LinkedCollections, RecipeRows::Recipes, RecipeRows::LinkedList,
-			RecipeRows::EntityConfigPtr, RecipeRows::EntityConfigRef, RecipeRows::RecipeCollection,
-			RecipeRows::NestedCollectionsSize);
-		for (PluginFieldSpec* row : { static_cast<PluginFieldSpec*>(&SourceRows::ItemStackData), static_cast<PluginFieldSpec*>(&SourceRows::ItemStackSize),
-			static_cast<PluginFieldSpec*>(&SourceRows::OutputItemParamsSize), static_cast<PluginFieldSpec*>(&SourceRows::OutputItemReturn) })
+		PluginMap::ResolveFields(scanner, self, RecipeRows::EntityType, RecipeRows::CraftingParameters, RecipeRows::BuildingType,
+		                         RecipeRows::BuildingName, RecipeRows::LinkedCollections, RecipeRows::Recipes, RecipeRows::LinkedList,
+		                         RecipeRows::EntityConfigPtr, RecipeRows::EntityConfigRef, RecipeRows::RecipeCollection,
+		                         RecipeRows::NestedCollectionsSize);
+		for (PluginFieldSpec* row :
+		     { static_cast<PluginFieldSpec*>(&SourceRows::ItemStackData), static_cast<PluginFieldSpec*>(&SourceRows::ItemStackSize),
+		       static_cast<PluginFieldSpec*>(&SourceRows::OutputItemParamsSize),
+		       static_cast<PluginFieldSpec*>(&SourceRows::OutputItemReturn) })
 		{
-			if (!PluginMap::IsResolved(*row))
-				PluginMap::ResolveField(scanner, self, *row);
+			if (!PluginMap::IsResolved(*row)) PluginMap::ResolveField(scanner, self, *row);
 		}
 	}
 
@@ -284,8 +286,9 @@ namespace GoToItemFields
 	inline auto PilotStatus     = GOTOITEM_FIELD(ACrCharacterPlayerBase, Status);
 	inline auto PilotDrone      = GOTOITEM_FIELD(ACrCharacterPlayerBase, BuildingDrone);
 
-	inline PluginMap::Feature Pilot{ "pilot", "Pins while piloting the drone",
-		PluginMap::KeysOf(PlayerCharacter, PilotStatus, PilotDrone), {} };
+	inline PluginMap::Feature Pilot{
+		"pilot", "Pins while piloting the drone", PluginMap::KeysOf(PlayerCharacter, PilotStatus, PilotDrone), {}
+	};
 
 	inline bool ResolvePilot(IPluginSelf* self, IPluginHookScanner* scanner)
 	{
@@ -298,10 +301,19 @@ namespace GoToItemFields
 	// builds alike.
 	namespace MassQuery
 	{
-		struct Handle { uint32_t Index; uint32_t Serial; };
+		struct Handle
+		{
+			uint32_t Index;
+			uint32_t Serial;
+		};
 		static_assert(sizeof(Handle) == 8, "an FMassEntityHandle is two uint32");
 		// TArray<FMassEntityHandle>: pointer, then 32-bit count and capacity.
-		struct HandleArray { Handle* Data; int32_t Num; int32_t Max; };
+		struct HandleArray
+		{
+			Handle* Data;
+			int32_t Num;
+			int32_t Max;
+		};
 		static_assert(sizeof(HandleArray) == 16, "a TArray is 16 bytes");
 
 		using GetSubsystemFn   = void* (*)(SDK::UWorld*);
@@ -333,23 +345,24 @@ namespace GoToItemFields
 		// recorded against the groups that list the key; the pointers stay null.
 		inline bool Resolve(IPluginSelf* self, IPluginHookScanner* scanner)
 		{
-			static bool s_done = false;
+			static bool s_done   = false;
 			static bool s_result = false;
-			if (s_done)
-				return s_result;
+			if (s_done) return s_result;
 			s_done = true;
 
-			bool all = PluginMap::ResolveFields(scanner, self, QuerySize);
+			bool all     = PluginMap::ResolveFields(scanner, self, QuerySize);
 			GetSubsystem = PluginMap::FunctionAs<GetSubsystemFn>(scanner, self, "UWorld::GetSubsystem<UMassEntitySubsystem>", nullptr);
 			QueryCtor    = PluginMap::FunctionAs<QueryCtorFn>(scanner, self, "FMassEntityQuery::FMassEntityQuery", nullptr);
 			QueryDtor    = PluginMap::FunctionAs<QueryDtorFn>(scanner, self, "FMassEntityQuery::~FMassEntityQuery", nullptr);
-			AddTransform = PluginMap::FunctionAs<AddRequirementFn>(scanner, self, "FMassFragmentRequirements::AddRequirement<FTransformFragment>", nullptr);
-			AddInventory = PluginMap::FunctionAs<AddRequirementFn>(scanner, self, "FMassFragmentRequirements::AddRequirement<FCrInventoryFragment>", nullptr);
-			AddTag       = PluginMap::FunctionAs<AddTagFn>(scanner, self, "FMassFragmentRequirements::AddTagRequirement", nullptr);
-			Matching     = PluginMap::FunctionAs<MatchingFn>(scanner, self, "FMassEntityQuery::GetMatchingEntityHandles", nullptr);
-			FragmentPtr  = PluginMap::FunctionAs<FragmentPtrFn>(scanner, self, "FMassEntityManager::InternalGetFragmentDataPtr", nullptr);
-			Free         = PluginMap::FunctionAs<FreeFn>(scanner, self, "FMemory::Free", nullptr);
-			s_result = all && GetSubsystem && QueryCtor && QueryDtor && AddTransform && AddTag && Matching && FragmentPtr && Free;
+			AddTransform = PluginMap::FunctionAs<AddRequirementFn>(
+				scanner, self, "FMassFragmentRequirements::AddRequirement<FTransformFragment>", nullptr);
+			AddInventory = PluginMap::FunctionAs<AddRequirementFn>(
+				scanner, self, "FMassFragmentRequirements::AddRequirement<FCrInventoryFragment>", nullptr);
+			AddTag      = PluginMap::FunctionAs<AddTagFn>(scanner, self, "FMassFragmentRequirements::AddTagRequirement", nullptr);
+			Matching    = PluginMap::FunctionAs<MatchingFn>(scanner, self, "FMassEntityQuery::GetMatchingEntityHandles", nullptr);
+			FragmentPtr = PluginMap::FunctionAs<FragmentPtrFn>(scanner, self, "FMassEntityManager::InternalGetFragmentDataPtr", nullptr);
+			Free        = PluginMap::FunctionAs<FreeFn>(scanner, self, "FMemory::Free", nullptr);
+			s_result    = all && GetSubsystem && QueryCtor && QueryDtor && AddTransform && AddTag && Matching && FragmentPtr && Free;
 			return s_result;
 		}
 
@@ -357,29 +370,26 @@ namespace GoToItemFields
 		// in out; manager is the entity manager they belong to. False when a row is
 		// missing or there is no manager; out is then empty. Nothing is kept past the
 		// call except the handles, which the caller re-checks before reading.
-		inline bool Run(SDK::UWorld* world, const SDK::UScriptStruct* tag, bool withInventory, void*& manager,
-			std::vector<Handle>& out)
+		inline bool Run(SDK::UWorld* world, const SDK::UScriptStruct* tag, bool withInventory, void*& manager, std::vector<Handle>& out)
 		{
 			out.clear();
 			manager = nullptr;
-			if (!world || !tag || !GetSubsystem || !QueryCtor || !QueryDtor || !AddTransform || !AddTag || !Matching
-				|| !FragmentPtr || !Free || QuerySize.resolvedSize == 0 || (withInventory && !AddInventory))
+			if (!world || !tag || !GetSubsystem || !QueryCtor || !QueryDtor || !AddTransform || !AddTag || !Matching || !FragmentPtr ||
+			    !Free || QuerySize.resolvedSize == 0 || (withInventory && !AddInventory))
 				return false;
 
-			void* subsystem = GetSubsystem(world);
+			void*                       subsystem  = GetSubsystem(world);
 			const PluginMap::SharedRef* managerRef = subsystem ? PluginMap::MassEntityManagerField.In(subsystem) : nullptr;
-			manager = managerRef ? managerRef->Object : nullptr;
-			if (!manager)
-				return false;
+			manager                                = managerRef ? managerRef->Object : nullptr;
+			if (!manager) return false;
 
 			// The query lives for this call: built, run and destroyed here, in memory the
 			// size of the running build's FMassEntityQuery (over-aligned, which is always safe).
 			constexpr std::align_val_t kQueryAlign{ 16 };
-			void* query = ::operator new(QuerySize.resolvedSize, kQueryAlign);
+			void*                      query = ::operator new(QuerySize.resolvedSize, kQueryAlign);
 			QueryCtor(query, managerRef);
 			AddTransform(query, SDK::EMassFragmentAccess::ReadOnly, SDK::EMassFragmentPresence::All);
-			if (withInventory)
-				AddInventory(query, SDK::EMassFragmentAccess::ReadOnly, SDK::EMassFragmentPresence::All);
+			if (withInventory) AddInventory(query, SDK::EMassFragmentAccess::ReadOnly, SDK::EMassFragmentPresence::All);
 			AddTag(query, tag, SDK::EMassFragmentPresence::All);
 
 			HandleArray handles = {};
@@ -387,12 +397,10 @@ namespace GoToItemFields
 			QueryDtor(query);
 			::operator delete(query, kQueryAlign);
 
-			if (handles.Num >= 0 && handles.Max >= handles.Num && handles.Num <= kMaxHandles
-				&& (handles.Num == 0 || handles.Data))
+			if (handles.Num >= 0 && handles.Max >= handles.Num && handles.Num <= kMaxHandles && (handles.Num == 0 || handles.Data))
 				out.assign(handles.Data, handles.Data + handles.Num);
 			// The array is the game's allocation: freed with the game's allocator.
-			if (handles.Data)
-				Free(handles.Data);
+			if (handles.Data) Free(handles.Data);
 			return true;
 		}
 	}
@@ -409,28 +417,29 @@ namespace GoToItemFields
 		inline auto SlotDisabled   = GOTOITEM_FIELD(FCrStorageItem, bIsDisabled);
 		inline auto ItemCount      = GOTOITEM_FIELD(FAuSimpleItem, Count);
 		// A slot is stepped through at the size the running game reflects.
-		inline auto SlotSize       = SR_SIZE(FCrStorageItem);
+		inline auto SlotSize = SR_SIZE(FCrStorageItem);
 	}
 
-	inline PluginMap::Feature Standing{ "standing", "Machines that are full or idle",
-		KeysOf("UWorld::GetSubsystem<UMassEntitySubsystem>", "FMassEntityQuery::FMassEntityQuery",
-			"FMassEntityQuery::~FMassEntityQuery", "FMassEntityQuery::GetMatchingEntityHandles",
-			"FMassFragmentRequirements::AddRequirement<FTransformFragment>",
-			"FMassFragmentRequirements::AddRequirement<FCrInventoryFragment>",
-			"FMassFragmentRequirements::AddTagRequirement",
-			"FMassEntityManager::InternalGetFragmentDataPtr", "FMassEntityManager::IsEntityValid",
-			"FCrCraftingFragment::StaticStruct", "FMemory::Free",
-			MassQuery::QuerySize, StandingRows::InventoryMain, StandingRows::ContainerItems,
-			StandingRows::SlotItem, StandingRows::SlotDisabled, StandingRows::ItemCount, StandingRows::SlotSize,
-			SourceRows::ItemStackData, SourceRows::TransformFragmentTransform, SourceRows::TransformTranslation,
-			PluginMap::MassEntityManagerField), {} };
+	inline PluginMap::Feature Standing{
+		"standing",
+		"Machines that are full or idle",
+		KeysOf("UWorld::GetSubsystem<UMassEntitySubsystem>", "FMassEntityQuery::FMassEntityQuery", "FMassEntityQuery::~FMassEntityQuery",
+		       "FMassEntityQuery::GetMatchingEntityHandles", "FMassFragmentRequirements::AddRequirement<FTransformFragment>",
+		       "FMassFragmentRequirements::AddRequirement<FCrInventoryFragment>", "FMassFragmentRequirements::AddTagRequirement",
+		       "FMassEntityManager::InternalGetFragmentDataPtr", "FMassEntityManager::IsEntityValid", "FCrCraftingFragment::StaticStruct",
+		       "FMemory::Free", MassQuery::QuerySize, StandingRows::InventoryMain, StandingRows::ContainerItems, StandingRows::SlotItem,
+		       StandingRows::SlotDisabled, StandingRows::ItemCount, StandingRows::SlotSize, SourceRows::ItemStackData,
+		       SourceRows::TransformFragmentTransform, SourceRows::TransformTranslation, PluginMap::MassEntityManagerField),
+		{}
+	};
 
 	// Asks the loader for the standing rows; a miss turns this extra off only.
 	inline bool ResolveStanding(IPluginSelf* self, IPluginHookScanner* scanner)
 	{
 		bool all = MassQuery::Resolve(self, scanner);
-		return PluginMap::ResolveFields(scanner, self, StandingRows::InventoryMain, StandingRows::ContainerItems,
-			StandingRows::SlotItem, StandingRows::SlotDisabled, StandingRows::ItemCount, StandingRows::SlotSize) && all;
+		return PluginMap::ResolveFields(scanner, self, StandingRows::InventoryMain, StandingRows::ContainerItems, StandingRows::SlotItem,
+		                                StandingRows::SlotDisabled, StandingRows::ItemCount, StandingRows::SlotSize) &&
+		       all;
 	}
 
 #if !defined(MODLOADER_SERVER_BUILD)
@@ -474,51 +483,54 @@ namespace GoToItemFields
 
 		// UCrMapManuSubsystem::UpdateMapMenuData tests it on each player controller
 		// and only then fills the lists. Native, no built offset: the loader's rows give it.
-		inline auto MapMenuOpen = PluginField<uint8_t>{ { "ACrPlayerControllerBase::bMapMenuOpen",
-			"ACrPlayerControllerBase", "bMapMenuOpen", PLUGIN_FIELD_NATIVE, sizeof(uint8_t), -1 } };
+		inline auto MapMenuOpen = PluginField<uint8_t>{ { "ACrPlayerControllerBase::bMapMenuOpen", "ACrPlayerControllerBase",
+		                                                  "bMapMenuOpen", PLUGIN_FIELD_NATIVE, sizeof(uint8_t), -1 } };
 
 		// The game's own category assets, for the icons and names of the map entries.
 		// Reached through the map settings' soft pointers, which hold the asset only
 		// once the game has loaded it.
-		inline auto DevPlayerCategory     = GOTOITEM_FIELD(UCrMapMenuDevSettings, PlayerMarkerCateroryData);
-		inline auto DevPersonalCategory   = GOTOITEM_FIELD(UCrMapMenuDevSettings, PersonalMarkerCateroryData);
-		inline auto DevBuildingCategories = GOTOITEM_FIELD(UCrMapMenuDevSettings, BuildingUniqueNameMarkerCateroryData);
+		inline auto DevPlayerCategory      = GOTOITEM_FIELD(UCrMapMenuDevSettings, PlayerMarkerCateroryData);
+		inline auto DevPersonalCategory    = GOTOITEM_FIELD(UCrMapMenuDevSettings, PersonalMarkerCateroryData);
+		inline auto DevBuildingCategories  = GOTOITEM_FIELD(UCrMapMenuDevSettings, BuildingUniqueNameMarkerCateroryData);
 		inline auto DevFoundableCategories = GOTOITEM_FIELD(UCrMapMenuDevSettings, FoundableTypeMarkerCategoryData);
-		inline auto DevPoiCategories      = GOTOITEM_FIELD(UCrMapMenuDevSettings, PointOfInterestTypeMarkerCategoryData);
-		inline auto CategoryIcon          = GOTOITEM_FIELD(UCrMapMenuCategoryData, Icon);
-		inline auto CategoryName          = GOTOITEM_FIELD(UCrMapMenuCategoryData, MarkerName);
-		inline auto BrushResource         = GOTOITEM_FIELD(FSlateBrush, ResourceObject);
+		inline auto DevPoiCategories       = GOTOITEM_FIELD(UCrMapMenuDevSettings, PointOfInterestTypeMarkerCategoryData);
+		inline auto CategoryIcon           = GOTOITEM_FIELD(UCrMapMenuCategoryData, Icon);
+		inline auto CategoryName           = GOTOITEM_FIELD(UCrMapMenuCategoryData, MarkerName);
+		inline auto BrushResource          = GOTOITEM_FIELD(FSlateBrush, ResourceObject);
 	}
 
 	inline auto OreResource = GOTOITEM_FIELD(ACrOreActor, Resource);
 
 	// The points of interest and the other players. Without a row here the POIs and
 	// players are off; the building, foundable and pin lists have their own group.
-	inline PluginMap::Feature MapTargets{ "maptargets", "Things the game map shows",
-		KeysOf(MapRows::MapMenuHelper,
-			MapRows::PlayersContainer, MapRows::PlayersData, MapRows::PlayerName, MapRows::PlayerLocation,
-			MapRows::PlayerItemSize,
-			MapRows::PoiState, MapRows::PoiType, MapRows::PoiGuid, MapRows::PoiUnknownName, MapRows::PoiDiscoveredName), {} };
+	inline PluginMap::Feature MapTargets{ "maptargets",
+	                                      "Things the game map shows",
+	                                      KeysOf(MapRows::MapMenuHelper, MapRows::PlayersContainer, MapRows::PlayersData,
+		                                         MapRows::PlayerName, MapRows::PlayerLocation, MapRows::PlayerItemSize, MapRows::PoiState,
+		                                         MapRows::PoiType, MapRows::PoiGuid, MapRows::PoiUnknownName, MapRows::PoiDiscoveredName),
+	                                      {} };
 
 	// The map menu's building, foundable and pin lists. They are filled only while
 	// bMapMenuOpen is set, so a missing row for it (or a list) turns off this group
 	// and leaves the POIs, players and ore working.
-	inline PluginMap::Feature MapLists{ "maplists", "Buildings, foundables and pins on the game map",
-		KeysOf(MapRows::MapMenuHelper, MapRows::PlayerPersonalMarkers,
-			MapRows::BuildingsContainer, MapRows::FoundableContainer,
-			MapRows::BuildingsData, MapRows::FoundableData,
-			MapRows::BuildingLocation, MapRows::BuildingUniqueName,
-			MapRows::FoundableLocation, MapRows::FoundableType,
-			MapRows::PinPosition, MapRows::PinPlayerName,
-			MapRows::BuildingItemSize, MapRows::FoundableItemSize, MapRows::PinItemSize,
-			MapRows::MapMenuOpen), {} };
+	inline PluginMap::Feature MapLists{
+		"maplists",
+		"Buildings, foundables and pins on the game map",
+		KeysOf(MapRows::MapMenuHelper, MapRows::PlayerPersonalMarkers, MapRows::BuildingsContainer, MapRows::FoundableContainer,
+		       MapRows::BuildingsData, MapRows::FoundableData, MapRows::BuildingLocation, MapRows::BuildingUniqueName,
+		       MapRows::FoundableLocation, MapRows::FoundableType, MapRows::PinPosition, MapRows::PinPlayerName, MapRows::BuildingItemSize,
+		       MapRows::FoundableItemSize, MapRows::PinItemSize, MapRows::MapMenuOpen),
+		{}
+	};
 
 	// The game's icons and names for the map categories; without them the entries
 	// keep their readable names and no icon.
-	inline PluginMap::Feature MapIcons{ "mapicons", "Icons for the map entries",
-		KeysOf(MapRows::DevPlayerCategory, MapRows::DevPersonalCategory, MapRows::DevBuildingCategories,
-			MapRows::DevFoundableCategories, MapRows::DevPoiCategories, MapRows::CategoryIcon,
-			MapRows::CategoryName, MapRows::BrushResource), {} };
+	inline PluginMap::Feature MapIcons{ "mapicons",
+	                                    "Icons for the map entries",
+	                                    KeysOf(MapRows::DevPlayerCategory, MapRows::DevPersonalCategory, MapRows::DevBuildingCategories,
+		                                       MapRows::DevFoundableCategories, MapRows::DevPoiCategories, MapRows::CategoryIcon,
+		                                       MapRows::CategoryName, MapRows::BrushResource),
+	                                    {} };
 
 	// Ore actors the world has loaded: the meteor chunks and the deposit actors the
 	// game has spawned around the players.
@@ -533,14 +545,16 @@ namespace GoToItemFields
 		// FMassOreInitData::Resource, reflected.
 		inline auto Resource = GOTOITEM_FIELD(FMassOreInitData, Resource);
 
-		inline PluginMap::Feature Feature{ "oremass", "Ore deposits across the loaded world",
+		inline PluginMap::Feature Feature{
+			"oremass",
+			"Ore deposits across the loaded world",
 			KeysOf("UWorld::GetSubsystem<UMassEntitySubsystem>", "FMassEntityQuery::FMassEntityQuery",
-				"FMassEntityQuery::~FMassEntityQuery", "FMassEntityQuery::GetMatchingEntityHandles",
-				"FMassFragmentRequirements::AddRequirement<FTransformFragment>",
-				"FMassFragmentRequirements::AddTagRequirement",
-				"FMassEntityManager::InternalGetFragmentDataPtr", "FMemory::Free",
-				Resource, MassQuery::QuerySize, SourceRows::TransformFragmentTransform, SourceRows::TransformTranslation,
-				PluginMap::MassEntityManagerField), {} };
+			       "FMassEntityQuery::~FMassEntityQuery", "FMassEntityQuery::GetMatchingEntityHandles",
+			       "FMassFragmentRequirements::AddRequirement<FTransformFragment>", "FMassFragmentRequirements::AddTagRequirement",
+			       "FMassEntityManager::InternalGetFragmentDataPtr", "FMemory::Free", Resource, MassQuery::QuerySize,
+			       SourceRows::TransformFragmentTransform, SourceRows::TransformTranslation, PluginMap::MassEntityManagerField),
+			{}
+		};
 
 		// Asks the loader for every row; a miss turns this extra off only. The rows the
 		// sources group also uses are asked again only when it did not get them. The query's
@@ -551,10 +565,10 @@ namespace GoToItemFields
 			if (!PluginMap::IsResolved(SourceRows::TransformFragmentTransform))
 				all = PluginMap::ResolveField(scanner, self, SourceRows::TransformFragmentTransform) && all;
 			if (!PluginMap::IsResolved(SourceRows::TransformTranslation))
-				all = PluginMap::ResolveField(scanner, self, SourceRows::TransformTranslation,
-					SourceRows::kTransformTranslationRows, static_cast<uint32_t>(std::size(SourceRows::kTransformTranslationRows))) && all;
-			if (!PluginMap::IsResolved(PluginMap::MassEntityManagerField))
-				all = PluginMap::ResolveMassEntityManager(scanner, self) && all;
+				all = PluginMap::ResolveField(scanner, self, SourceRows::TransformTranslation, SourceRows::kTransformTranslationRows,
+				                              static_cast<uint32_t>(std::size(SourceRows::kTransformTranslationRows))) &&
+				      all;
+			if (!PluginMap::IsResolved(PluginMap::MassEntityManagerField)) all = PluginMap::ResolveMassEntityManager(scanner, self) && all;
 
 			return MassQuery::Resolve(self, scanner) && all;
 		}
@@ -564,29 +578,22 @@ namespace GoToItemFields
 	// MapTargets off only (the icon rows turn off MapIcons only).
 	inline bool ResolveMapTargets(IPluginSelf* self, IPluginHookScanner* scanner)
 	{
-		PluginMap::ResolveFields(scanner, self,
-			MapRows::DevPlayerCategory, MapRows::DevPersonalCategory, MapRows::DevBuildingCategories,
-			MapRows::DevFoundableCategories, MapRows::DevPoiCategories, MapRows::CategoryIcon,
-			MapRows::CategoryName, MapRows::BrushResource);
-		return PluginMap::ResolveFields(scanner, self,
-			MapRows::MapMenuHelper,
-			MapRows::PlayersContainer, MapRows::PlayersData, MapRows::PlayerName, MapRows::PlayerLocation,
-			MapRows::PlayerItemSize,
-			MapRows::PoiState, MapRows::PoiType, MapRows::PoiGuid, MapRows::PoiUnknownName, MapRows::PoiDiscoveredName);
+		PluginMap::ResolveFields(scanner, self, MapRows::DevPlayerCategory, MapRows::DevPersonalCategory, MapRows::DevBuildingCategories,
+		                         MapRows::DevFoundableCategories, MapRows::DevPoiCategories, MapRows::CategoryIcon, MapRows::CategoryName,
+		                         MapRows::BrushResource);
+		return PluginMap::ResolveFields(scanner, self, MapRows::MapMenuHelper, MapRows::PlayersContainer, MapRows::PlayersData,
+		                                MapRows::PlayerName, MapRows::PlayerLocation, MapRows::PlayerItemSize, MapRows::PoiState,
+		                                MapRows::PoiType, MapRows::PoiGuid, MapRows::PoiUnknownName, MapRows::PoiDiscoveredName);
 	}
 
 	// Asks the loader for the list rows; a miss turns MapLists off only.
 	inline bool ResolveMapLists(IPluginSelf* self, IPluginHookScanner* scanner)
 	{
-		return PluginMap::ResolveFields(scanner, self,
-			MapRows::MapMenuHelper, MapRows::PlayerPersonalMarkers,
-			MapRows::BuildingsContainer, MapRows::FoundableContainer,
-			MapRows::BuildingsData, MapRows::FoundableData,
-			MapRows::BuildingLocation, MapRows::BuildingUniqueName,
-			MapRows::FoundableLocation, MapRows::FoundableType,
-			MapRows::PinPosition, MapRows::PinPlayerName,
-			MapRows::BuildingItemSize, MapRows::FoundableItemSize, MapRows::PinItemSize,
-			MapRows::MapMenuOpen);
+		return PluginMap::ResolveFields(scanner, self, MapRows::MapMenuHelper, MapRows::PlayerPersonalMarkers, MapRows::BuildingsContainer,
+		                                MapRows::FoundableContainer, MapRows::BuildingsData, MapRows::FoundableData,
+		                                MapRows::BuildingLocation, MapRows::BuildingUniqueName, MapRows::FoundableLocation,
+		                                MapRows::FoundableType, MapRows::PinPosition, MapRows::PinPlayerName, MapRows::BuildingItemSize,
+		                                MapRows::FoundableItemSize, MapRows::PinItemSize, MapRows::MapMenuOpen);
 	}
 
 	// Asks the loader for the ore rows; a miss turns off only the group it belongs to.
@@ -609,14 +616,14 @@ namespace GoToItemFields
 		struct RawTArray
 		{
 			const void* Data = nullptr;
-			int32_t     Num = 0;
-			int32_t     Max = 0;
+			int32_t     Num  = 0;
+			int32_t     Max  = 0;
 		};
 
-		inline auto Character  = GOTOITEM_FIELD(ACrPlayerControllerBase, CrChar);
-		inline auto Component  = GOTOITEM_FIELD(ACrCharacterPlayerBase, PlayerMapMenuDataComponent);
-		inline auto Segments   = PluginField<RawTArray>{ { "UCrPlayerMapMenuDataComponent::FOWData",
-			"UCrPlayerMapMenuDataComponent", "FOWData", PLUGIN_FIELD_NATIVE, sizeof(RawTArray), 0x100 } };
+		inline auto Character = GOTOITEM_FIELD(ACrPlayerControllerBase, CrChar);
+		inline auto Component = GOTOITEM_FIELD(ACrCharacterPlayerBase, PlayerMapMenuDataComponent);
+		inline auto Segments  = PluginField<RawTArray>{ { "UCrPlayerMapMenuDataComponent::FOWData", "UCrPlayerMapMenuDataComponent",
+		                                                  "FOWData", PLUGIN_FIELD_NATIVE, sizeof(RawTArray), 0x100 } };
 		inline const PluginFieldCandidate kSegmentsRows[] = {
 			{ 127004, 0x100, static_cast<uint32_t>(sizeof(RawTArray)), 0, nullptr },
 		};
@@ -627,17 +634,20 @@ namespace GoToItemFields
 		inline auto TargetSize  = GOTOITEM_FIELD(UCrMapMenuDevSettings, FogOfWarRenderTargetSize);
 	}
 
-	inline PluginMap::Feature Fog{ "fog", "Hiding locations in fog",
-		PluginMap::KeysOf(FogRows::Character, FogRows::Component, FogRows::Segments, FogRows::SegmentSize,
-			FogRows::Pivot, FogRows::GridSize, FogRows::TargetSize), {} };
+	inline PluginMap::Feature Fog{ "fog",
+	                               "Hiding locations in fog",
+	                               PluginMap::KeysOf(FogRows::Character, FogRows::Component, FogRows::Segments, FogRows::SegmentSize,
+		                                             FogRows::Pivot, FogRows::GridSize, FogRows::TargetSize),
+	                               {} };
 
 	// Asks the loader for the fog rows; a miss turns the option off only.
 	inline bool ResolveFog(IPluginSelf* self, IPluginHookScanner* scanner)
 	{
-		bool all = PluginMap::ResolveFields(scanner, self, FogRows::Character, FogRows::Component,
-			FogRows::SegmentSize, FogRows::Pivot, FogRows::GridSize, FogRows::TargetSize);
-		all = PluginMap::ResolveField(scanner, self, FogRows::Segments, FogRows::kSegmentsRows,
-			static_cast<uint32_t>(std::size(FogRows::kSegmentsRows))) && all;
+		bool all = PluginMap::ResolveFields(scanner, self, FogRows::Character, FogRows::Component, FogRows::SegmentSize, FogRows::Pivot,
+		                                    FogRows::GridSize, FogRows::TargetSize);
+		all      = PluginMap::ResolveField(scanner, self, FogRows::Segments, FogRows::kSegmentsRows,
+		                                   static_cast<uint32_t>(std::size(FogRows::kSegmentsRows))) &&
+		           all;
 		return all;
 	}
 #endif
@@ -647,8 +657,8 @@ namespace GoToItemFields
 	// are not tied to a world.
 	namespace WorldRows
 	{
-		inline auto SessionName = PluginField<SDK::FString>{ { "UCrGameInstance::ServerSessionName",
-			"UCrGameInstance", "ServerSessionName", PLUGIN_FIELD_NATIVE, sizeof(SDK::FString), 0x290 } };
+		inline auto SessionName = PluginField<SDK::FString>{ { "UCrGameInstance::ServerSessionName", "UCrGameInstance", "ServerSessionName",
+		                                                       PLUGIN_FIELD_NATIVE, sizeof(SDK::FString), 0x290 } };
 		inline const PluginFieldCandidate kSessionNameRows[] = {
 			{ 127004, 0x290, static_cast<uint32_t>(sizeof(SDK::FString)), 0, nullptr },
 		};
@@ -660,7 +670,7 @@ namespace GoToItemFields
 	inline bool ResolveWorld(IPluginSelf* self, IPluginHookScanner* scanner)
 	{
 		return PluginMap::ResolveField(scanner, self, WorldRows::SessionName, WorldRows::kSessionNameRows,
-			static_cast<uint32_t>(std::size(WorldRows::kSessionNameRows)));
+		                               static_cast<uint32_t>(std::size(WorldRows::kSessionNameRows)));
 	}
 
 	inline void DeclareFeatures(IPluginSelf* self, IPluginHookScanner* scanner)
@@ -668,7 +678,8 @@ namespace GoToItemFields
 #if defined(MODLOADER_SERVER_BUILD)
 		PluginMap::DeclareFeatures(scanner, self, Sources, Catalog, Recipes, Receivers, Standing, World);
 #else
-		PluginMap::DeclareFeatures(scanner, self, Sources, Catalog, Recipes, Receivers, Standing, MapMarks, Pilot, MapTargets, MapLists, MapIcons, Ore, OreMass::Feature, Fog, World);
+		PluginMap::DeclareFeatures(scanner, self, Sources, Catalog, Recipes, Receivers, Standing, MapMarks, Pilot, MapTargets, MapLists,
+		                           MapIcons, Ore, OreMass::Feature, Fog, World);
 #endif
 	}
 
@@ -680,8 +691,8 @@ namespace GoToItemFields
 #if defined(MODLOADER_SERVER_BUILD)
 		return Sources.On() || Catalog.On();
 #else
-		return Sources.On() || Catalog.On() || MapMarks.On() || Pilot.On()
-			|| MapTargets.On() || MapLists.On() || Ore.On() || OreMass::Feature.On();
+		return Sources.On() || Catalog.On() || MapMarks.On() || Pilot.On() || MapTargets.On() || MapLists.On() || Ore.On() ||
+		       OreMass::Feature.On();
 #endif
 	}
 }

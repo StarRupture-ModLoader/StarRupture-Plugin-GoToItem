@@ -49,11 +49,11 @@ namespace GoToItemNet
 	struct GtiRequestPacket
 	{
 		uint8_t  schemaVersion;
-		uint8_t  count;          // keys in use
+		uint8_t  count; // keys in use
 		uint16_t reserved;
 		uint32_t requestId;
 		uint64_t picks[kMaxRequestItems];
-		char     keys[kMaxRequestItems][kItemKeyChars];   // an empty key is skipped
+		char     keys[kMaxRequestItems][kItemKeyChars]; // an empty key is skipped
 	};
 
 	// Server -> client: the sources of one requested item. A list longer than one
@@ -63,18 +63,18 @@ namespace GoToItemNet
 	struct GtiSourcesPacket
 	{
 		uint8_t  schemaVersion;
-		uint8_t  itemIndex;      // position in the request's keys
-		uint8_t  total;          // sources of the item in all
-		uint8_t  first;          // index of entries[0] within them
-		uint8_t  count;          // entries in use
+		uint8_t  itemIndex; // position in the request's keys
+		uint8_t  total;     // sources of the item in all
+		uint8_t  first;     // index of entries[0] within them
+		uint8_t  count;     // entries in use
 		uint8_t  reserved[3];
-		uint32_t requestId;      // the request this answers
-		uint32_t setId;          // one number per send of the item; a new one replaces the old
+		uint32_t requestId; // the request this answers
+		uint32_t setId;     // one number per send of the item; a new one replaces the old
 
 		struct Entry
 		{
-			uint64_t key;        // the machine's key
-			float    x, y, z;    // world position, cm
+			uint64_t key;     // the machine's key
+			float    x, y, z; // world position, cm
 			float    outputPerMinute;
 			char     name[kSourceNameChars];
 		} entries[kSourcesPerPacket];
@@ -108,28 +108,26 @@ namespace GoToItemNet
 
 	// ---- Request -----------------------------------------------------------------
 
-	inline void EncodeRequest(uint32_t requestId, const std::vector<std::string>& keys,
-		const std::vector<uint64_t>& picks, GtiRequestPacket& out)
+	inline void EncodeRequest(uint32_t requestId, const std::vector<std::string>& keys, const std::vector<uint64_t>& picks,
+	                          GtiRequestPacket& out)
 	{
 		std::memset(&out, 0, sizeof(out));
-		out.schemaVersion = kSchemaVersion;
-		out.requestId = requestId;
+		out.schemaVersion  = kSchemaVersion;
+		out.requestId      = requestId;
 		const size_t count = (std::min)(keys.size(), static_cast<size_t>(kMaxRequestItems));
-		out.count = static_cast<uint8_t>(count);
+		out.count          = static_cast<uint8_t>(count);
 		for (size_t i = 0; i < count; ++i)
 		{
 			CopyText(out.keys[i], kItemKeyChars, keys[i]);
-			if (i < picks.size())
-				out.picks[i] = picks[i];
+			if (i < picks.size()) out.picks[i] = picks[i];
 		}
 	}
 
 	// False when the packet is not a version this build reads.
 	inline bool DecodeRequest(const GtiRequestPacket& packet, uint32_t& requestId, std::vector<std::string>& keys,
-		std::vector<uint64_t>& picks)
+	                          std::vector<uint64_t>& picks)
 	{
-		if (packet.schemaVersion != kSchemaVersion)
-			return false;
+		if (packet.schemaVersion != kSchemaVersion) return false;
 		requestId = packet.requestId;
 		keys.clear();
 		picks.clear();
@@ -164,27 +162,25 @@ namespace GoToItemNet
 				return dx * dx + dy * dy + dz * dz;
 			};
 			std::sort(sources.begin(), sources.end(),
-				[&](const GoToItemState::SourceData& a, const GoToItemState::SourceData& b)
-				{
-					if (from.valid && distance(a) != distance(b))
-						return distance(a) < distance(b);
-					return a.key < b.key;
-				});
+			          [&](const GoToItemState::SourceData& a, const GoToItemState::SourceData& b)
+			          {
+						  if (from.valid && distance(a) != distance(b)) return distance(a) < distance(b);
+						  return a.key < b.key;
+					  });
 			auto pick = std::find_if(sources.begin() + kMaxSources, sources.end(),
-				[pickKey](const GoToItemState::SourceData& s) { return pickKey != 0 && s.key == pickKey; });
-			if (pick != sources.end())
-				sources[kMaxSources - 1] = *pick;
+			                         [pickKey](const GoToItemState::SourceData& s) { return pickKey != 0 && s.key == pickKey; });
+			if (pick != sources.end()) sources[kMaxSources - 1] = *pick;
 			sources.resize(kMaxSources);
 		}
 		std::sort(sources.begin(), sources.end(),
-			[](const GoToItemState::SourceData& a, const GoToItemState::SourceData& b) { return a.key < b.key; });
+		          [](const GoToItemState::SourceData& a, const GoToItemState::SourceData& b) { return a.key < b.key; });
 	}
 
 	// FNV-1a over everything a client would show; changes when the list does.
 	inline uint64_t HashSources(const std::vector<GoToItemState::SourceData>& sources)
 	{
 		uint64_t hash = 1469598103934665603ull;
-		auto mix = [&hash](const void* data, size_t size)
+		auto     mix  = [&hash](const void* data, size_t size)
 		{
 			const unsigned char* bytes = static_cast<const unsigned char*>(data);
 			for (size_t i = 0; i < size; ++i)
@@ -208,32 +204,32 @@ namespace GoToItemNet
 
 	// The packets that carry one item's list (already prepared): at least one, so
 	// an empty list is still an answer.
-	inline void EncodeSources(uint32_t requestId, uint32_t setId, int itemIndex,
-		const std::vector<GoToItemState::SourceData>& sources, std::vector<GtiSourcesPacket>& out)
+	inline void EncodeSources(uint32_t requestId, uint32_t setId, int itemIndex, const std::vector<GoToItemState::SourceData>& sources,
+	                          std::vector<GtiSourcesPacket>& out)
 	{
 		const size_t total = (std::min)(sources.size(), static_cast<size_t>(kMaxSources));
-		size_t first = 0;
+		size_t       first = 0;
 		do
 		{
 			GtiSourcesPacket packet;
 			std::memset(&packet, 0, sizeof(packet));
 			packet.schemaVersion = kSchemaVersion;
-			packet.itemIndex = static_cast<uint8_t>(itemIndex);
-			packet.total = static_cast<uint8_t>(total);
-			packet.first = static_cast<uint8_t>(first);
-			packet.requestId = requestId;
-			packet.setId = setId;
-			const size_t count = (std::min)(total - first, static_cast<size_t>(kSourcesPerPacket));
-			packet.count = static_cast<uint8_t>(count);
+			packet.itemIndex     = static_cast<uint8_t>(itemIndex);
+			packet.total         = static_cast<uint8_t>(total);
+			packet.first         = static_cast<uint8_t>(first);
+			packet.requestId     = requestId;
+			packet.setId         = setId;
+			const size_t count   = (std::min)(total - first, static_cast<size_t>(kSourcesPerPacket));
+			packet.count         = static_cast<uint8_t>(count);
 			for (size_t i = 0; i < count; ++i)
 			{
 				const GoToItemState::SourceData& s = sources[first + i];
-				GtiSourcesPacket::Entry& e = packet.entries[i];
-				e.key = s.key;
-				e.x = static_cast<float>(s.x);
-				e.y = static_cast<float>(s.y);
-				e.z = static_cast<float>(s.z);
-				e.outputPerMinute = s.outputPerMinute;
+				GtiSourcesPacket::Entry&         e = packet.entries[i];
+				e.key                              = s.key;
+				e.x                                = static_cast<float>(s.x);
+				e.y                                = static_cast<float>(s.y);
+				e.z                                = static_cast<float>(s.z);
+				e.outputPerMinute                  = s.outputPerMinute;
 				CopyText(e.name, kSourceNameChars, s.name);
 			}
 			out.push_back(packet);
@@ -266,21 +262,19 @@ namespace GoToItemNet
 		};
 
 		// A new request replaces the player's last one (an empty one stops the feed).
-		void SetRequest(void* player, uint32_t requestId, const std::vector<std::string>& keys,
-			const std::vector<uint64_t>& picks)
+		void SetRequest(void* player, uint32_t requestId, const std::vector<std::string>& keys, const std::vector<uint64_t>& picks)
 		{
-			if (!player)
-				return;
+			if (!player) return;
 			if (keys.empty())
 			{
 				m_players.erase(player);
 				return;
 			}
-			Player& p = m_players[player];
-			p = Player();
+			Player& p   = m_players[player];
+			p           = Player();
 			p.requestId = requestId;
-			p.keys = keys;
-			p.picks = picks;
+			p.keys      = keys;
+			p.picks     = picks;
 			p.picks.resize(keys.size(), 0);
 			p.lastHash.assign(keys.size(), 0);
 			p.sent.assign(keys.size(), false);
@@ -293,8 +287,7 @@ namespace GoToItemNet
 
 		bool AnyDirty() const
 		{
-			return std::any_of(m_players.begin(), m_players.end(),
-				[](const auto& entry) { return entry.second.dirty; });
+			return std::any_of(m_players.begin(), m_players.end(), [](const auto& entry) { return entry.second.dirty; });
 		}
 
 		// `local` is what this process found itself; `live` is every player the
@@ -302,33 +295,29 @@ namespace GoToItemNet
 		// is sent, so a packet never goes to a controller that has gone.
 		// `checkChanged` looks at the players that are not dirty; `resend` sends
 		// them everything.
-		void Collect(const std::vector<GoToItemSources::LocalItemSources>& local,
-			const std::vector<LivePlayer>& live, bool checkChanged, bool resend, std::vector<Outgoing>& out)
+		void Collect(const std::vector<GoToItemSources::LocalItemSources>& local, const std::vector<LivePlayer>& live, bool checkChanged,
+		             bool resend, std::vector<Outgoing>& out)
 		{
 			for (auto it = m_players.begin(); it != m_players.end();)
 			{
-				const auto found = std::find_if(live.begin(), live.end(),
-					[&](const LivePlayer& l) { return l.player == it->first; });
+				const auto found = std::find_if(live.begin(), live.end(), [&](const LivePlayer& l) { return l.player == it->first; });
 				if (found == live.end())
 				{
 					it = m_players.erase(it);
 					continue;
 				}
-				if (found->position.valid)
-					it->second.position = found->position;
+				if (found->position.valid) it->second.position = found->position;
 				++it;
 			}
 
 			for (auto& entry : m_players)
 			{
 				Player& p = entry.second;
-				if (!p.dirty && !checkChanged && !resend)
-					continue;
+				if (!p.dirty && !checkChanged && !resend) continue;
 
 				for (size_t i = 0; i < p.keys.size(); ++i)
 				{
-					if (p.keys[i].empty())
-						continue;
+					if (p.keys[i].empty()) continue;
 
 					std::vector<GoToItemState::SourceData> sources;
 					for (const GoToItemSources::LocalItemSources& item : local)
@@ -341,11 +330,10 @@ namespace GoToItemNet
 					}
 					PrepareSources(sources, p.position, p.picks[i]);
 					const uint64_t hash = HashSources(sources);
-					if (!p.dirty && !resend && p.sent[i] && hash == p.lastHash[i])
-						continue;
+					if (!p.dirty && !resend && p.sent[i] && hash == p.lastHash[i]) continue;
 
 					p.lastHash[i] = hash;
-					p.sent[i] = true;
+					p.sent[i]     = true;
 					std::vector<GtiSourcesPacket> packets;
 					EncodeSources(p.requestId, ++p.setId, static_cast<int>(i), sources, packets);
 					for (const GtiSourcesPacket& packet : packets)
@@ -364,10 +352,10 @@ namespace GoToItemNet
 		struct Player
 		{
 			uint32_t                 requestId = 0;
-			uint32_t                 setId = 0;
+			uint32_t                 setId     = 0;
 			std::vector<std::string> keys;
 			std::vector<uint64_t>    picks;
-			Position                 position;       // the last one the game gave
+			Position                 position; // the last one the game gave
 			std::vector<uint64_t>    lastHash;
 			std::vector<bool>        sent;
 			bool                     dirty = false;
@@ -385,14 +373,11 @@ namespace GoToItemNet
 	// nothing changed. After the plugin was off the sent set is forgotten (empty), so
 	// a tracked set is sent again and an empty one needs nothing.
 	inline bool ClientRequestDue(const std::vector<std::string>& keys, const std::vector<uint64_t>& picks,
-		const std::vector<std::string>& sentKeys, const std::vector<uint64_t>& sentPicks,
-		bool becameReady, bool answered, float deltaSeconds, float retrySeconds, float& sinceSend,
-		bool earlyRetryDue)
+	                             const std::vector<std::string>& sentKeys, const std::vector<uint64_t>& sentPicks, bool becameReady,
+	                             bool answered, float deltaSeconds, float retrySeconds, float& sinceSend, bool earlyRetryDue)
 	{
-		if (keys != sentKeys || picks != sentPicks)
-			return true;
-		if (keys.empty())
-			return false;
+		if (keys != sentKeys || picks != sentPicks) return true;
+		if (keys.empty()) return false;
 		// A link that has just opened carries no request yet; one the server never
 		// answered is tried again, slowly.
 		sinceSend += deltaSeconds;
@@ -427,11 +412,11 @@ namespace GoToItemNet
 		// A new session, a resync or a lost link: forget everything.
 		void Reset()
 		{
-			m_requested = false;
-			m_replied = false;
-			m_silent = false;
-			m_earlyUsed = false;
-			m_waited = 0.0f;
+			m_requested    = false;
+			m_replied      = false;
+			m_silent       = false;
+			m_earlyUsed    = false;
+			m_waited       = 0.0f;
 			m_sinceRequest = 0.0f;
 		}
 
@@ -443,16 +428,15 @@ namespace GoToItemNet
 			if (namesItems)
 			{
 				// The early retry is spent when it goes out, whatever sent it.
-				if (EarlyRetryDue())
-					m_earlyUsed = true;
-				m_requested = true;
+				if (EarlyRetryDue()) m_earlyUsed = true;
+				m_requested    = true;
 				m_sinceRequest = 0.0f;
 				return;
 			}
 			if (!m_silent)
 			{
-				m_requested = false;
-				m_waited = 0.0f;
+				m_requested    = false;
+				m_waited       = 0.0f;
 				m_sinceRequest = 0.0f;
 			}
 		}
@@ -469,7 +453,7 @@ namespace GoToItemNet
 		void OnReply()
 		{
 			m_replied = true;
-			m_silent = false;
+			m_silent  = false;
 		}
 
 		// Call each tick. A link that is not ready never counts. True on the call
@@ -481,13 +465,11 @@ namespace GoToItemNet
 				Reset();
 				return false;
 			}
-			if (!m_requested || m_replied || m_silent)
-				return false;
+			if (!m_requested || m_replied || m_silent) return false;
 			const float step = deltaSeconds < kServerSilentMaxStep ? deltaSeconds : kServerSilentMaxStep;
 			m_waited += step;
 			m_sinceRequest += step;
-			if (m_waited < kServerSilentSeconds)
-				return false;
+			if (m_waited < kServerSilentSeconds) return false;
 			m_silent = true;
 			return true;
 		}
@@ -495,12 +477,12 @@ namespace GoToItemNet
 		bool Silent() const { return m_silent; }
 
 	private:
-		bool  m_requested = false;
-		bool  m_replied = false;
-		bool  m_silent = false;
-		bool  m_earlyUsed = false;
-		float m_waited = 0.0f;
-		float m_sinceRequest = 0.0f;   // time since the last request while nothing has answered
+		bool  m_requested    = false;
+		bool  m_replied      = false;
+		bool  m_silent       = false;
+		bool  m_earlyUsed    = false;
+		float m_waited       = 0.0f;
+		float m_sinceRequest = 0.0f; // time since the last request while nothing has answered
 	};
 
 	// How often a client with more item keys than one request holds moves on to the
@@ -511,8 +493,8 @@ namespace GoToItemNet
 	// with more it is the window of kMaxRequestItems that starts at `offset` (wrapping),
 	// so the whole set is asked for over several requests. The server keeps only the
 	// last request of a player, and the client keeps the last answer for each key.
-	inline void RequestWindow(const std::vector<std::string>& keys, const std::vector<uint64_t>& picks,
-		size_t offset, std::vector<std::string>& outKeys, std::vector<uint64_t>& outPicks)
+	inline void RequestWindow(const std::vector<std::string>& keys, const std::vector<uint64_t>& picks, size_t offset,
+	                          std::vector<std::string>& outKeys, std::vector<uint64_t>& outPicks)
 	{
 		outKeys.clear();
 		outPicks.clear();
@@ -532,8 +514,7 @@ namespace GoToItemNet
 	// between a near and a far pick on every answer. 0 without picks.
 	inline uint64_t PickForRequest(const std::vector<GoToItemState::PickView>& picks, size_t turn)
 	{
-		if (picks.empty())
-			return 0;
+		if (picks.empty()) return 0;
 		std::vector<uint64_t> keys;
 		keys.reserve(picks.size());
 		for (const GoToItemState::PickView& pick : picks)
@@ -545,8 +526,7 @@ namespace GoToItemNet
 	// The offset of the window after the one at `offset`; 0 when one request holds all.
 	inline size_t NextRequestOffset(size_t offset, size_t total)
 	{
-		if (total <= static_cast<size_t>(kMaxRequestItems))
-			return 0;
+		if (total <= static_cast<size_t>(kMaxRequestItems)) return 0;
 		return (offset + kMaxRequestItems) % total;
 	}
 
@@ -562,55 +542,48 @@ namespace GoToItemNet
 
 		// True when `packet` completed an item: its index and list are filled in.
 		// Entries of a packet that does not make sense are ignored as a whole.
-		bool Accept(const GtiSourcesPacket& packet, size_t itemCount, size_t& itemIndex,
-			std::vector<GoToItemState::SourceData>& list)
+		bool Accept(const GtiSourcesPacket& packet, size_t itemCount, size_t& itemIndex, std::vector<GoToItemState::SourceData>& list)
 		{
-			if (packet.schemaVersion != kSchemaVersion)
-				return false;
-			if (packet.itemIndex >= itemCount || packet.total > kMaxSources
-				|| packet.count > kSourcesPerPacket
-				|| static_cast<int>(packet.first) + packet.count > packet.total)
+			if (packet.schemaVersion != kSchemaVersion) return false;
+			if (packet.itemIndex >= itemCount || packet.total > kMaxSources || packet.count > kSourcesPerPacket ||
+			    static_cast<int>(packet.first) + packet.count > packet.total)
 				return false;
 
 			Partial& item = m_items[packet.itemIndex];
 			if (item.started)
 			{
 				const int32_t age = static_cast<int32_t>(packet.setId - item.setId);
-				if (age < 0)
-					return false;                  // an older send than the one under way
-				if (age > 0)
-					item = Partial();              // a newer one: start over
+				if (age < 0) return false;     // an older send than the one under way
+				if (age > 0) item = Partial(); // a newer one: start over
 			}
 			if (!item.started)
 			{
 				item.started = true;
-				item.setId = packet.setId;
-				item.total = packet.total;
+				item.setId   = packet.setId;
+				item.total   = packet.total;
 				item.got.assign(packet.total, false);
 				item.list.assign(packet.total, GoToItemState::SourceData());
 			}
-			if (item.done || item.total != packet.total)
-				return false;
+			if (item.done || item.total != packet.total) return false;
 
 			for (int i = 0; i < packet.count; ++i)
 			{
-				const size_t at = static_cast<size_t>(packet.first) + i;
-				const GtiSourcesPacket::Entry& e = packet.entries[i];
-				GoToItemState::SourceData& s = item.list[at];
-				s.key = e.key;
-				s.x = e.x;
-				s.y = e.y;
-				s.z = e.z;
-				s.outputPerMinute = e.outputPerMinute;
-				s.name = ReadText(e.name, kSourceNameChars);
-				item.got[at] = true;
+				const size_t                   at = static_cast<size_t>(packet.first) + i;
+				const GtiSourcesPacket::Entry& e  = packet.entries[i];
+				GoToItemState::SourceData&     s  = item.list[at];
+				s.key                             = e.key;
+				s.x                               = e.x;
+				s.y                               = e.y;
+				s.z                               = e.z;
+				s.outputPerMinute                 = e.outputPerMinute;
+				s.name                            = ReadText(e.name, kSourceNameChars);
+				item.got[at]                      = true;
 			}
 
-			if (std::find(item.got.begin(), item.got.end(), false) != item.got.end())
-				return false;
+			if (std::find(item.got.begin(), item.got.end(), false) != item.got.end()) return false;
 
 			itemIndex = packet.itemIndex;
-			list = std::move(item.list);
+			list      = std::move(item.list);
 			// Kept as done under the same setId, so a repeat of the last packet of
 			// a finished send does not hand the list over again.
 			item.list.clear();
@@ -622,9 +595,9 @@ namespace GoToItemNet
 		struct Partial
 		{
 			bool                                   started = false;
-			bool                                   done = false;
-			uint32_t                               setId = 0;
-			int                                    total = 0;
+			bool                                   done    = false;
+			uint32_t                               setId   = 0;
+			int                                    total   = 0;
 			std::vector<bool>                      got;
 			std::vector<GoToItemState::SourceData> list;
 		};
