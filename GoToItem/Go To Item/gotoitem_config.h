@@ -1,28 +1,33 @@
+/// @file
+/// What Go to Item keeps in its config, and the settings it reads from there. The tracked items and
+/// the colour overrides are hidden entries so both survive a game restart. They are written only when
+/// they change (never per frame, never while Go to Item is off):
+/// - Tracked.Items: the item keys in tracking order, separated by ';'. Tracked.Item1..Item7 are the
+///   older form: read when Tracked.Items is empty, then written empty.
+/// - Tracked.Targets: the MAP and ORE targets as "kind:key" pairs separated by ';' (kind in decimal;
+///   a place is never kept).
+/// - Tracked.ColorOverrides: "ItemKey=AARRGGBB" pairs separated by ';'.
+/// - Window.Width and Window.Height: the size the player gave the Go to Item window, in pixels at
+///   the baseline font size (0 = none yet; no height means the window fits its content). Each is
+///   written once, when a resize ends.
+///
+/// The three visible settings are read once at start and again whenever the settings page changes
+/// them (RegisterLive()), so nothing reads the config file per frame:
+/// - General.HideLocationsInFog (default on) leaves locations still in fog out of the list, the
+///   locators and the map marks.
+/// - General.TrackerSize (50 to 200, default 100) scales the on-screen locator.
+/// - Window.AutoHeight (default on) keeps the window's height fitted to its content whatever height
+///   the player gave it.
+
 #pragma once
 
 #include "plugin_interface.h"
 #include "gotoitem_state.h"
 
-// The config keeps the tracked items and the colour overrides so both survive a
-// game restart. They are hidden entries, written only when they change (never
-// per frame, never while GoToItem is off): Tracked.Items holds the item keys in
-// tracking order, separated by ';' (Tracked.Item1..Item7 are the older form: read when
-// Tracked.Items is empty, then written empty), Tracked.Targets holds the MAP and ORE targets as
-// "kind:key" pairs separated by ';' (kind in decimal; a place is never kept), and
-// Tracked.ColorOverrides holds "ItemKey=AARRGGBB" pairs separated by ';'. Window.Width
-// is the width and Window.Height the height the player gave the Go to Item window, in
-// pixels at the baseline font size (0 = none yet; no height means the window fits its
-// content); each is written once, when a resize ends. Window.AutoHeight (default on) keeps
-// the window's height fitted to its content whatever height the player gave it.
-//
-// The three visible settings are read once at start and again whenever the settings
-// page changes them (RegisterLive), so nothing reads the config file per frame:
-// General.HideLocationsInFog (default on) leaves locations still in fog out of the
-// list, the locators and the map marks, and General.TrackerSize (50 to 200, default
-// 100) scales the on-screen locator, as well as the Window.AutoHeight above.
-
 namespace GoToItemConfig
 {
+	/// Every setting Go to Item declares to the loader, with its default. Hidden entries do not show on
+	/// the settings page.
 	static const ConfigEntry CONFIG_ENTRIES[] = {
 		{ "General", "Enabled", ConfigValueType::Boolean, "true", "Enable or disable GoToItem" },
 		{ "General", "HideLocationsInFog", ConfigValueType::Boolean, "true", "Hide locations that are still in fog" },
@@ -50,44 +55,64 @@ namespace GoToItemConfig
 		  "Height of the Go to Item window after the player resized it (0 = fitted to its content)" },
 	};
 
+	/// CONFIG_ENTRIES as the loader takes them.
 	static const ConfigSchema SCHEMA = { CONFIG_ENTRIES, sizeof(CONFIG_ENTRIES) / sizeof(ConfigEntry) };
 
+	/// Keeps `self` for the other calls and declares SCHEMA to the loader. Call it before them.
+	///
+	/// @param self The plugin's handle. It must stay valid until the plugin shuts down.
 	void Initialize(IPluginSelf* self);
+	/// Whether the player has Go to Item turned on (General.Enabled).
+	///
+	/// @return The setting, or true before Initialize().
 	bool IsEnabled();
 
-	// The key combination that toggles the window, e.g. "Shift+T".
+	/// Copies the key combination that toggles the window, e.g. "Shift+T".
+	///
+	/// @param out  Receives the text. It gets "Shift+T" when the setting cannot be read or is empty.
+	/// @param size Size of `out` in bytes. Nothing happens when `out` is null or `size` is not positive.
 	void GetWindowKey(char* out, int size);
 
-	// The saved window width (0 = none), and writing a new one. The write is skipped
-	// when the value is the one last written.
-	int  GetWindowWidth();
+	/// @return The saved window width in pixels at the baseline font size, or 0 when there is none.
+	int GetWindowWidth();
+	/// Writes a new window width. The write is skipped when the value is the one last read or written,
+	/// and for a negative value or before Initialize().
 	void SaveWindowWidth(int width);
 
-	// Whether the window's height follows its content (Window.AutoHeight, default on),
-	// as last read or changed on the settings page; safe to call every frame.
+	/// Whether the window's height follows its content (Window.AutoHeight, default on), as last read or
+	/// changed on the settings page. It reads no file, so it is safe to call every frame.
 	bool GetAutoHeight();
 
-	// Reads Window.AutoHeight from the config again, for a loader that does not tell
-	// the plugin when the settings page changes it: called when the window opens.
+	/// Reads Window.AutoHeight from the config again, for a loader that does not tell the plugin when the
+	/// settings page changes it. Call it when the window opens.
 	void RefreshAutoHeight();
 
-	// The same for the window's height (0 = none: the window fits its content).
-	int  GetWindowHeight();
+	/// @return The saved window height in pixels at the baseline font size, or 0 when there is none (the
+	///         window then fits its content).
+	int GetWindowHeight();
+	/// Writes a new window height, under the same rules as SaveWindowWidth().
 	void SaveWindowHeight(int height);
 
-	// Hands the saved tracked items, targets and colour overrides to the state as
-	// quiet commands (restored, not written back). Items stay even when the game has
-	// no source for them yet.
+	/// Hands the saved tracked items, targets and colour overrides to the state as quiet commands
+	/// (restored, not written back), and applies the visible settings. Items stay even when the game has
+	/// no source for them yet. Entries that do not parse are skipped.
+	///
+	/// @param state Receives the commands. They are applied on its next tick.
+	/// @pre Initialize() has run; otherwise nothing happens.
 	void Load(GoToItemState::State& state);
 
-	// Applies the visible settings as they are now and, where the loader can tell
-	// (RegisterOnConfigChanged), again whenever the settings page changes one, so a
-	// change shows without a restart. An older loader applies it at the next start.
+	/// Asks the loader to report settings page changes, so a change shows without a restart. A loader
+	/// that cannot report them applies a change at the next start. Load() applies the current values.
+	///
+	/// @param self The plugin's handle. Nothing happens when it, its hooks or its UI hooks are null.
 	void RegisterLive(IPluginSelf* self);
+	/// Stops the reports RegisterLive() asked for. Call it before the plugin unloads.
 	void UnregisterLive(IPluginSelf* self);
 
-	// Writes what the state asked to persist: only the values that differ from the
-	// last write, and nothing while GoToItem is off (the state is not ticked then, so
-	// nothing is lost; the next change writes the whole set).
+	/// Writes what the state asked to persist: only the values that differ from the last write. While Go
+	/// to Item is off nothing is written; the state keeps the request and hands it out again.
+	///
+	/// @param data The tracked items, targets and colour overrides. A key holding '=' or ';' is left out,
+	///             and so are items and overrides past the size limit of their setting.
 	void Save(const GoToItemState::PersistData& data);
 }
