@@ -42,7 +42,8 @@ namespace GoToItemMapScan
 	/// @param self The plugin; kept until Shutdown.
 	/// @note Game thread only.
 	void Init(IPluginSelf* self);
-	/// Stops watching the map and, on the game thread, puts back bMapMenuOpen if the scan set it.
+	/// Stops watching the map and, on the game thread with the map closed, puts back bMapMenuOpen if the scan set it.
+	/// With the map open the flag stays set.
 	/// @param onGameThread False at process exit or an off-thread unload: then no UObject is touched.
 	void Shutdown(IPluginSelf* self, bool onGameThread);
 
@@ -52,7 +53,7 @@ namespace GoToItemMapScan
 	void OnSessionLoaded();
 
 	/// Scans the families that are due and replaces their cached entries, sorted nearest to the local pawn first. Call only
-	/// while the plugin is on and in the game's own world.
+	/// while the plugin is on and in the game's own world. Also sets and clears bMapMenuOpen as the lists are needed.
 	/// @param world This tick's world; null does nothing. Not kept.
 	/// @param deltaSeconds Time since the last tick, in seconds.
 	/// @note Game thread only.

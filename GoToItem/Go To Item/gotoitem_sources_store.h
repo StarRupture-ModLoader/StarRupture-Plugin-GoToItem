@@ -76,7 +76,7 @@ namespace GoToItemSources
 		return elementSize == 0x18 && handleOffset == 0x0 && handleSize == 0x8 && dataOffset == 0x8 && dataSize == 0x10;
 	}
 
-	/// Tells a part that the whole plugin went off or came back on. Feed it the
+	/// Tells a part when its on/off state changes. Feed it the
 	/// current state once per tick; it answers with the change, if any. A part
 	/// starts as on, so only a return after being off asks for a resync.
 	class OnOffEdge
@@ -167,8 +167,9 @@ namespace GoToItemSources
 			std::string name;
 		};
 
-		/// A machine that finished a craft: its own place, and the base core that names
-		/// it (0 when that core is gone).
+		/// A machine that is a source, from a finished craft or from what it makes or
+		/// holds: its own place, and the base core that names it (0 when that core is
+		/// gone).
 		struct Machine
 		{
 			double   x = 0.0, y = 0.0, z = 0.0;

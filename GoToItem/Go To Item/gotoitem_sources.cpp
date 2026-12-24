@@ -155,7 +155,7 @@ namespace GoToItemSources
 		float                                        g_sweepTimer = 0.0f;
 		OnOffEdge                                    g_groupEdge; // this part's own group, which a host can switch alone
 
-		/// @return true when the address is in the user-mode heap range. A range check
+		/// @return true when the address is in the user-mode address range. A range check
 		/// only; it does not prove the memory is readable.
 		bool LooksLikeValidPointer(const void* ptr)
 		{
@@ -438,7 +438,8 @@ namespace GoToItemSources
 		/// The hook on UMassSignalSubsystem::SignalEntity. Calls the game first, then
 		/// queues the crafter when the signal is a finished craft.
 		///
-		/// @note May run on any thread, so it reads and calls no game object.
+		/// @note May run on any thread, so it reads only the subsystem's world pointer
+		/// and calls no UObject function.
 		void __fastcall HookedSignalEntity(SDK::UMassSignalSubsystem* self, SDK::FName signalName, MassEntityHandle entity)
 		{
 			if (g_originalSignalEntity) g_originalSignalEntity(self, signalName, entity);
@@ -584,7 +585,7 @@ namespace GoToItemSources
 		/// @param readOutput read the inventory fragment; set only for a handle the
 		/// inventory query returned, which has it.
 		/// @param[out] itemKeys appended to; may repeat a key.
-		/// @param[out] recipeId the recipe's full name, set only when it has an output.
+		/// @param[out] recipeId the recipe's full name, set only when the recipe gives an item.
 		/// @return false when the crafting fragment could not be read.
 		/// @pre Game thread, with a valid entity and the fragment functions found.
 		bool ReadStandingItems(void* entityManager, MassEntityHandle crafter, bool readOutput, std::vector<std::string>& itemKeys,
@@ -905,8 +906,9 @@ namespace GoToItemSources
 		}
 
 		/// Reads every Cargo Receiver the game's package list holds (bIsSender off),
-		/// with the item it is set to receive. Reads what the game replicates, no actor,
-		/// so a receiver far from the player counts; nothing is kept but the handles.
+		/// with the item it is set to receive. Reads what the game replicates, no
+		/// receiver actor, so a receiver far from the player counts; no game pointer is
+		/// kept.
 		///
 		/// @param[out] notes appended to; left empty when the list cannot be read.
 		/// @pre Game thread.

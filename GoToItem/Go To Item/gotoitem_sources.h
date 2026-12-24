@@ -38,35 +38,41 @@ namespace GoToItemSources
 	/// no UObject is held, so it is the same on any thread.
 	void Shutdown(IPluginSelf* self, bool onGameThread);
 
-	/// A save finished loading: drop every cached source. Entity handles only hold
-	/// for one session, so nothing is known again until factories finish a craft
-	/// cycle.
+	/// A save finished loading: drop every cached source, since entity handles only
+	/// hold for one session. Tick finds them again from the crafters' recipes and
+	/// outputs, the Cargo Receivers and finished crafts (on a client, from the
+	/// server).
 	///
 	/// @pre Game thread.
 	void OnSessionLoaded();
 
-	/// Reads the crafts the hook queued and, every few seconds, rechecks the known
-	/// machines, base cores and receivers. Does nothing without a world, the craft
-	/// hook or the feature group.
+	/// Reads the crafts the hook queued, lists the crafters every 30 seconds to
+	/// read their recipes and outputs, and every few seconds rechecks the known
+	/// machines and base cores and reads the receivers again. Without a world, the
+	/// craft hook or the feature group it finds nothing.
 	///
 	/// @param world this tick's world; not kept.
 	/// @param deltaSeconds time since the last tick.
 	/// @pre Game thread.
 	void Tick(SDK::UWorld* world, float deltaSeconds);
 
-	/// The plugin was off and is on again: sweep the machines and base cores on the
-	/// next tick, since crafts and demolitions made meanwhile were not seen.
+	/// The plugin or the sources group was off and is on again: on the next tick,
+	/// sweep the machines, base cores and receivers and start a new pass over the
+	/// crafters, since changes made meanwhile were not seen.
 	///
 	/// @pre Game thread.
 	void Resync();
 
-	/// @return false when the loader turned the sources group off on this game build.
+	/// @return false while the sources group is off: the game build lacks something
+	/// it needs, or a server rule switched it off. The answer can change during a
+	/// session.
 	bool FeatureOn();
 
 	/// @param kind GOTO_KIND_MAP or GOTO_KIND_ORE; any other value gives false.
-	/// @return false when the loader turned off the group behind a MAP target (the
-	/// things the game map shows) or an ORE target (ore nodes) on this game build,
-	/// and always on the server build, which has neither.
+	/// @return false while the group behind a MAP target (the things the game map
+	/// shows) or an ORE target (ore nodes) is off, because the game build lacks
+	/// something it needs or a server rule switched it off, and always on the server
+	/// build, which has neither. The answer can change during a session.
 	bool TargetGroupOn(uint32_t kind);
 
 	/// @return true once Tick has run with a world, the craft hook and the feature
@@ -107,7 +113,8 @@ namespace GoToItemSources
 	/// For the multiplayer layer. On the server (or solo): every item this process
 	/// found a source for itself, with those sources, to send to clients.
 	///
-	/// @param[out] out replaced; empty on a client.
+	/// @param[out] out replaced; empty on a client. Filled even while the feature
+	/// is off, unlike the other queries.
 	/// @note Any thread.
 	void CopyLocalSources(std::vector<LocalItemSources>& out);
 }
