@@ -11,6 +11,7 @@
 #include "gotoitem_sources.h"
 #include "gotoitem_fields.h"
 #include "gotoitem_itemkey.h"
+#include "gotoitem_modules_pure.h"
 #include "gotoitem_craft_queue.h"
 #include "gotoitem_recipes.h"
 #include "Plugin Core/Helpers/plugin_helpers.h"
@@ -917,7 +918,9 @@ namespace GoToItemSources
 			// A garbage count would loop on junk; no world holds this many receivers.
 			constexpr int32_t kMaxEntries = 1 << 16;
 			if (!ReceiverStridesOk()) return;
-			if (!world || !GoToItemFields::Receivers.On() || !g_getPersistentHandle) return;
+			if (!world || !GoToItemModules::EffectiveOn(GoToItemModules::Id::CargoReceivers, GoToItemFields::Receivers.On()) ||
+			    !g_getPersistentHandle)
+				return;
 			auto* gameState = world->GameState ? static_cast<SDK::ACrGameStateBase*>(world->GameState) : nullptr;
 			if (!gameState || !gameState->IsA(SDK::ACrGameStateBase::StaticClass())) return;
 			auto* replicator = GoToItemFields::ValueOr<SDK::ACrPackageTransportReplicator*>(RecvRows::Replicator, gameState, nullptr);
@@ -956,8 +959,9 @@ namespace GoToItemSources
 		}
 
 		/// Replaces the stored receivers with what the game lists now, so a removed
-		/// receiver drops out, and so do all of them when the data goes away or the
-		/// group is switched off. Does nothing unless this process is local.
+		/// receiver drops out, and so do all of them when the data goes away, the
+		/// group is switched off or the CargoReceivers switch is off. Does nothing
+		/// unless this process is local.
 		///
 		/// @pre Game thread.
 		void RefreshReceivers(SDK::UWorld* world)
