@@ -49,6 +49,13 @@ namespace GoToItemModules
 		{ Id::PublicApi, "PublicApi", true, true },
 	} };
 
+	/// The config key of a module.
+	/// @note Pure.
+	inline constexpr const char* KeyOf(Id id)
+	{
+		return kModules[static_cast<size_t>(id)].key;
+	}
+
 	/// Each module's user switch, in Id order, starting at its default. A config
 	/// change may write it from any thread.
 	inline std::array<std::atomic<bool>, kCount> g_switches{

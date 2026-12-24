@@ -18,10 +18,14 @@
 /// - General.TrackerSize (50 to 200, default 100) scales the on-screen locator.
 /// - Window.AutoHeight (default on) keeps the window's height fitted to its content whatever height
 ///   the player gave it.
+///
+/// The Features settings, one switch per feature module (gotoitem_modules_pure.h), are declared here
+/// and read by gotoitem_modules.h. The server build declares only the modules it has.
 
 #pragma once
 
 #include "plugin_interface.h"
+#include "gotoitem_modules_pure.h"
 #include "gotoitem_state.h"
 
 namespace GoToItemConfig
@@ -35,6 +39,24 @@ namespace GoToItemConfig
 		  200.0f },
 		{ "Window", "AutoHeight", ConfigValueType::Boolean, "true",
 		  "Auto height: the window's height follows its content. Turn it off to drag the bottom edge and keep the height you set" },
+#if !defined(MODLOADER_SERVER_BUILD)
+		{ GoToItemModules::kSection, GoToItemModules::KeyOf(GoToItemModules::Id::Locators), ConfigValueType::Boolean, "true",
+		  "Show on-screen markers that point to what you are tracking." },
+		{ GoToItemModules::kSection, GoToItemModules::KeyOf(GoToItemModules::Id::MapMarks), ConfigValueType::Boolean, "true",
+		  "Show tracked targets on the map, and track or untrack with Ctrl+click." },
+#endif
+		{ GoToItemModules::kSection, GoToItemModules::KeyOf(GoToItemModules::Id::CargoReceivers), ConfigValueType::Boolean, "true",
+		  "List Cargo Receivers set to receive an item. On a server, the server decides what you get: if it sends receivers, you see them even with this off." },
+		{ GoToItemModules::kSection, GoToItemModules::KeyOf(GoToItemModules::Id::StandingMachines), ConfigValueType::Boolean, "true",
+		  "List machines that are full, idle or stalled. On a server, the server decides what you get: if it sends these machines, you see them even with this off." },
+#if !defined(MODLOADER_SERVER_BUILD)
+		{ GoToItemModules::kSection, GoToItemModules::KeyOf(GoToItemModules::Id::MapEntries), ConfigValueType::Boolean, "true",
+		  "List buildings, points of interest, dead bodies, drones, map pins and other players." },
+		{ GoToItemModules::kSection, GoToItemModules::KeyOf(GoToItemModules::Id::OreDeposits), ConfigValueType::Boolean, "true",
+		  "List ore deposits." },
+#endif
+		{ GoToItemModules::kSection, GoToItemModules::KeyOf(GoToItemModules::Id::PublicApi), ConfigValueType::Boolean, "true",
+		  "Let other mods ask Go to Item to track things." },
 		{ "Menu", "WindowKey", ConfigValueType::Keybind, "Shift+T", "Key to open (or close) the Go to Item window" },
 		{ "Tracked", "Items", ConfigValueType::Hidden, "",
 		  "The items tracked, as item keys separated by semicolons, tracked again at the next start (empty = none)" },

@@ -34,6 +34,7 @@ static void TestTable()
 		CHECK(static_cast<size_t>(m.id) == i);
 		CHECK(m.byDefault);
 		CHECK(On(m.id) == m.byDefault);
+		CHECK(std::string(KeyOf(m.id)) == m.key);
 		keys.insert(m.key);
 	}
 	CHECK(keys.size() == kCount);
