@@ -4,7 +4,7 @@
 /// The item catalog: every item the game has, with its unique name, display name and station text, built on the game thread once the item
 /// data is loaded. The API (gotoitem_api.cpp) checks keys against it and the window (gotoitem_window.cpp) copies it for the picker.
 ///
-/// Init, Shutdown, OnSessionLoaded, Resync, Tick and the asset lookups run on the game thread. The queries (GetState, Loaded, Version,
+/// Init, OnSessionLoaded, Resync, Tick and the asset lookups run on the game thread; Shutdown may also run off it (see its onGameThread). The queries (GetState, Loaded, Version,
 /// Known, DisplayName, CopyAll) may be called from any thread. Until Loaded() is true (and for good when the list cannot be built) the API
 /// accepts any non-empty key, so a restored tracked item is not refused.
 
@@ -89,7 +89,7 @@ namespace GoToItemCatalog
 	{
 		Loading,     ///< not built yet
 		Ready,       ///< built
-		Unavailable, ///< could not be built on this game build; stays so until RELOAD
+		Unavailable, ///< not available: the build failed (stays until RELOAD), or the item rows are off (leaves if they come back on)
 	};
 
 	/// @return where the list build stands. Any thread.

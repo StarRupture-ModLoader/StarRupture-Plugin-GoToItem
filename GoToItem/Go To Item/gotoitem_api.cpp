@@ -1,7 +1,8 @@
 /// @file
 /// The function table behind GoToItem_GetApi. Each entry checks its arguments, then queues a change
-/// for the game tick through GoToItemState or reads the latest snapshot. It touches no game object,
-/// so it needs no particular thread; plugin_go_to_item.h tells callers to use the game thread.
+/// for the game tick through GoToItemState or reads the latest snapshot. TrackPlace also binds the
+/// caller's actor, so it must run on the game thread; plugin_go_to_item.h requires the game thread
+/// for every call.
 
 #include "gotoitem_api.h"
 #include "gotoitem_browse_match.h"
@@ -91,7 +92,8 @@ namespace
 	/// @param allowTracked Let a key already in the tracked set pass, so it can still be worked on
 	/// after the map stopped showing it.
 	/// @return GOTO_OK; GOTO_FEATURE_OFF when the group behind the kind is off (always on the server
-	/// build); or GOTO_UNKNOWN_TARGET for a key the map scan would not make.
+	/// build); or GOTO_UNKNOWN_TARGET for a key the map scan would not make. A map list key (building, foundable
+	/// or pin) whose own group is off is not known, so it also gives GOTO_UNKNOWN_TARGET.
 	int32_t CheckMapKey(uint32_t kind, const std::string& key, bool allowTracked)
 	{
 		if (allowTracked && Instance().IsTracked(kind, key)) return GOTO_OK;
@@ -307,15 +309,16 @@ namespace
 
 	/// The locations of one target, as ListSources and ListTargetSources give them. A tracked target
 	/// gives the snapshot's list with its ticked locations; any other is built now from the source,
-	/// place or map-scan cache by the same rules.
+	/// place or map-scan cache, nearest first and capped, without the "hide locations in fog" filter that
+	/// tracked targets get.
 	/// @return The total number of locations, which can exceed `max`.
 	/// @pre The caller has checked the kind and key and holds a CallScope.
 	uint32_t ListTargetSourcesOf(uint32_t kind, const std::string& key, GoToSource* out, uint32_t elementSize, uint32_t max)
 	{
 		const auto snapshot = Instance().GetSnapshot();
 
-		// A tracked item's list is the one in the snapshot; any other is built now
-		// with the same rules.
+		// A tracked item's list is the one in the snapshot; any other is built now,
+		// without the fog filter.
 		std::vector<SourceView>        built;
 		const std::vector<SourceView>* views = nullptr;
 		if (const ItemView* item = FindTracked(*snapshot, kind, key))
@@ -569,7 +572,7 @@ namespace
 	}
 
 	/// The rows of GoToItem's search list for a query. See GoToItemApi::SearchRows.
-	/// Each call renews a lease that keeps the browse list being built.
+	/// A call that passes the state and size checks renews a lease that keeps the browse list being built.
 	/// @param outCount Optional. Set to the number of matching rows; 0 on failure.
 	/// @return GOTO_OK; a Gate result; GOTO_BAD_ARGUMENT when `elementSize` is smaller than the row
 	/// struct and rows would be written; GOTO_FEATURE_OFF when the item catalog is unavailable and no
@@ -656,8 +659,8 @@ namespace
 	/// Marks a place and tracks it. Reads the caller's struct only up to its `size`.
 	/// @param outKey Set to 0, then to the new place's key on success.
 	/// @return GOTO_OK, GOTO_BAD_ARGUMENT (null pointers, too small a struct, non-finite position),
-	/// GOTO_TRACKED_LIMIT, GOTO_NOT_READY or a Gate result. Always GOTO_UNKNOWN_TARGET on the server
-	/// build.
+	/// GOTO_TRACKED_LIMIT, GOTO_NOT_READY or a Gate result. On the server build a valid call gives
+	/// GOTO_UNKNOWN_TARGET.
 	/// @note Call from the game thread: a given actor index is bound to its object now.
 	int32_t Api_TrackPlace(const GoToPlace* place, uint64_t* outKey)
 	{

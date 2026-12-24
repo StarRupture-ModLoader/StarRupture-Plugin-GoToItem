@@ -11,7 +11,7 @@
 ///   the baseline font size (0 = none yet; no height means the window fits its content). Each is
 ///   written once, when a resize ends.
 ///
-/// The three visible settings are read once at start and again whenever the settings page changes
+/// These three visible settings are read once at start and again whenever the settings page changes
 /// them (RegisterLive()), so nothing reads the config file per frame:
 /// - General.HideLocationsInFog (default on) leaves locations still in fog out of the list, the
 ///   locators and the map marks.
