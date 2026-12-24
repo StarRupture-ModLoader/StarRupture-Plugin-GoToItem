@@ -1,3 +1,7 @@
+/// @file
+/// The tracked set behind gotoitem_state.h: the target keys and the Tracked.Targets value, the source lists, the command queue, and the
+/// per-tick snapshot and browse list. No SDK types, so it is unit-tested outside the game.
+
 #include "gotoitem_state.h"
 #include "gotoitem_names.h"
 
@@ -43,6 +47,7 @@ namespace GoToItemState
 	// Target keys and the Tracked.Targets value
 	// ----------------------------------------------------------------------
 
+	/// @return whether text begins with prefix.
 	static bool StartsWith(const std::string& text, const char* prefix)
 	{
 		return text.rfind(prefix, 0) == 0;
@@ -159,6 +164,7 @@ namespace GoToItemState
 	// Source lists
 	// ----------------------------------------------------------------------
 
+	/// @return whether the pick's key is in the target's source list.
 	static bool PickInSources(const ItemView& item, const PickView& pick)
 	{
 		return std::any_of(item.sources.begin(), item.sources.end(), [&](const SourceView& s) { return s.key == pick.key; });
@@ -487,7 +493,8 @@ namespace GoToItemState
 		return Count(m_projected.entries) < kMaxTrackers;
 	}
 
-	// Compares two item lists for everything a UI shows except distances.
+	/// Compares two item lists for everything a UI shows except distances, so Tick knows when to move the change counter.
+	/// @return true when the lists look the same.
 	static bool SameShape(const std::vector<ItemView>& a, const std::vector<ItemView>& b)
 	{
 		if (a.size() != b.size()) return false;
