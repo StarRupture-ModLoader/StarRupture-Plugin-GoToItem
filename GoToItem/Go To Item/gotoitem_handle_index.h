@@ -1,11 +1,12 @@
 #pragma once
 
-// Finds a Mass entity handle in an array of handles without walking the whole
-// array every time. Remembers where each handle was found, and that a handle was
-// not found, so the map overlay's check of the game's markers stays cheap in a
-// large base. Plain numbers only: no UObject is kept. A remembered position is
-// compared against the handle again on every use, so a stale one is never
-// trusted. Game thread.
+/// @file
+/// A remembered-position lookup of a Mass entity handle in an array of handles, so that the map overlay's check of the game's
+/// building markers does not search the whole array for every widget on every tick.
+///
+/// It holds plain numbers only, no UObject pointer: the caller reads the array through a callback. A remembered position is
+/// compared against the handle again on every use, so a stale one is never trusted. A remembered "not found" is trusted until
+/// Begin() forgets it. Used by MapOverlay (gotoitem_map_overlay.h). Game thread.
 
 #include <cstddef>
 #include <cstdint>
@@ -20,12 +21,16 @@ namespace GoToItemHandleIndex
 	class Cache
 	{
 	public:
-		// Once per sample, with the array's current length. When the length
-		// changed (the marker set changed) or after kRefreshEvery samples, forgets
-		// the handles that were not found, so they are looked for again. A found
-		// position stays: it is checked against the handle on every use. A miss
-		// can still go unseen for up to kRefreshEvery samples when one marker is
-		// swapped for another with the count unchanged.
+		/// Call once per sample, before Find().
+		///
+		/// Samples after which Begin() forgets the handles that were not found even though the length is unchanged.
+		/// A found position is kept, because Find() checks it against the handle again. Handles that were not found are forgotten
+		/// Remembered handles above which Begin() drops them all.
+		/// when the length changed (the marker set changed) or after kRefreshEvery samples, so they are looked for again. A marker
+		/// swapped for another with the count unchanged can therefore stay unseen for up to kRefreshEvery samples. Once more than
+		/// Remembers where each handle was found, or that it was not. Not thread safe: game thread only.
+		/// kMaxEntries handles are remembered, everything is dropped.
+		/// @param count the array's current length
 		void Begin(int32_t count)
 		{
 			if (m_found.size() > kMaxEntries)
@@ -45,7 +50,7 @@ namespace GoToItemHandleIndex
 			m_age   = 0;
 		}
 
-		// Forgets everything, e.g. when the map is closed.
+		/// Forgets every handle and the last length, e.g. when the map is closed.
 		void Reset()
 		{
 			if (m_count == -1 && m_found.empty()) return;
@@ -54,8 +59,13 @@ namespace GoToItemHandleIndex
 			m_age   = 0;
 		}
 
-		// The first position d in [0, count) whose handle (via handleAt(d, &index,
-		// &serial)) equals the one asked for, or -1.
+		/// Finds a handle in the array, from its remembered position when that still holds it, else by scanning.
+		/// @param index the handle's index
+		/// @param serial the handle's serial number
+		/// @param count the array's current length
+		/// @param handleAt called as handleAt(d, &index, &serial) for d in [0, count); returns false when element d has no handle
+		/// @return the first position whose handle equals the one asked for, or -1 (which is also remembered until Begin() forgets it)
+		/// @pre Begin() was called for this sample
 		template <class HandleAt>
 		int32_t Find(int32_t index, int32_t serial, int32_t count, HandleAt&& handleAt)
 		{
@@ -82,6 +92,7 @@ namespace GoToItemHandleIndex
 		}
 
 	private:
+		/// @return true when element d has a handle and it equals (index, serial)
 		template <class HandleAt>
 		static bool Matches(int32_t d, int32_t index, int32_t serial, HandleAt& handleAt)
 		{
