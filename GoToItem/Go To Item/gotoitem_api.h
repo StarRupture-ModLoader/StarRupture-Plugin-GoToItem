@@ -32,6 +32,21 @@ namespace GoToItemApiImpl
 	/// @param waitMs The longest to wait, in milliseconds.
 	/// @return True when no call is left inside; false when the wait ran out.
 	bool Close(unsigned waitMs);
+
+	/// Marks the calls this thread makes through the table as Go to Item's own while it lives, so the
+	/// PublicApi switch, which is about other mods, does not refuse them. Everything else that can
+	/// refuse a call still does. Scopes nest.
+	/// @note Any thread; other threads are not affected.
+	class InternalScope
+	{
+	public:
+		/// Enters the scope.
+		InternalScope();
+		/// Leaves the scope.
+		~InternalScope();
+		InternalScope(const InternalScope&)            = delete;
+		InternalScope& operator=(const InternalScope&) = delete;
+	};
 }
 
 /// The exported entry other mods call (name GOTOITEM_EXPORT_NAME).
@@ -39,8 +54,8 @@ namespace GoToItemApiImpl
 /// newer members with GOTOITEM_HAS: a version newer than this plugin's gets null.
 /// @return The one function table, or null when the version is 0 or newer than
 /// GOTOITEM_API_VERSION, or the table is closed (plugin not ready, disabled or shutting down). It
-/// stays non-null while Go to Item is only turned off by its features; the calls then answer
-/// GOTO_OFF.
+/// stays non-null while Go to Item is only turned off by its features or its PublicApi switch; the
+/// calls then answer GOTO_OFF.
 /// @note Call the table from the game thread only, and take it again for each use, because a reload
 /// frees this DLL (see plugin_go_to_item.h). TrackPlace reads a game object, so calling it off the
 /// game thread is unsafe.

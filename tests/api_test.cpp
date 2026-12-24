@@ -5,6 +5,7 @@
 
 #include "gotoitem_api.h"
 #include "gotoitem_catalog.h"
+#include "gotoitem_modules_pure.h"
 #include "gotoitem_pins_plan.h"
 #include "gotoitem_state.h"
 
@@ -285,6 +286,36 @@ int main()
 	g_featureOn  = false;
 	CHECK(api->CanTrack("Iron") == GOTO_FEATURE_OFF);
 	g_featureOn = true;
+
+	// ---- the PublicApi switch ----
+	{
+		GoToItemModules::SetOn(GoToItemModules::Id::PublicApi, false);
+		CHECK(GoToItem_GetApi(GOTOITEM_API_VERSION) == api);
+		CHECK(api->CanTrack("Iron") == GOTO_OFF);
+		CHECK(api->TrackTarget(GOTO_KIND_ITEM, "Iron") == GOTO_OFF);
+		CHECK(api->UntrackTarget(GOTO_KIND_ITEM, "Iron") == GOTO_OFF);
+		CHECK(api->SelectTargetSource(GOTO_KIND_ITEM, "Iron", 1) == GOTO_OFF);
+		CHECK(api->IsTrackedTarget(GOTO_KIND_ITEM, "-") == GOTO_OFF);
+		CHECK(api->GetChangeCounter() == 0);
+		CHECK(api->ListSources("Iron", nullptr, 0, 0) == 0);
+		{
+			const GoToItemApiImpl::InternalScope outer;
+			{
+				const GoToItemApiImpl::InternalScope inner;
+				CHECK(api->TrackTarget(GOTO_KIND_ITEM, "Iron") == GOTO_OK);
+			}
+			// still inside the outer scope
+			CHECK(api->SelectTargetSource(GOTO_KIND_ITEM, "Iron", 1) == GOTO_OK);
+			// another thread is an outside caller
+			std::thread other([&] { CHECK(api->CanTrack("Iron") == GOTO_OFF); });
+			other.join();
+			CHECK(api->UntrackTarget(GOTO_KIND_ITEM, "Iron") == GOTO_OK);
+		}
+		CHECK(api->CanTrack("Iron") == GOTO_OFF);
+		GoToItemModules::SetOn(GoToItemModules::Id::PublicApi, true);
+		CHECK(api->CanTrack("Iron") == GOTO_OK);
+		Tick();
+	}
 
 	// ---- CanTrack and SelectSource on a joined client ----
 	g_sources.clear();

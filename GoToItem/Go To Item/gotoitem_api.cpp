@@ -12,6 +12,7 @@
 #include "gotoitem_net.h"
 #include "gotoitem_places.h"
 #include "gotoitem_mapscan.h"
+#include "gotoitem_modules_pure.h"
 
 #include <atomic>
 #include <chrono>
@@ -32,6 +33,9 @@ namespace
 	std::atomic<int>        g_inFlight{ 0 };
 	std::atomic<bool (*)()> g_featureProbe{ nullptr };
 
+	// How many InternalScopes the calling thread is inside.
+	thread_local int g_internalDepth = 0;
+
 	// The smallest GoToPlace a caller may pass: the version-2 layout, whatever the
 	// struct grows to later.
 	constexpr size_t kPlaceMinSize = offsetof(GoToPlace, actorSerial) + sizeof(int32_t);
@@ -50,13 +54,14 @@ namespace
 	};
 
 	/// The check every call that returns a result code makes first.
-	/// @return GOTO_NOT_READY while the table is closed, GOTO_OFF while Go to Item is turned off, else
-	/// GOTO_OK.
+	/// @return GOTO_NOT_READY while the table is closed, GOTO_OFF while Go to Item is turned off or,
+	/// outside an InternalScope, while the PublicApi switch is off, else GOTO_OK.
 	int32_t Gate()
 	{
 		if (!g_active.load(std::memory_order_acquire)) return GOTO_NOT_READY;
 		bool (*probe)() = g_featureProbe.load(std::memory_order_acquire);
 		if (probe && !probe()) return GOTO_OFF;
+		if (g_internalDepth == 0 && !GoToItemModules::On(GoToItemModules::Id::PublicApi)) return GOTO_OFF;
 		return GOTO_OK;
 	}
 
@@ -746,6 +751,18 @@ namespace
 
 namespace GoToItemApiImpl
 {
+	/// Counts the calling thread into an internal call.
+	InternalScope::InternalScope()
+	{
+		++g_internalDepth;
+	}
+
+	/// Counts the calling thread out of an internal call.
+	InternalScope::~InternalScope()
+	{
+		--g_internalDepth;
+	}
+
 	/// Stores the probe; any thread may then call it through Gate. See the header.
 	void SetFeatureProbe(bool (*anyFeatureOn)())
 	{

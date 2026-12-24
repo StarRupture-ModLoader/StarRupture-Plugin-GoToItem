@@ -10,6 +10,7 @@
 #include "gotoitem_window.h"
 
 #include "Plugin Core/Helpers/plugin_helpers.h"
+#include "gotoitem_api.h"
 #include "gotoitem_browse_match.h"
 #include "gotoitem_catalog.h"
 #include "gotoitem_config.h"
@@ -320,8 +321,12 @@ namespace GoToItemWindow
 			RefreshModel(api);
 			GoToItemWindowView::Action action;
 			GoToItemWindowView::Draw(imgui, hooks, g_model, g_state, action);
-			RunAction(api, action);
-			if (g_state.untrackAll) GoToItemWindowView::UntrackAll(g_model, g_state, api->UntrackTarget);
+			{
+				// The window is Go to Item itself, so it works with PublicApi off.
+				const GoToItemApiImpl::InternalScope internal;
+				RunAction(api, action);
+				if (g_state.untrackAll) GoToItemWindowView::UntrackAll(g_model, g_state, api->UntrackTarget);
+			}
 			TrackResize(imgui, fontScale);
 		}
 
