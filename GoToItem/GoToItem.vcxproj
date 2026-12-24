@@ -182,6 +182,7 @@
     <ClCompile Include="Go To Item\gotoitem_fog.cpp" />
     <ClCompile Include="Go To Item\gotoitem_state.cpp" />
     <ClCompile Include="Go To Item\gotoitem_config.cpp" />
+    <ClCompile Include="Go To Item\gotoitem_modules.cpp" />
     <ClCompile Include="Go To Item\gotoitem_sources.cpp" />
     <ClCompile Include="Go To Item\gotoitem_catalog.cpp" />
     <ClCompile Include="Go To Item\gotoitem_recipes.cpp" />
@@ -202,6 +203,8 @@
     <ClInclude Include="Go To Item\gotoitem_api.h" />
     <ClInclude Include="Go To Item\gotoitem_state.h" />
     <ClInclude Include="Go To Item\gotoitem_config.h" />
+    <ClInclude Include="Go To Item\gotoitem_modules.h" />
+    <ClInclude Include="Go To Item\gotoitem_modules_pure.h" />
     <ClInclude Include="Go To Item\gotoitem_sources.h" />
     <ClInclude Include="Go To Item\gotoitem_catalog.h" />
     <ClInclude Include="Go To Item\gotoitem_recipes.h" />

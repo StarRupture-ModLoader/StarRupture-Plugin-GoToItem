@@ -14,6 +14,7 @@
 #include "Go To Item/gotoitem_icons.h"
 #include "Go To Item/gotoitem_mapmarks.h"
 #include "Go To Item/gotoitem_mapscan.h"
+#include "Go To Item/gotoitem_modules.h"
 #include "Go To Item/gotoitem_net.h"
 #include "Go To Item/gotoitem_pins.h"
 #include "Go To Item/gotoitem_places.h"
@@ -306,7 +307,7 @@ constexpr float kWorldWaitSeconds = 10.0f;
 static void SubmitWorld(SDK::UWorld* world);
 static void SubmitUnknownWorld();
 
-/// One engine tick: finishes a pending world tag, runs the resync gate and the parts, samples the
+/// One engine tick: applies the module switches, finishes a pending world tag, runs the resync gate and the parts, samples the
 /// camera, ticks the state and saves what changed. While no feature group is on it still handles the
 /// pending world tag and the resync gate, then only releases the map scan's changes once and lets the pins
 /// and map marks clear themselves.
@@ -315,6 +316,8 @@ static void SubmitUnknownWorld();
 /// @pre Game thread.
 static void OnTick(float deltaSeconds)
 {
+	GoToItemModules::ApplyEdges();
+
 	SDK::UWorld* world = PluginSdkRuntime::GetWorld();
 
 	if (g_worldPending && InGameWorld(world))
@@ -591,6 +594,9 @@ extern "C"
 			return true; // Loads but does not activate; the API stays unavailable
 		}
 
+		// The feature switches, before any part starts.
+		GoToItemModules::Init(self);
+
 		// Tracked items and colours from the last run, before anything can ask.
 		GoToItemConfig::Load(GoToItemState::Instance());
 		GoToItemConfig::RegisterLive(self);
@@ -657,6 +663,7 @@ extern "C"
 		GoToItemSources::Shutdown(self, onGameThread);
 
 		GoToItemState::Instance().Reset();
+		GoToItemModules::Shutdown();
 		g_self = nullptr;
 	}
 

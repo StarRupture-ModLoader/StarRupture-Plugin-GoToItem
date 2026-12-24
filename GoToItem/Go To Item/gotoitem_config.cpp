@@ -5,6 +5,7 @@
 
 #include "gotoitem_config.h"
 #include "gotoitem_fields.h"
+#include "gotoitem_modules.h"
 #include "gotoitem_pins.h"
 #include "gotoitem_pins_math.h"
 #include "Plugin Core/Helpers/plugin_helpers.h"
@@ -78,6 +79,11 @@ namespace GoToItemConfig
 	static void OnConfigChanged(const char* section, const char* key, const char* newValue)
 	{
 		if (!section || !key || !newValue) return;
+		if (_stricmp(section, GoToItemModules::kSection) == 0)
+		{
+			GoToItemModules::OnConfigChanged(key, ParseBool(newValue));
+			return;
+		}
 		if (_stricmp(section, "Window") == 0)
 		{
 			if (_stricmp(key, "AutoHeight") == 0) s_autoHeight = ParseBool(newValue);
