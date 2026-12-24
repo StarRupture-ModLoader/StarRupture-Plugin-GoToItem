@@ -3,9 +3,11 @@
 //   cl /nologo /std:c++20 /EHsc /W3 /I<PluginSDK>\include /I"GoToItem\Go To Item" tests\net_test.cpp "GoToItem\Go To Item\gotoitem_state.cpp" /Fe:net_test.exe && net_test.exe
 
 #include "gotoitem_net_packets.h"
+#include "gotoitem_wire.h"
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 
 using namespace GoToItemNet;
 using GoToItemState::SourceData;
@@ -53,6 +55,13 @@ static bool Deliver(SourceAssembler& assembler, const std::vector<GtiSourcesPack
 
 int main()
 {
+	// What the loader is told: the layout's number, and the released versions that share it, written
+	// as those releases report themselves.
+	{
+		CHECK(kWireInfo.wireId == kSchemaVersion && kWireInfo.wireId != 0);
+		CHECK(std::strcmp(kWireInfo.acceptVersions, "v0.1.1") == 0);
+	}
+
 	// Layouts the two builds must agree on, and the loader's payload limit.
 	{
 		CHECK(sizeof(GtiRequestPacket) == 8 + kMaxRequestItems * (8 + kItemKeyChars));

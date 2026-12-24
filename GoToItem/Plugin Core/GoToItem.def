@@ -1,6 +1,7 @@
 LIBRARY GoToItem
 EXPORTS
     GetPluginInfo
+    GetPluginWireInfo
     OnPluginLoadHooks
     PluginInit
     PluginShutdown
