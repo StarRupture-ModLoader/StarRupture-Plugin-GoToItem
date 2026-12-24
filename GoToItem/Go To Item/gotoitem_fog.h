@@ -1,47 +1,46 @@
+/// @file
+/// "Hide locations in fog": whether a world point lies on ground the local player has not uncovered. The game keeps
+/// the fog as a mask of one byte per cell, cut into square segments and laid over the map area.
+/// The cell geometry here is plain doubles and ints, so it is unit-tested outside the game. The reading of the
+/// game's mask is in gotoitem_fog.cpp.
 #pragma once
-
-// "Hide locations in fog": whether a world point lies on ground the local player
-// has not uncovered. The game keeps the fog as a mask of one byte per cell, cut
-// into square segments, laid over the map area. Cell geometry below is plain
-// doubles and ints, so it is unit-tested outside the game; the reading of the
-// game's mask is in gotoitem_fog.cpp.
 
 #include <cmath>
 #include <cstdint>
 
 namespace GoToItemFog
 {
-	// The map area is this wide and tall in world units (cm): the map's terrain
-	// widget lays out 6000 widget units at 100 world units each, and the mask
-	// spans the same area. Nothing the game reflects gives it, so it stays a
-	// constant, as the map overlay's world-per-unit scale does.
+	/// The map area is this wide and tall in world units (cm): the map's terrain widget lays out 6000 widget units
+	/// at 100 world units each, and the mask spans the same area. Nothing the game reflects gives it, so it stays a
+	/// constant, as the map overlay's world-per-unit scale does.
 	constexpr double kMapExtentCm = 600000.0;
 
-	// A cell counts as uncovered from this byte up. The rendered fog feathers at
-	// the edge of explored ground, so the half-way point is the least surprising
-	// line (MiniMap's own fog threshold; its strict test is 255, which would hide
-	// a place standing at the very edge of explored ground).
+	/// A cell counts as uncovered from this byte up. The rendered fog feathers at the edge of explored ground, so
+	/// the half-way point is the least surprising line. It is MiniMap's fog threshold too; its strict test is 255,
+	/// which would hide a place standing at the very edge of explored ground.
 	constexpr int kRevealedMin = 128;
 
+	/// True when a mask cell with this value counts as uncovered.
 	inline bool IsRevealedByte(uint8_t value)
 	{
 		return value >= kRevealedMin;
 	}
 
-	// The mask laid on the map: where its top-left corner sits in the world, the
-	// size of one cell, how many segments there are across and down, and how
-	// many cells one segment has across and down.
+	/// The mask laid on the map: where it sits, how big a cell is and how it is cut into segments.
 	struct Grid
 	{
-		double originX = 0.0, originY = 0.0;
-		double cellX = 0.0, cellY = 0.0;
-		int    segX = 0, segY = 0;
-		int    segW = 0, segH = 0;
+		double originX = 0.0, originY = 0.0; ///< world position of the top-left corner, cm
+		double cellX = 0.0, cellY = 0.0;     ///< size of one cell, cm
+		int    segX = 0, segY = 0;           ///< segments across and down
+		int    segW = 0, segH = 0;           ///< cells across and down in one segment
 	};
 
-	// From the dev settings: the pivot (the map area's top-left in the world),
-	// the segment grid and the render target size (cells in one segment). False
-	// for a size of zero or less, or a pivot that is not a number.
+	/// Lays the mask on the map from the game's map settings.
+	/// @param pivotX, pivotY Top-left of the map area in the world, cm.
+	/// @param segGridX, segGridY Segments across and down.
+	/// @param rtX, rtY Render target size: cells in one segment.
+	/// @param out Written only on success.
+	/// @return False for a null `out`, a size of zero or less, or a pivot that is not a finite number.
 	inline bool MakeGrid(double pivotX, double pivotY, int segGridX, int segGridY, int rtX, int rtY, Grid* out)
 	{
 		if (!out || segGridX <= 0 || segGridY <= 0 || rtX <= 0 || rtY <= 0 || !std::isfinite(pivotX) || !std::isfinite(pivotY))
@@ -57,9 +56,10 @@ namespace GoToItemFog
 		return true;
 	}
 
-	// The segment and the byte inside it that cover a world point. False when
-	// the point is outside the mask or not a number. Floor, not truncation: a
-	// point just before the origin is outside, not in the first cell.
+	/// Finds the segment and the byte inside it that cover a world point. It floors rather than truncates, so a
+	/// point just before the origin is outside, not in the first cell.
+	/// @param segment, byteIndex Each may be null; written only on success.
+	/// @return False when the point is outside the mask or not a finite number, or the grid has no cell size.
 	inline bool LocateCell(const Grid& grid, double x, double y, int* segment, int* byteIndex)
 	{
 		if (!std::isfinite(x) || !std::isfinite(y) || grid.cellX <= 0.0 || grid.cellY <= 0.0) return false;
@@ -74,19 +74,22 @@ namespace GoToItemFog
 		return true;
 	}
 
-	// Game thread. True when the player's fog mask can be read right now (client
-	// build, the rows resolved, a local character with a mask of the size the
-	// settings describe). False on a loading screen or outside a game.
+	/// True when the player's fog mask can be read right now: client build, the version map rows resolved, and a
+	/// local character with a mask of the shape the settings describe. False on a loading screen or outside a game.
+	/// @note Game thread only.
 	bool Readable();
 
-	// Game thread. True when the world point is on ground still in fog. False
-	// when the mask is not readable or the point is outside the map: nothing is
-	// hidden on a doubt. Between BeginTick and EndTick the mask is looked up once
-	// and reused; outside them each call looks it up on its own.
+	/// True when the world point, in cm, is on ground still in fog. False when the mask is not readable or the
+	/// point is outside the map: nothing is hidden on a doubt. Between BeginTick and EndTick the mask is looked up
+	/// once and reused; outside them each call looks it up on its own.
+	/// @note Game thread only.
 	bool IsFogged(double x, double y);
 
-	// Game thread. Bracket one tick's worth of IsFogged calls. The mask's
-	// pointers are held only between the two and dropped by EndTick.
+	/// Starts a run of IsFogged and Readable calls that share one look at the mask. Pair it with EndTick in the
+	/// same tick.
+	/// @note Game thread only.
 	void BeginTick();
+	/// Ends the run BeginTick started and drops the mask's pointers.
+	/// @note Game thread only.
 	void EndTick();
 }

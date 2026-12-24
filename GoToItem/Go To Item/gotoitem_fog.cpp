@@ -1,3 +1,10 @@
+/// @file
+/// Reads the local player's fog mask from the game; the rows it needs are FogRows in gotoitem_fields.h. Every
+/// object is fetched on the tick that asks and only plain data is kept: the segment array's header and the grid.
+/// The pointers inside it are not held past EndTick, because the game frees and rebuilds the mask on travel and
+/// save load.
+/// The server build has no player map, so there the same calls do nothing.
+
 #include "gotoitem_fog.h"
 
 #if defined(MODLOADER_SERVER_BUILD)
@@ -5,15 +12,19 @@
 // The server build has no player map to read: the same calls, doing nothing.
 namespace GoToItemFog
 {
+	/// Server build: there is never a mask to read.
 	bool Readable()
 	{
 		return false;
 	}
+	/// Server build: nothing is ever in fog.
 	bool IsFogged(double, double)
 	{
 		return false;
 	}
+	/// Server build: nothing to start.
 	void BeginTick() {}
+	/// Server build: nothing to drop.
 	void EndTick() {}
 }
 
@@ -32,19 +43,14 @@ namespace GoToItemFog
 
 #include <cstring>
 
-// What is read is listed in gotoitem_fields.h (FogRows). Every object is fetched
-// on the tick that asks and only plain data is kept: the segment array's header
-// and the grid. The pointers inside it are not held past EndTick, because the
-// game frees and rebuilds the mask on travel and save load.
-
 namespace GoToItemFog
 {
 	namespace
 	{
 		namespace R = GoToItemFields::FogRows;
 
-		// What one look at the player's mask gives: the segment array as the
-		// character's component holds it and the grid laid over it.
+		/// What one look at the player's mask gives: the segment array as the character's component holds it, and
+		/// the grid laid over it.
 		struct Mask
 		{
 			Grid           grid;
@@ -57,7 +63,10 @@ namespace GoToItemFog
 		bool g_have   = false; // ... and could be read
 		Mask g_mask;
 
-		// The local player's mask, or false when any link in the chain is missing.
+		/// Looks up the local player's mask.
+		/// @param out Written only on success.
+		/// @return False when any link in the chain is missing, or the array does not match the grid.
+		/// @note Game thread only. The pointers in `out` are for the current tick only.
 		bool Acquire(Mask* out)
 		{
 			if (!GoToItemFields::Fog.On() || R::SegmentSize.resolvedSize < sizeof(R::RawTArray)) return false;
@@ -95,7 +104,8 @@ namespace GoToItemFog
 			return true;
 		}
 
-		// Between BeginTick and EndTick: the mask is looked up on first use only.
+		/// Between BeginTick and EndTick: looks the mask up on first use only.
+		/// @return True when g_mask holds a readable mask.
 		bool Look()
 		{
 			if (!g_looked)
@@ -106,7 +116,9 @@ namespace GoToItemFog
 			return g_have;
 		}
 
-		// True when the byte under the point could be read; `revealed` is its verdict.
+		/// Reads the mask cell under a world point.
+		/// @param revealed Set to the cell's verdict, only when it could be read.
+		/// @return False when the point is outside the mask or the segment does not match the grid.
 		bool ReadCell(const Mask& mask, double x, double y, bool* revealed)
 		{
 			int segment = 0, index = 0;
@@ -123,6 +135,7 @@ namespace GoToItemFog
 		}
 	}
 
+	/// See gotoitem_fog.h.
 	bool Readable()
 	{
 		if (g_inTick) return Look();
@@ -130,6 +143,7 @@ namespace GoToItemFog
 		return Acquire(&mask);
 	}
 
+	/// A cell that cannot be read counts as uncovered.
 	bool IsFogged(double x, double y)
 	{
 		Mask        once;
@@ -146,6 +160,7 @@ namespace GoToItemFog
 		return ReadCell(*mask, x, y, &revealed) && !revealed;
 	}
 
+	/// Forgets the last look, so the next call reads the mask afresh.
 	void BeginTick()
 	{
 		g_inTick = true;
@@ -154,6 +169,7 @@ namespace GoToItemFog
 		g_mask   = Mask();
 	}
 
+	/// Drops the pointers; see gotoitem_fog.h.
 	void EndTick()
 	{
 		g_inTick = false;
