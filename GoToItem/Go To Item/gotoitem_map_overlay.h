@@ -1,44 +1,27 @@
+/// @file
+/// A local copy of the SDK's plugin_map_overlay.h, in its own namespace, until the SDK release this plugin builds
+/// against ships that header. One difference: the position of each game marker in the building list is remembered
+/// (see gotoitem_handle_index.h), not searched for each tick, which is cheaper on a large base.
+/// MapOverlay turns any world point into a pixel on the game's open full map, so a plugin can draw its own marks
+/// over it. It does the same reads and checks as BetterDrone's drone marker, and fails closed. Header-only. The
+/// plugin keeps its own widget (a transparent overlay window of the loader's), tick and snapshot mutex.
+/// How the pixel is found: the map's terrain widget lays out 100 world units per widget unit, and its top-left
+/// corner is the dev settings' pivot point, so the widget's geometry on screen gives the world-to-pixel transform
+/// at any zoom and DPI scale. Each Sample checks that transform against up to three building markers the game
+/// itself shows on the same map. When none of the ones it looked at sits where the transform puts it, nothing is
+/// drawn.
+/// Version map keys: the rows in GoToItemMapOverlay::Fields. In OnPluginLoadHooks call Resolve(self, scanner),
+/// which returns false when a key is missed, and build a PluginMap::Feature from KeysWith(your own keys). In
+/// PluginInit and PluginShutdown call Init(self) and Shutdown(self), which register and remove the one UI state
+/// callback the map-open gate needs.
+/// Threads: Sample runs on the game thread and is the only place a UObject is touched. It writes a plain-data
+/// Snapshot, which the plugin hands to its render callback under its own lock. ToPixel, PushClip and PopClip are
+/// arithmetic and ImGui calls only. No object is kept past the tick: the map, its widgets and the replication
+/// helper are looked up again each Sample. Only handle numbers and list positions are remembered.
+/// A fault while reading: Sample itself does not catch an access violation, so a plugin may wrap its whole tick in
+/// its own __try. SampleGuarded catches it for a plugin that has no such guard; on false, hide the overlay and stop
+/// sampling until RELOAD.
 #pragma once
-// A local copy of the SDK's plugin_map_overlay.h, in its own namespace, until
-// the SDK release this plugin builds against ships that header. One difference,
-// which is better for a large base and is offered back to the SDK header: the
-// position of each game marker in the building list is remembered (see
-// gotoitem_handle_index.h), not searched for each tick.
-//
-// MapOverlay: turn any world point into a pixel on the game's open full map,
-// so a plugin can draw its own marks over it. Factored out of BetterDrone's
-// drone marker: the same reads, the same checks, the same fail-closed rules.
-// Header-only. The plugin keeps its own widget (a transparent overlay window
-// of the loader's), tick and snapshot mutex.
-//
-// How the pixel is found: the map's terrain widget lays out 100 world units
-// per widget unit and its top-left corner is the dev settings' pivot point, so
-// the widget's geometry on screen gives the world-to-pixel transform at any
-// zoom and DPI scale. Each Sample checks that transform against up to three
-// building markers the game itself shows on the same map; when none of the
-// ones it looked at sits where the transform puts it, nothing is drawn.
-//
-// Version map keys: the rows in GoToItemMapOverlay::Fields, already served by
-// the loader's map (BetterDrone resolves the same ones). In OnPluginLoadHooks:
-//   GoToItemMapOverlay::Resolve(self, scanner);            // false = a key missed
-//   static PluginMap::Feature s_map{ "map-marks", "Marks on the map",
-//       GoToItemMapOverlay::KeysWith(/* your own keys */), {} };
-// In PluginInit / PluginShutdown: GoToItemMapOverlay::Init(self) / Shutdown(self).
-// That registers the one UI state callback the map-open gate needs.
-//
-// Threads:
-//   Sample runs on the game thread and is the only place a UObject is touched.
-//   It writes a plain-data Snapshot; the plugin hands it to its render
-//   callback under its own lock. ToPixel, PushClip and PopClip are arithmetic
-//   and ImGui calls only. No object is kept past the tick: the map, its widgets
-//   and the replication helper are looked up again each Sample. Only handle
-//   numbers and list positions are remembered (g_refIndex, g_buildingIndex).
-//
-// A fault while reading: Sample itself does not catch an access violation, so
-// a plugin may wrap its whole tick in its own __try as BetterDrone does.
-// SampleGuarded catches it for a plugin that has no such guard; on false, hide
-// the overlay and stop sampling until RELOAD.
-
 #include "gotoitem_handle_index.h"
 #include "gotoitem_names.h"
 #include "plugin_interface.h"
@@ -57,9 +40,10 @@
 #include <vector>
 #include <windows.h>
 
+/// A typed version map field row for one SDK class member.
 #define GOTOITEM_MAP_OVERLAY_FIELD(Class, Member) SR_FIELD(decltype(SDK::Class::Member), Class, Member, 0)
-// SR_FIELD_ANY_SIZE gives an untyped PluginFieldSpec; the overlay's rows are
-// typed PluginField<T>, so the next one stays.
+/// The same row for a member whose size may differ between builds. SR_FIELD_ANY_SIZE gives an untyped
+/// PluginFieldSpec and these rows are typed PluginField<T>, so this one is kept.
 #define GOTOITEM_MAP_OVERLAY_FIELD_ANY_SIZE(Class, Member)                                                                                 \
 	PluginField<decltype(SDK::Class::Member)>                                                                                              \
 	{                                                                                                                                      \
@@ -70,27 +54,26 @@
 
 namespace GoToItemMapOverlay
 {
-	// The map's own terrain widget lays out 6000 widget units for 600000 world
-	// units, so one widget unit is 100 world units. With the widget's size on
-	// screen, that gives pixels per world unit at any zoom and DPI scale.
+	/// World units per widget unit: the map's terrain widget lays out 6000 widget units for 600000 world units.
+	/// With the widget's size on screen, that gives pixels per world unit at any zoom and DPI scale.
 	constexpr double kWorldPerLocalUnit = 100.0;
 
-	// The placement is checked against the game's own building markers. One that
-	// sits further than this from where the transform puts it means the
-	// transform is wrong, and nothing is drawn.
+	/// How far, in pixels, a game building marker may sit from where the transform puts it. Further than this means
+	/// the transform is wrong, and nothing is drawn.
 	constexpr double kTolerancePx = 2.0;
 
-	// A Sample checks up to this many markers, looking at no more than kMaxScan
-	// map widgets to find them, and is ready if at least one agrees. A merged
-	// cluster marker sits at its cluster's centre and would disagree on its own.
+	/// A Sample checks up to this many markers and is ready if at least one agrees. A merged cluster marker sits at
+	/// its cluster's centre and would disagree on its own.
 	constexpr int kMaxReferences = 3;
-	constexpr int kMaxScan       = 40;
+	/// The most map widgets a Sample looks at to find those markers.
+	constexpr int kMaxScan = 40;
 
-	// Guard against reading a torn array header as a huge count.
+	/// Guard against reading a torn array header as a huge count.
 	constexpr int32_t kMaxSaneCount = 100000;
 
 	// ---- version map rows --------------------------------------------------------
 
+	/// The version map rows the overlay reads.
 	namespace Fields
 	{
 		inline auto MapDataHelper    = GOTOITEM_MAP_OVERLAY_FIELD(ACrGameStateBase, MapMenuDataReplicationHelper);
@@ -105,16 +88,17 @@ namespace GoToItemMapOverlay
 		inline auto MarkerWidget         = GOTOITEM_MAP_OVERLAY_FIELD(FEntityMarkerUIRepresentation, Marker);
 		inline auto MapPivotPoint        = GOTOITEM_MAP_OVERLAY_FIELD(UCrMapMenuDevSettings, MapAreaPivotPoint);
 
-		// Structs stepped through: the size the running game reflects. The marker
-		// array is read with PluginMap::ElementAt, the widget map with
-		// PluginMap::ScriptMapView at a stride computed from the second size.
-		inline auto MarkerItemSize           = SR_SIZE(FBuildingMarkerDataFastArrayItem);
+		/// Size of a marker array item as the running game reflects it; the array is stepped through with
+		/// PluginMap::ElementAt.
+		inline auto MarkerItemSize = SR_SIZE(FBuildingMarkerDataFastArrayItem);
+		/// Size of the widget map's value as the running game reflects it; PluginMap::ScriptMapView computes its
+		/// stride from it.
 		inline auto MarkerRepresentationSize = SR_SIZE(FEntityMarkerUIRepresentation);
 	}
 
-	// The keys of the rows above, then `extra`: a field or size row, or a key
-	// string, as PluginMap::KeysOf takes. Use it for the keys of a feature that
-	// draws on the map, so a build without them turns off that feature only.
+	/// The keys of the rows in Fields, then `extra`: a field or size row, or a key string, as PluginMap::KeysOf
+	/// takes. Use it for the keys of a feature that draws on the map, so a build without them turns off that
+	/// feature only.
 	template <class... Extra>
 	std::vector<const char*> KeysWith(const Extra&... extra)
 	{
@@ -124,8 +108,9 @@ namespace GoToItemMapOverlay
 		                         Fields::MarkerRepresentationSize, extra...);
 	}
 
-	// Asks the loader for every row above. Call in OnPluginLoadHooks. False
-	// when any did not resolve; the loader has then recorded the failure.
+	/// Asks the loader for every row in Fields.
+	/// @return False when any did not resolve; the loader has then recorded the failure.
+	/// @note Call in OnPluginLoadHooks.
 	inline bool Resolve(IPluginSelf* self, IPluginHookScanner* scanner)
 	{
 		return PluginMap::ResolveFields(scanner, self, Fields::MapDataHelper, Fields::BuildingsMarkers, Fields::BuildingsMarkerData,
@@ -136,18 +121,17 @@ namespace GoToItemMapOverlay
 
 	// ---- the menu layer and the map-open gate ----------------------------------
 
-	// The layer UCrUIManagerSubsystem opens the map, the inventory and every
-	// building window on, and the one it opens the death screen on. The HUD
-	// layout pushes its escape menu there too. The HUD itself sits on another
-	// layer, so an empty stack here means no menu is up. Walked only to get at
-	// a widget that is about to be acted on.
+	/// The layer UCrUIManagerSubsystem opens the map, the inventory and every building window on, and the death
+	/// screen. The HUD layout pushes its escape menu there too. The HUD itself sits on another layer, so an empty
+	/// stack here means no menu is up.
 	constexpr const char* kMenuLayerTag = "UI.Layer.Menu";
 
-	// The layer the building menu opens on in newer game builds.
+	/// The layer the building menu opens on in newer game builds.
 	constexpr const char* kGameMenuLayerTag = "UI.Layer.GameMenu";
 
-	// Game thread. The local player's controller, or null outside a game. Valid
-	// for the current tick only.
+	/// The local player's controller.
+	/// @return Null outside a game. The pointer is valid for the current tick only.
+	/// @note Game thread only.
 	inline SDK::ACrPlayerControllerBase* LocalController()
 	{
 		SDK::UWorld* world = PluginSdkRuntime::GetWorld();
@@ -159,8 +143,10 @@ namespace GoToItemMapOverlay
 		return static_cast<SDK::ACrPlayerControllerBase*>(pc);
 	}
 
-	// The local player's layer with this tag, or null. Valid for the current
-	// tick only.
+	/// The local player's UI layer with this gameplay tag.
+	/// @pre `pc` is not null.
+	/// @return Null when there is no such layer. Valid for the current tick only.
+	/// @note Game thread only.
 	inline SDK::UCommonActivatableWidgetContainerBase* FindLayer(SDK::ACrPlayerControllerBase* pc, const char* tag)
 	{
 		auto* ui = static_cast<SDK::UGameUIManagerSubsystem*>(
@@ -187,15 +173,20 @@ namespace GoToItemMapOverlay
 		return nullptr;
 	}
 
-	// The local player's menu layer, or null. Valid for the current tick only.
+	/// The local player's menu layer.
+	/// @pre `pc` is not null.
+	/// @return Null when there is none. Valid for the current tick only.
+	/// @note Game thread only.
 	inline SDK::UCommonActivatableWidgetContainerBase* FindMenuLayer(SDK::ACrPlayerControllerBase* pc)
 	{
 		return FindLayer(pc, kMenuLayerTag);
 	}
 
-	// The menu of type T, if it is the active widget on the layer and not
-	// already closing. DisplayedWidget is what the stack's GetActiveWidget
-	// returns.
+	/// The menu of type T, if it is the active widget on the layer (the stack's DisplayedWidget) and not already
+	/// closing.
+	/// @pre `layer` is not null.
+	/// @return Null otherwise. Valid for the current tick only.
+	/// @note Game thread only.
 	template <class T>
 	T* ActiveMenu(SDK::UCommonActivatableWidgetContainerBase* layer)
 	{
@@ -205,29 +196,32 @@ namespace GoToItemMapOverlay
 		return static_cast<T*>(top);
 	}
 
+	/// The full map menu, if it is the active widget on the layer; see ActiveMenu.
 	inline SDK::UCrUW_MapMenu* ActiveMap(SDK::UCommonActivatableWidgetContainerBase* layer)
 	{
 		return ActiveMenu<SDK::UCrUW_MapMenu>(layer);
 	}
 
-	// The loader's UI state, as the callback below last stored it. Any thread.
+	/// The loader's UI state, as OnUIState last stored it. Any thread.
 	inline std::atomic<uint64_t> g_uiState{ 0 };
 
+	/// The loader's UI state callback: stores the new state.
 	inline void OnUIState(uint64_t, uint64_t newState, void*)
 	{
 		g_uiState.store(newState, std::memory_order_relaxed);
 	}
 
-	// Registers the callback that tells whether the map is on the menu layer.
-	// Call from PluginInit. The loader's tick runs before the plugin's, so the
-	// state a tick reads is the state of that frame.
+	/// Registers the callback that tells whether the map is on the menu layer. The loader's tick runs before the
+	/// plugin's, so the state a tick reads is the state of that frame.
+	/// @note Call from PluginInit.
 	inline void Init(IPluginSelf* self)
 	{
 		if (self && self->hooks && self->hooks->GameMenu)
 			self->hooks->GameMenu->RegisterOnUIStateChanged(PLUGIN_UI_MAP, &OnUIState, nullptr);
 	}
 
-	// Call from PluginShutdown, after the last Sample or ActiveLocalMap.
+	/// Removes the callback and clears the stored state.
+	/// @note Call from PluginShutdown, after the last Sample or ActiveLocalMap.
 	inline void Shutdown(IPluginSelf* self)
 	{
 		if (self && self->hooks && self->hooks->GameMenu) self->hooks->GameMenu->UnregisterOnUIStateChanged(&OnUIState, nullptr);
@@ -235,8 +229,10 @@ namespace GoToItemMapOverlay
 		g_uiState.store(0, std::memory_order_relaxed);
 	}
 
-	// Game thread only. The map, if it is the active widget on the local
-	// player's menu layer. Valid for the current tick only.
+	/// The full map, if it is the active widget on the local player's menu layer.
+	/// @return Null otherwise, without walking the layers when the UI state says no map is up. Valid for the
+	///   current tick only.
+	/// @note Game thread only.
 	inline SDK::UCrUW_MapMenu* ActiveLocalMap()
 	{
 		// No map on the menu layer, no walk of it.
@@ -249,15 +245,18 @@ namespace GoToItemMapOverlay
 
 	// ---- reading the map's geometry --------------------------------------------
 
+	/// A widget's on-screen geometry, as plain data.
 	struct Geo
 	{
-		bool   visible;
-		double topLeft[2]; // viewport pixels
-		double absSize[2];
-		double localSize[2];
+		bool   visible;      ///< the widget's IsVisible()
+		double topLeft[2];   ///< viewport pixels
+		double absSize[2];   ///< size on screen
+		double localSize[2]; ///< size in the widget's own units
 	};
 
-	// Game thread. False when the widget could not be read.
+	/// Reads a widget's cached geometry.
+	/// @return False when reading it faulted.
+	/// @note Game thread only.
 	inline bool SampleGeo(SDK::UWidget* w, SDK::UObject* worldContext, Geo* out)
 	{
 		__try
@@ -289,20 +288,23 @@ namespace GoToItemMapOverlay
 		}
 	}
 
+	/// True when the widget has a size on screen and in its own units, so its geometry can be used.
 	inline bool LaidOut(const Geo& g)
 	{
 		return g.absSize[0] > 0.0 && g.absSize[1] > 0.0 && g.localSize[0] > 0.0 && g.localSize[1] > 0.0;
 	}
 
-	// World to viewport pixels.
+	/// World to viewport pixels.
 	struct Transform
 	{
-		double originX, originY; // pixel of the world origin
-		double scale;            // pixels per world unit
+		double originX, originY; ///< pixel of the world origin
+		double scale;            ///< pixels per world unit
 	};
 
-	// The terrain widget's top-left corner is the dev settings' pivot point, and
-	// its on-screen size per widget unit is the scale.
+	/// Builds the transform: the terrain widget's top-left corner is the dev settings' pivot point, and its
+	/// on-screen size per widget unit gives the scale.
+	/// @param pivotX, pivotY World position of the map area's top-left.
+	/// @pre LaidOut(terrain).
 	inline Transform MakeTransform(const Geo& terrain, double pivotX, double pivotY)
 	{
 		Transform t;
@@ -314,20 +316,19 @@ namespace GoToItemMapOverlay
 
 	namespace Detail
 	{
-		// Tick only. A marker that agreed last tick is tried first. Handle numbers,
-		// not pointers: the widget is looked up again each tick.
-		inline int32_t g_refIndex  = -1;
-		inline int32_t g_refSerial = 0;
+		inline int32_t g_refIndex = -1; ///< Tick only. Handle index of the marker that agreed last tick, which is tried first; -1 for none.
+		inline int32_t g_refSerial = 0; ///< Tick only. Serial number of that handle.
 
-		// Tick only. Where each widget's handle sits in the building markers, so the
-		// walk in CheckReferences does not search the whole array per widget per tick.
+		/// Tick only. Where each widget's handle sits in the building markers, so the walk in CheckReferences does
+		/// not search the whole array per widget per tick.
 		inline GoToItemHandleIndex::Cache g_buildingIndex;
 
-		// A building marker's widget sits with its top-left corner on the
-		// building's world point. -1 when it is hidden, not laid out or where the
-		// transform puts it outside the canvas (Slate does not paint it there, so
-		// its geometry is whatever it last was), else 1 when it is where the
-		// transform says and 0 when it is not.
+		/// Compares one game building marker with where the transform puts it; its widget's top-left corner sits on
+		/// the building's world point.
+		/// @return 1 when it is where the transform says, 0 when it is not, and -1 when it cannot be judged: null,
+		///   hidden, not laid out, or expected outside the canvas, where Slate does not paint it and its geometry
+		///   is stale.
+		/// @note Game thread only.
 		inline int CompareReference(SDK::UCrUW_MapMenuMarker* marker, double worldX, double worldY, SDK::UObject* ctx, const Transform& t,
 		                            const Geo& canvas)
 		{
@@ -345,10 +346,12 @@ namespace GoToItemMapOverlay
 			return std::fabs(dx) <= kTolerancePx && std::fabs(dy) <= kTolerancePx ? 1 : 0;
 		}
 
-		// Looks at up to kMaxReferences building markers the game shows and counts
-		// how many sit where the transform puts them. When the widget map cannot be
-		// walked at the running game's layout, counts none and sets *widgetMapFault
-		// to the loader's reason text.
+		/// Looks at up to kMaxReferences building markers the game shows and counts how many sit where the
+		/// transform puts them. A fault while reading leaves both counts at 0.
+		/// @param checked, agreed Receive the counts.
+		/// @param widgetMapFault Set to the loader's reason text, and nothing is counted, when the widget map
+		///   cannot be walked at the running game's layout. Otherwise left alone.
+		/// @note Game thread only.
 		inline void CheckReferences(SDK::UCrUW_MapMenuMapArea* area, SDK::ACrMapMenuDataReplicationHelper* helper, SDK::UObject* ctx,
 		                            const Transform& t, const Geo& canvas, int* checked, int* agreed, const char** widgetMapFault)
 		{
@@ -441,6 +444,9 @@ namespace GoToItemMapOverlay
 			}
 		}
 
+		/// The game state's map data helper, which holds the building markers.
+		/// @return Null outside a game or when the field is not available. Valid for the current tick only.
+		/// @note Game thread only.
 		inline SDK::ACrMapMenuDataReplicationHelper* ReplicationHelper()
 		{
 			SDK::UWorld* world = PluginSdkRuntime::GetWorld();
@@ -452,39 +458,40 @@ namespace GoToItemMapOverlay
 
 	// ---- sampling the map ----------------------------------------------------------
 
-	// What the render callback draws from, as plain numbers.
+	/// What the render callback draws from, as plain numbers.
 	struct Snapshot
 	{
-		bool   valid;
-		double originX, originY; // pixel of the world origin
-		double scale;            // pixels per world unit
-		float  dpi;              // pixels per widget unit
-		float  clip[4];          // the map canvas, viewport pixels
+		bool   valid;            ///< false: draw nothing
+		double originX, originY; ///< pixel of the world origin
+		double scale;            ///< pixels per world unit
+		float  dpi;              ///< pixels per widget unit
+		float  clip[4];          ///< the map canvas in viewport pixels: left, top, right, bottom
 	};
 
+	/// What a Sample found.
 	enum class Status
 	{
-		Ready,      // the snapshot is valid
-		NoMap,      // the map is not the active widget on the menu layer
-		Unreadable, // a widget, the dev settings or the geometry could not be read
-		Mismatch    // the game's own markers are not where the transform puts them
+		Ready,      ///< the snapshot is valid
+		NoMap,      ///< the map is not the active widget on the menu layer
+		Unreadable, ///< a widget, the dev settings or the geometry could not be read
+		Mismatch    ///< the game's own markers are not where the transform puts them
 	};
 
+	/// The outcome of a Sample.
 	struct Result
 	{
-		Status      status;
-		int         checked;        // markers compared; with Mismatch, how many
-		const char* widgetMapFault; // null, or why the game's widget map could not be walked (the
-									// transform stands, as with no markers to compare against)
+		Status      status;         ///< see Status
+		int         checked;        ///< markers compared; with Mismatch, how many
+		const char* widgetMapFault; ///< null, or why the game's widget map could not be walked (the
+									///< transform stands, as with no markers to compare against)
 	};
 
-	// Game thread, once per tick. Fills `out`, valid only when the status is
-	// Ready, and leaves it all zero otherwise. Hide the overlay on anything but
-	// Ready. With Mismatch, `checked` markers were compared and none agreed.
-	// Call it only while the Feature built from KeysWith is On(): when the
-	// marker rows are unresolved but the transform rows are, Sample can return
-	// Ready with nothing checked (`checked` is 0), so it is fail-closed only
-	// behind that Feature check.
+	/// Reads the open map's transform and checks it against the game's markers.
+	/// When the marker rows are unresolved but the transform rows are, it can return Ready with `checked` 0, so it
+	/// fails closed only behind that Feature check. With no markers to compare against, the transform stands.
+	/// @param out Valid only when the status is Ready, else all zero. Hide the overlay on anything but Ready.
+	/// @pre The Feature built from KeysWith is On().
+	/// @note Game thread only, once per tick.
 	inline Result Sample(Snapshot* out)
 	{
 		*out          = Snapshot{};
@@ -539,10 +546,11 @@ namespace GoToItemMapOverlay
 		return result;
 	}
 
-	// Sample under SEH. False after an access violation: the plugin hides its
-	// overlay and stops sampling until RELOAD. Apart from Sample: a function
-	// with __try may not hold objects that need unwinding, and Sample's callees
-	// may.
+	/// Sample under structured exception handling. It is separate from Sample because a function with __try may not
+	/// hold objects that need unwinding, and Sample's callees may.
+	/// @return False after an access violation: `out` is zeroed, and the plugin hides its overlay and stops
+	///   sampling until RELOAD.
+	/// @note Game thread only.
 	inline bool SampleGuarded(Snapshot* out, Result* result)
 	{
 		__try
@@ -559,20 +567,23 @@ namespace GoToItemMapOverlay
 
 	// ---- drawing (render thread) -------------------------------------------------
 
-	// The viewport pixel of a world point, as the game's own map puts it (X
-	// right, Y down).
+	/// The viewport pixel of a world point, as the game's own map puts it (X right, Y down).
+	/// @pre The snapshot is valid.
 	inline void ToPixel(const Snapshot& s, double worldX, double worldY, float* px, float* py)
 	{
 		*px = static_cast<float>(s.originX + worldX * s.scale);
 		*py = static_cast<float>(s.originY + worldY * s.scale);
 	}
 
-	// Keeps what is drawn between Push and Pop inside the map canvas.
+	/// Keeps what is drawn until PopClip inside the map canvas.
+	/// @note Render thread.
 	inline void PushClip(IModLoaderImGui* ui, PluginDrawList dl, const Snapshot& s)
 	{
 		ui->DL_PushClipRect(dl, s.clip[0], s.clip[1], s.clip[2], s.clip[3], true);
 	}
 
+	/// Removes the clip PushClip set.
+	/// @note Render thread.
 	inline void PopClip(IModLoaderImGui* ui, PluginDrawList dl)
 	{
 		ui->DL_PopClipRect(dl);
