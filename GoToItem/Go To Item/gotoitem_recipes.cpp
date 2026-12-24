@@ -16,16 +16,19 @@
 #include <mutex>
 #include <unordered_set>
 
-// The crafting buildings are the game's own: each building data asset points at
-// a Mass entity config whose crafting trait names a recipe collection, and the
-// game features add more collections to it (the linked collections). A recipe's
-// output item gives the item's key. This is the walk Codex makes to list its
-// recipes, kept to what the station text needs: no inputs, times or counts.
-//
-// A building is read start to finish inside one tick, so no game object is kept
-// between ticks: only the plain Crafter list. A few buildings are read per tick
-// (a building that needs a package loaded ends the tick's work), so a game with
-// hundreds of building data assets does not hitch.
+/// @file
+/// The game side of the recipe scan declared in gotoitem_recipes.h.
+///
+/// The crafting buildings are the game's own: each building data asset points at
+/// a Mass entity config whose crafting trait names a recipe collection, and the
+/// game features add more collections to it (the linked collections). A recipe's
+/// output item gives the item's key. This is the walk Codex makes to list its
+/// recipes, kept to what the station text needs: no inputs, times or counts.
+///
+/// A building is read start to finish inside one tick, so no game object is kept
+/// between ticks: only the plain Crafter list. A few buildings are read per tick
+/// (a building that needs a package loaded ends the tick's work), so a game with
+/// hundreds of building data assets does not hitch.
 namespace GoToItemRecipes
 {
 	namespace
@@ -49,29 +52,38 @@ namespace GoToItemRecipes
 		std::mutex                                   g_stationMutex;
 		std::unordered_map<std::string, std::string> g_stationOfRecipe;
 
+		/// True when a display name is the engine's placeholder for a missing string.
 		bool LooksBroken(const std::string& text)
 		{
 			return text.find("MISSING STRING TABLE ENTRY") != std::string::npos;
 		}
 
-		// GetOutputItem's return value is the item stack the sources part reads.
+		/// True when GetOutputItem returns the item stack type the sources part reads,
+		/// by the sizes the version map resolved.
 		bool OutputStackMatches()
 		{
 			namespace Src = GoToItemFields::SourceRows;
 			return Src::OutputItemReturn.resolvedSize == Src::ItemStackSize.resolvedSize;
 		}
 
+		/// Marks the scan as failed, so it offers no station text. Logs the first
+		/// failure only.
+		///
+		/// @param what the game struct or map that did not match.
 		void Reject(const char* what)
 		{
 			if (!g_rejected) LOG_WARN("GoToItemRecipes: %s does not match the running game; no station text.", what);
 			g_rejected = true;
 		}
 
-		// UCrItemRecipeCollectionSubsystem::LinkedCollections: base collection ->
-		// the collections game features added to it. One subsystem per world and a
-		// stale world can linger until GC, so every instance is merged. The map's
-		// values are walked at the size the running game reflects, and a map the
-		// walk rejects ends the scan.
+		/// Reads UCrItemRecipeCollectionSubsystem::LinkedCollections: base collection ->
+		/// the collections game features added to it. One subsystem per world and a
+		/// stale world can linger until GC, so every instance is merged. The map's
+		/// values are walked at the size the running game reflects.
+		///
+		/// @return empty when the object walker is not ready, or when a map is
+		/// rejected, which also fails the scan.
+		/// @pre Game thread. The pointers are only good for this tick.
 		LinkedCollectionMap CollectLinkedCollections()
 		{
 			LinkedCollectionMap result;
@@ -123,8 +135,14 @@ namespace GoToItemRecipes
 			return result;
 		}
 
-		// The building's recipe collection, the way ACrCraftingRecipeOwner does: the
-		// UCrBuildingCraftingTrait on its Mass entity config (parents too).
+		/// The building's recipe collection, found the way ACrCraftingRecipeOwner does:
+		/// the UCrBuildingCraftingTrait on its Mass entity config (parents too).
+		///
+		/// @param building the building data asset.
+		/// @param[out] loadedPackage set when the entity config had to be loaded,
+		/// which stalls the game for a moment.
+		/// @return null when the building cannot be read or does not craft.
+		/// @pre Game thread. The pointer is only good for this tick.
 		SDK::UCrItemRecipeCollection* FindBuildingCollection(SDK::UCrBuildingData* building, bool& loadedPackage)
 		{
 			const auto* entityType = Rows::EntityType.In(building);
@@ -157,8 +175,11 @@ namespace GoToItemRecipes
 			return nullptr;
 		}
 
-		// Buildings that cannot craft anything, skipped before their entity config is
-		// touched so the scan does not load every wall and foundation.
+		/// True for building types that cannot craft anything. They are skipped before
+		/// their entity config is touched, so the scan does not load every wall and
+		/// foundation.
+		///
+		/// @pre Game thread.
 		bool CanSkipBuildingType(SDK::UCrBuildingData* building)
 		{
 			using Type = decltype(SDK::UCrBuildingData::Type);
@@ -175,8 +196,14 @@ namespace GoToItemRecipes
 			}
 		}
 
-		// Reads one building: its recipes (linked collections first, then its own) and
-		// each one's output item. Adds a Crafter when it makes anything.
+		/// Reads one building: its recipes (linked collections first, then its own) and
+		/// each one's output item. Adds a Crafter when it makes anything. Placeholder
+		/// and blueprint recipes are left out.
+		///
+		/// @param building the building data asset.
+		/// @param linked the map from CollectLinkedCollections, read this tick.
+		/// @param[out] loadedPackage set when a package had to be loaded.
+		/// @pre Game thread.
 		void ReadBuilding(SDK::UCrBuildingData* building, const LinkedCollectionMap& linked, bool& loadedPackage)
 		{
 			SDK::UCrItemRecipeCollection* collection = nullptr;
