@@ -1,3 +1,8 @@
+/// @file
+/// The screen locators of gotoitem_pins.h. Tick (game thread) copies the camera and one marker per arrow out of the state's snapshot
+/// into a buffer under a mutex; Render (render thread) copies them out, projects each and draws it. No UObject is read here. The server
+/// build gets empty functions.
+
 #include "gotoitem_pins.h"
 
 #if !defined(MODLOADER_SERVER_BUILD)
@@ -19,13 +24,12 @@ namespace GoToItemPins
 {
 	namespace
 	{
-		// One locator, ready to project: the spot of the target's picked or nearest
-		// source and how to draw it.
+		/// One locator ready to project: the spot of a picked or the nearest source, and how to draw it.
 		struct Marker
 		{
-			double        x = 0.0, y = 0.0, z = 0.0; // world units (cm)
-			uint32_t      colorRgba = 0;             // 0xAARRGGBB
-			PluginImageId icon      = 0;             // 0 = the disc shows the letter
+			double        x = 0.0, y = 0.0, z = 0.0; ///< World units (cm).
+			uint32_t      colorRgba = 0;             ///< 0xAARRGGBB.
+			PluginImageId icon      = 0;             ///< 0 = the disc shows the letter.
 			std::string   letter;
 			float         meters = -1.0f;
 		};
@@ -46,23 +50,26 @@ namespace GoToItemPins
 		std::vector<Marker>    s_scratch; // Tick only
 		std::vector<Marker>    s_frame;   // Render only
 
+		/// UI state callback: notes whether a menu that hides the locators is up.
 		void OnUIState(uint64_t, uint64_t newState, void*)
 		{
 			s_menuOpen.store((newState & kHideStates) != 0, std::memory_order_relaxed);
 		}
 
+		/// The image library of these hooks, or null.
 		IPluginImages* ImagesOf(const IPluginHooks* hooks)
 		{
 			return hooks ? hooks->Images : nullptr;
 		}
 
+		/// The image library of the initialised plugin, or null.
 		IPluginImages* Images()
 		{
 			return s_self ? ImagesOf(s_self->hooks) : nullptr;
 		}
 
-		// One locator per arrow the target gets (see ForEachArrow), all in the
-		// target's colour. The state already caps the trackers, so the size check is only a guard.
+		/// Appends one marker per arrow the target gets (see ForEachArrow), all in the target's colour. Stops at kMaxTrackers markers;
+		/// the state already caps the trackers, so that check is only a guard.
 		void AddMarkers(const GoToItemState::ItemView& item, std::vector<Marker>& out)
 		{
 			const std::string letter = GoToItemPinsMath::FirstLetter(item.displayName.empty() ? item.itemKey : item.displayName);

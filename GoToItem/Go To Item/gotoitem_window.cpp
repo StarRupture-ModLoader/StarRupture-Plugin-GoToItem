@@ -1,3 +1,11 @@
+/// @file
+/// Runs the search window: registers the ImGui widget and its keys, turns the plugin's state into the view's Model each frame, carries
+/// out what the view reports as clicked, and saves the size the player gave the window.
+///
+/// Threads: RenderWidget and what it calls (RefreshModel, RebuildRows, RefreshTracked, RunAction, TrackResize) run on the render
+/// callback. OnTick runs on the game tick and does the config writes. The key callbacks, Open and Close only set atomics, call loader
+/// hooks and tell the state whether the browse list is wanted. No UObject is touched here.
+
 #include "gotoitem_window.h"
 
 #include "Plugin Core/Helpers/plugin_helpers.h"
@@ -70,9 +78,9 @@ namespace GoToItemWindow
 		std::atomic<int> g_pendingWidth{ 0 };
 		std::atomic<int> g_pendingHeight{ 0 };
 
-		// The browse list as the view wants it: map entries first, then ore, then the
-		// items, each by name. The window opens on the places; items come by search.
-		// Done when the snapshot's version moves, not every frame.
+		/// Replaces the model's browse rows with those of a browse snapshot, sorted as the view shows them: map entries, then ore, then
+		/// items, each by name. The window opens on the places and items come by search.
+		/// @note Render callback. Called only when the snapshot's version moves, not every frame.
 		void RebuildRows(GoToItemWindowView::Model& model, const GoToItemState::Browse& browse)
 		{
 			using namespace GoToItemWindowView;
@@ -97,9 +105,10 @@ namespace GoToItemWindow
 			model.rowsVersion = browse.version;
 		}
 
-		// The tracked targets, with their icon and distances, from the tracker's
-		// snapshot. Redone when the snapshot is replaced, so the distances follow the
-		// player and a place (which is not in the browse list) gets its icon too.
+		/// Rebuilds the model's tracked targets, with their icons and distances, from the tracker's snapshot. Does nothing while the
+		/// snapshot is the one already used, so distances follow the player, and a place (which is not in the browse list) gets its
+		/// icon too.
+		/// @note Render callback.
 		void RefreshTracked()
 		{
 			using namespace GoToItemWindowView;
@@ -134,8 +143,10 @@ namespace GoToItemWindow
 			}
 		}
 
-		// The rows are rebuilt when the browse snapshot's version moves (the state
-		// builds it about once a second, so the distances follow the player).
+		/// Brings the model up to date for this frame. Browse rows are rebuilt only when the browse version moves (the state builds
+		/// that list about once a second, so distances follow the player).
+		/// @param api The plugin's API, for the tracking cap and the text of its result codes.
+		/// @note Render callback.
 		void RefreshModel(const GoToItemApi* api)
 		{
 			const std::shared_ptr<const GoToItemState::Browse> browse = GoToItemState::Instance().GetBrowse();
@@ -152,6 +163,11 @@ namespace GoToItemWindow
 			g_haveModel = true;
 		}
 
+		/// Does what the player clicked: track, untrack, select a source, or add or remove a picked location. A failure puts the API's
+		/// text for it in the window's status line. A successful track or untrack ticks or unticks the browse row at once; the next
+		/// browse snapshot confirms it.
+		/// @param api Must have TrackTarget, UntrackTarget and SelectTargetSource.
+		/// @note Render callback.
 		void RunAction(const GoToItemApi* api, const GoToItemWindowView::Action& action)
 		{
 			using Op = GoToItemWindowView::Action::Op;
@@ -189,13 +205,12 @@ namespace GoToItemWindow
 					if (row.kind == action.kind && GoToItem::SameName(row.key, action.key)) row.tracked = action.op == Op::Track;
 		}
 
-		// Follows a drag on the window's edge: the size it ends at becomes the window's size
-		// (the hints are applied every frame, so they must follow the drag) and, once the
-		// mouse button is up, is handed to the tick to be saved. Called at the end of the
-		// frame, inside the window. ImGui keeps the size in whole pixels, so a difference
-		// under one pixel is the hint's fraction, not a drag, and a size is only taken
-		// while the mouse button is down. The height fits the content until the player has
-		// set one (see HeightFit).
+		/// Follows a drag on the window's edge. The size it ends at becomes the window's size at once (the hints apply every frame, so
+		/// they must follow the drag) and, once the mouse button is up, is handed to the tick to be saved, one write per resize.
+		///
+		/// ImGui keeps the size in whole pixels, so a difference under one pixel is the hint's fraction and not a drag, and a size is
+		/// only taken while the button is down. The height fits the content until the player sets one (see HeightFit).
+		/// @pre Called at the end of the frame, inside the window, on the render callback.
 		void TrackResize(IModLoaderImGui* imgui, float fontScale)
 		{
 			float width = 0.0f, height = 0.0f;
@@ -237,6 +252,9 @@ namespace GoToItemWindow
 			}
 		}
 
+		/// The window's draw function: sets the size and position hints, builds the model, draws the view, runs the clicked action and
+		/// tracks resizes. While Go to Item is off it draws a short note and asks the tick to close the window.
+		/// @note Render callback, only while the widget is visible.
 		void RenderWidget(IModLoaderImGui* imgui)
 		{
 			if (!imgui) return;
@@ -305,9 +323,12 @@ namespace GoToItemWindow
 			TrackResize(imgui, fontScale);
 		}
 
+		/// Escape key callback: closes the window.
 		void OnEscapePressed(EModKey, EModKeyEvent);
+		/// Closes the window if it is open.
 		void Close();
 
+		/// Binds Escape to close the window. Does nothing if already bound or there are no input hooks.
 		void AcquireEscape()
 		{
 			if (g_escapeRegistered || !g_self || !g_self->hooks->Input) return;
@@ -315,6 +336,7 @@ namespace GoToItemWindow
 			g_escapeRegistered = true;
 		}
 
+		/// Removes the Escape binding AcquireEscape made, if any.
 		void ReleaseEscape()
 		{
 			if (!g_escapeRegistered || !g_self || !g_self->hooks->Input) return;
@@ -322,6 +344,8 @@ namespace GoToItemWindow
 			g_escapeRegistered = false;
 		}
 
+		/// Shows the window, takes input capture, asks for the browse list, focuses the filter and binds Escape. Does nothing if
+		/// already open. The window is placed on the first two frames after this and is then the player's to move.
 		void Open()
 		{
 			if (g_open.exchange(true)) return;
@@ -338,6 +362,8 @@ namespace GoToItemWindow
 			AcquireEscape();
 		}
 
+		/// Hides the window, releases input capture and the Escape binding, and stops asking for the browse list. Does nothing if
+		/// already closed. Also asks the next draw to close an Untrack all popup that was still up.
 		void Close()
 		{
 			if (!g_open.exchange(false)) return;
@@ -353,11 +379,14 @@ namespace GoToItemWindow
 			ReleaseEscape();
 		}
 
+		/// Escape key callback, bound only while the window is open.
 		void OnEscapePressed(EModKey, EModKeyEvent)
 		{
 			Close();
 		}
 
+		/// Closes the window when the render callback asked for it, and writes a resized width or height to the config.
+		/// @note Game tick.
 		void OnTick(float)
 		{
 			if (g_closeRequested.exchange(false)) Close();
@@ -367,6 +396,7 @@ namespace GoToItemWindow
 			if (height > 0) GoToItemConfig::SaveWindowHeight(height);
 		}
 
+		/// Toggle key callback: closes an open window; opens a closed one only while Go to Item has a feature on.
 		void OnWindowKeyPressed(EModKey, EModKeyEvent)
 		{
 			if (g_open.load())

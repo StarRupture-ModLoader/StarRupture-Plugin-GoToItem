@@ -1,10 +1,12 @@
 #pragma once
 
-// What the game map shows, as targets: the map menu lists (buildings, foundables,
-// players), personal pins, points of interest and ore nodes, scanned on the game
-// thread and copied to plain data. Client build only; the server build compiles
-// the same empty calls. Game thread: Init, Shutdown, OnSessionLoaded, Tick. Any
-// thread: the queries below, which read the cache Tick keeps.
+/// @file
+/// What the game map shows, as targets: the map menu lists (buildings, foundables, players), personal pins, points of
+/// interest and ore nodes, scanned on the game thread and copied to plain data. Client build only; the server build
+/// compiles the same calls doing nothing.
+///
+/// Init, Shutdown, OnSessionLoaded and Tick are for the game thread. The queries can be called from any thread and read the
+/// cache Tick keeps.
 
 #include "gotoitem_names.h"
 #include "gotoitem_state.h"
@@ -26,63 +28,89 @@ namespace SDK
 
 namespace GoToItemMapScan
 {
-	// One category the map has entries for, e.g. "poi.Cave" or "ore.Iron".
+	/// One category the map has entries for, e.g. "poi.Cave" or "ore.Iron".
 	struct Category
 	{
-		std::string key;
-		uint32_t    kind = 0; // GOTO_KIND_MAP or GOTO_KIND_ORE
-		std::string name;
-		uint32_t    iconId = 0; // PluginImageId value, 0 = none
-		uint32_t    count  = 0; // entries found now
+		std::string key;        ///< Target key.
+		uint32_t    kind = 0;   ///< GOTO_KIND_MAP or GOTO_KIND_ORE.
+		std::string name;       ///< Display name.
+		uint32_t    iconId = 0; ///< PluginImageId value, 0 = none.
+		uint32_t    count  = 0; ///< Entries found by the last scan of its family.
 	};
 
+	/// Starts watching whether the game map is open. Without that watch the scan never sets bMapMenuOpen.
+	/// @param self The plugin; kept until Shutdown.
+	/// @note Game thread only.
 	void Init(IPluginSelf* self);
-	// onGameThread is false at process exit or an off-thread unload: then touch no UObject.
+	/// Stops watching the map and, on the game thread, puts back bMapMenuOpen if the scan set it.
+	/// @param onGameThread False at process exit or an off-thread unload: then no UObject is touched.
 	void Shutdown(IPluginSelf* self, bool onGameThread);
 
-	// A save finished loading: drop every cached entry.
+	/// A save finished loading: drops every cached entry and scans again as soon as one is needed. Icons and names already
+	/// looked up are kept.
+	/// @note Game thread only.
 	void OnSessionLoaded();
 
+	/// Scans the families that are due and replaces their cached entries, sorted nearest to the local pawn first. Call only
+	/// while the plugin is on and in the game's own world.
+	/// @param world This tick's world; null does nothing. Not kept.
+	/// @param deltaSeconds Time since the last tick, in seconds.
+	/// @note Game thread only.
 	void Tick(SDK::UWorld* world, float deltaSeconds);
 
-	// The map scan is going off (the plugin is off, or unloading): puts back what it
-	// changed in the game (bMapMenuOpen) when it is safe to. Game thread.
+	/// The map scan is going off (the plugin is off, or leaving the game world): puts back bMapMenuOpen when it is safe to.
+	/// @param world This tick's world; may be null.
+	/// @note Game thread only.
 	void Release(SDK::UWorld* world);
 
-	// True once a scan has finished since the session loaded.
+	/// True once a scan has finished since the session loaded.
+	/// @note Any thread.
 	bool HasScanned();
 
-	// Every category found by the last scan. Empty before the first scan.
+	/// Copies every category the scan has found, empty ones excluded.
+	/// @param out Replaced; empty before the first scan.
+	/// @note Any thread.
 	void CopyCategories(std::vector<Category>& out);
 
-	// The nearest entries of one target (at most kMaxSources), nearest first as of the
-	// last scan. Empty when none.
+	/// Copies the entries of one target, at most GoToItemMapScanLogic::kMaxSources, nearest first as of the last scan. The
+	/// call keeps that target's family scanned for a few seconds.
+	/// @param kind GOTO_KIND_MAP or GOTO_KIND_ORE; any other gives nothing.
+	/// @param out Replaced; empty when there are none.
+	/// @note Any thread.
 	void CopySources(uint32_t kind, const std::string& key, std::vector<GoToItemState::SourceData>& out);
 
-	// Display name and icon of one target; "" and 0 when unknown.
+	/// The display name of one target: the cached one, else one made from the key.
+	/// @return "" when the key is not cached and not well formed.
+	/// @note Any thread.
 	std::string DisplayName(uint32_t kind, const std::string& key);
-	uint32_t    IconId(uint32_t kind, const std::string& key);
+	/// The icon of one target.
+	/// @return A PluginImageId value, 0 when unknown.
+	/// @note Any thread.
+	uint32_t IconId(uint32_t kind, const std::string& key);
 
-	// True when the key has the shape the scan makes (pin, player, foundable.DeadBody or
-	// .Drone, poi.<type>, building.<name>, ore.<name>) and its group is on; false on the
-	// server build. No cache lookup, so a target not on the map yet is still trackable.
-	// A true answer marks the key's family as needed. Any thread.
+	/// Whether the key has the shape the scan makes (pin, player, foundable.DeadBody or .Drone, poi.<type>,
+	/// building.<name>, ore.<name>) and its feature group is on. No cache lookup, so a target not on the map yet can still
+	/// be tracked. A true answer marks the key's family as needed.
+	/// @return False on the server build.
+	/// @note Any thread.
 	bool Known(uint32_t kind, const std::string& key);
 
-	// Whether the browse list needs the categories; set by the state while the
-	// window is open. Any thread. A tracked MAP or ORE target needs the scan too.
+	/// Says whether the browse list needs the categories, which scans every family. The state sets it while the window is
+	/// open. A tracked MAP or ORE target keeps its own family scanned without it.
+	/// @note Any thread.
 	void SetWanted(bool wanted);
 }
 
-// Plain logic with no game types, so tests\mapscan_test.cpp can run it.
+/// Plain logic with no game types, so tests\mapscan_test.cpp can run it.
 namespace GoToItemMapScanLogic
 {
-	constexpr double kScanSeconds        = 1.5; // between scans while needed
-	constexpr double kNeedSeconds        = 3.0; // a CopySources call keeps its family scanned this long
-	constexpr double kTrackedScanSeconds = 5.0; // between scans while only tracked targets need a family
-	constexpr double kOreScanSeconds     = 5.0; // between ore scans: a walk of every ore entity, and the deposits do not move
+	constexpr double kScanSeconds        = 1.5; ///< Seconds between scans while the window or map is open.
+	constexpr double kNeedSeconds        = 3.0; ///< Seconds a CopySources call keeps its family scanned.
+	constexpr double kTrackedScanSeconds = 5.0; ///< Seconds between scans for tracked targets only.
+	constexpr double kOreScanSeconds     = 5.0; ///< Seconds between ore scans: they walk every ore entity, and deposits do not move.
 
-	// FNV-1a, 64 bit.
+	/// FNV-1a, 64 bit.
+	/// @param hash The value to continue from, to hash several pieces as one.
 	inline uint64_t Fnv1a(const void* data, size_t size, uint64_t hash = 14695981039346656037ull)
 	{
 		const unsigned char* bytes = static_cast<const unsigned char*>(data);
@@ -94,18 +122,22 @@ namespace GoToItemMapScanLogic
 		return hash;
 	}
 
+	/// FNV-1a of the text's bytes, without a terminator.
 	inline uint64_t Fnv1a(const std::string& text)
 	{
 		return Fnv1a(text.data(), text.size());
 	}
 
-	// World centimetres to whole metres, rounded to nearest.
+	/// World centimetres to whole metres, rounded to nearest.
 	inline int64_t RoundMeters(double centimeters)
 	{
 		return static_cast<int64_t>(centimeters >= 0.0 ? (centimeters / 100.0 + 0.5) : (centimeters / 100.0 - 0.5));
 	}
 
-	// Location key of a list entry: the target key and its X,Y at 1 m.
+	/// The source key of a map entry that has no identity of its own: the target key hashed with its X and Y at 1 m, so it
+	/// stays the same between scans.
+	/// @param x World position, cm.
+	/// @param y World position, cm.
 	inline uint64_t PositionKey(const std::string& targetKey, double x, double y)
 	{
 		const int64_t mx = RoundMeters(x), my = RoundMeters(y);
@@ -114,7 +146,8 @@ namespace GoToItemMapScanLogic
 		return Fnv1a(&my, sizeof(my), hash);
 	}
 
-	// ECrPointOfInterestType value (1..7) to the key part, null when unknown.
+	/// The key part for an ECrPointOfInterestType value (1..7).
+	/// @return Null when unknown.
 	inline const char* PoiTypeName(int type)
 	{
 		static const char* const kNames[] = { nullptr,   "Antenna",       "AbandonedBase",   "Cave",
@@ -122,33 +155,35 @@ namespace GoToItemMapScanLogic
 		return (type >= 1 && type <= 7) ? kNames[type] : nullptr;
 	}
 
-	// Only what the game map shows: VisibleUnknown (1) and VisibleDiscovered (2).
+	/// Only what the game map shows: VisibleUnknown (1) and VisibleDiscovered (2).
 	inline bool PoiStateCounts(int state)
 	{
 		return state == 1 || state == 2;
 	}
 
+	/// True when text begins with prefix; case matters.
 	inline bool StartsWith(const std::string& text, const char* prefix)
 	{
 		return text.rfind(prefix, 0) == 0;
 	}
 
-	// What a scan can be asked for. Each family is scanned only while something needs it.
+	/// What a scan can be asked for. Each family is scanned only while something needs it.
 	enum Family : int
 	{
-		kLists = 0,
-		kPois  = 1,
-		kOre   = 2
+		kLists = 0, ///< The map menu lists: buildings, foundables, pins and players.
+		kPois  = 1, ///< Points of interest.
+		kOre   = 2  ///< Ore deposits.
 	};
-	constexpr int kFamilyCount = 3;
+	constexpr int kFamilyCount = 3; ///< Number of families.
 
+	/// The family's bit in the mask NeedTimer::Advance returns.
 	inline unsigned FamilyBit(int family)
 	{
 		return 1u << family;
 	}
 
-	// The family a MAP (kind 1) or ORE (kind 2) key is read from, -1 when it is none.
-	// The lists family is the map menu's helper: buildings, foundables, pins, players.
+	/// The family a MAP (kind 1) or ORE (kind 2) key is read from.
+	/// @return A Family value, or -1 when the key belongs to none.
 	inline int FamilyOf(uint32_t kind, const std::string& key)
 	{
 		if (kind == 2) return StartsWith(key, "ore.") ? kOre : -1;
@@ -158,32 +193,33 @@ namespace GoToItemMapScanLogic
 		return -1;
 	}
 
-	// Keys that need the building, foundable or pin lists (and so bMapMenuOpen).
+	/// True for keys that need the building, foundable or pin lists, and so bMapMenuOpen.
 	inline bool NeedsLists(const std::string& key)
 	{
 		return StartsWith(key, "building.") || StartsWith(key, "foundable.") || key == "pin";
 	}
 
-	// The map the game is played in. Every other world (the main menu's Map_MainMenu, the
-	// empty name while loading) has a different player controller and game state, so the
-	// scan leaves its objects alone.
+	/// The map the game is played in. Every other world (the main menu's Map_MainMenu, the empty name while loading) has a
+	/// different player controller and game state, so the scan leaves its objects alone.
 	constexpr const char* kGameWorldName = "ChimeraMain";
-	inline bool           IsGameWorldName(const std::string& name)
+	/// True when the world name is the game's own map; case is ignored.
+	inline bool IsGameWorldName(const std::string& name)
 	{
 		return GoToItem::SameName(name, kGameWorldName);
 	}
 
-	// What to do with bMapMenuOpen this tick. hasFlag is true only for the local player's
-	// ACrPlayerControllerBase with the flag's row; any other controller (the main menu's is
-	// a smaller class, and +0xF68 on it is not the flag) never has one and always gives None.
-	// Raise: needed, allowed to write, a scan is due and the flag is clear. Lower: the need
-	// ended, GoToItem is sure the map is closed and the flag is still set.
+	/// What to do with bMapMenuOpen this tick.
 	enum class MapFlagAction
 	{
-		None,
-		Raise,
-		Lower
+		None,  ///< Leave it.
+		Raise, ///< Set it, so the game keeps the lists up to date.
+		Lower  ///< Clear it again.
 	};
+	/// Decides the next change to bMapMenuOpen. Raise: needed, allowed to write, a scan is due and the flag is clear.
+	/// Lower: the need ended, the map is surely closed and the flag is still set.
+	/// @param hasFlag True only for the local player's ACrPlayerControllerBase with the flag's row. Any other controller
+	///   (the main menu's is a smaller class) never has one and always gives None.
+	/// @param raised The scan set the flag and has not put it back.
 	inline MapFlagAction MapFlagStep(bool hasFlag, bool needed, bool raised, bool mayWrite, bool scanDue, uint8_t flag, bool mapClosedKnown)
 	{
 		if (!hasFlag || (!needed && !raised)) return MapFlagAction::None;
@@ -191,6 +227,7 @@ namespace GoToItemMapScanLogic
 		return mapClosedKnown && flag != 0 ? MapFlagAction::Lower : MapFlagAction::None;
 	}
 
+	/// True when name is one that PoiTypeName returns.
 	inline bool IsPoiTypeName(const std::string& name)
 	{
 		for (int type = 1; type <= 7; ++type)
@@ -198,8 +235,8 @@ namespace GoToItemMapScanLogic
 		return false;
 	}
 
-	// A MAP key (kind 1) or ORE key (kind 2) of the shape the scan makes: pin, player,
-	// foundable.DeadBody or .Drone, poi.<a type name>, building.<name>, ore.<name>.
+	/// A MAP key (kind 1) or ORE key (kind 2) of the shape the scan makes: pin, player, foundable.DeadBody or .Drone,
+	/// poi.<a type name>, building.<name>, ore.<name>.
 	inline bool WellFormed(uint32_t kind, const std::string& key)
 	{
 		if (kind == 1)
@@ -209,7 +246,7 @@ namespace GoToItemMapScanLogic
 		return false;
 	}
 
-	// "poi.Cave" -> "Cave", "building.BaseCore" -> "Base Core", "pin" -> "Pin".
+	/// A display name made from a key: "poi.Cave" -> "Cave", "building.BaseCore" -> "Base Core", "pin" -> "Pin".
 	inline std::string ReadableName(const std::string& key)
 	{
 		const size_t      dot  = key.find('.');
@@ -231,19 +268,19 @@ namespace GoToItemMapScanLogic
 		return out;
 	}
 
-	// The nearest entries of a category the store keeps and a query copies out
-	// (CopySources), and the number of tries a failed icon gets. The API shows fewer
-	// per item; the map marks draw all of them.
+	/// The nearest entries of a category that CopySources copies out. The API shows fewer per item; the map marks draw all
+	/// of them.
 	constexpr size_t kMaxSources   = 256;
-	constexpr int    kIconAttempts = 3;
+	constexpr int    kIconAttempts = 3; ///< Tries a failed icon gets.
 
+	/// True while an icon is still 0 and has tries left.
 	inline bool ShouldRetryIcon(uint32_t icon, int attempts)
 	{
 		return icon == 0 && attempts < kIconAttempts;
 	}
 
-	// Sorts a category's entries nearest first by the distance on the ground plane to
-	// (x, y), the pawn as of the scan, so the first kMaxSources are the nearest.
+	/// Sorts a category's entries nearest first by ground-plane distance to (x, y), the pawn as of the scan, so the first
+	/// kMaxSources are the nearest. Ties keep their order.
 	inline void SortNearest(std::vector<GoToItemState::SourceData>& entries, double x, double y)
 	{
 		auto dist = [&](const GoToItemState::SourceData& s) { return (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y); };
@@ -251,12 +288,13 @@ namespace GoToItemMapScanLogic
 		                 [&](const GoToItemState::SourceData& a, const GoToItemState::SourceData& b) { return dist(a) < dist(b); });
 	}
 
-	// The ore actors and the ore Mass entities see the same deposit, but not always at
-	// the same centimetre: two entries of one category closer than this are one deposit.
+	/// The ore actors and the ore Mass entities see the same deposit, but not always at the same centimetre: two entries of
+	/// one category closer than this are one deposit.
 	inline constexpr double kSameSpotCm = 150.0;
 
-	// Drops the entries that lie within kSameSpotCm (x and y) of an earlier kept entry,
-	// keeping the order (so a chain of close entries keeps its first and the ones beyond). A grid of kSameSpotCm cells keeps it linear in the entries.
+	/// Drops the entries within kSameSpotCm (x and y) of an earlier kept entry, keeping the order, so a chain of close
+	/// entries keeps its first and the ones beyond its reach. A grid of kSameSpotCm cells keeps it linear in the number of
+	/// entries.
 	inline void DedupeNear(std::vector<GoToItemState::SourceData>& entries)
 	{
 		auto cellOf  = [](double v) { return static_cast<int64_t>(std::floor(v / kSameSpotCm)); };
@@ -290,23 +328,30 @@ namespace GoToItemMapScanLogic
 		entries.swap(kept);
 	}
 
-	// When to scan, per family. The clock is the sum of the tick deltas. Wanted is set
-	// by the window (every family, kScanSeconds); a call that needs a target
-	// (CopySources) keeps that target's family going for kNeedSeconds, scanned every
-	// kTrackedScanSeconds when only tracked targets need it. The ore is the exception: it
-	// is scanned every kOreScanSeconds either way. The map being open (a click
-	// on it may track a game icon) needs the lists and the POIs, every kScanSeconds, but not
-	// the ore. The first need scans at once. Any thread.
+	/// When to scan, per family. The clock is the sum of the tick deltas. The window wants every family, every
+	/// kScanSeconds. A call that needs a target (CopySources) keeps that target's family going for kNeedSeconds, scanned
+	/// every kTrackedScanSeconds when only tracked targets need it. The ore is the exception: it is scanned every
+	/// kOreScanSeconds either way. An open map (a click on it may track a game icon) needs the lists and the POIs every
+	/// kScanSeconds, but not the ore. The first need scans at once.
+	///
+	/// @note SetWanted, SetMapOpen, Touch, Needed and Active work from any thread. Advance and ScanSoon belong to the
+	///   thread that ticks.
 	class NeedTimer
 	{
 	public:
+		/// Says whether the window wants every family.
 		void SetWanted(bool wanted) { m_wanted.store(wanted); }
+		/// Says whether the game map is open.
 		void SetMapOpen(bool open) { m_mapOpen.store(open); }
+		/// Marks a family as needed from now; a value that is no family is ignored.
 		void Touch(int family)
 		{
 			if (family >= 0 && family < kFamilyCount) m_touched[family].store(m_now.load());
 		}
+		/// True while the family is wanted or was touched within kNeedSeconds.
+		/// @param family A Family value, not -1.
 		bool Needed(int family) const { return Wanted(family) || m_now.load() - m_touched[family].load() <= kNeedSeconds; }
+		/// True when any family is needed.
 		bool Active() const
 		{
 			for (int f = 0; f < kFamilyCount; ++f)
@@ -314,7 +359,9 @@ namespace GoToItemMapScanLogic
 			return false;
 		}
 
-		// Once per tick: the bits (FamilyBit) of the families due for a scan now.
+		/// Call once per tick: moves the clock on.
+		/// @param deltaSeconds Seconds since the last call.
+		/// @return The bits (FamilyBit) of the families due for a scan now.
 		unsigned Advance(double deltaSeconds)
 		{
 			m_now.store(m_now.load() + deltaSeconds);
@@ -334,7 +381,7 @@ namespace GoToItemMapScanLogic
 			return due;
 		}
 
-		// Make the next Advance scan, e.g. after the cache was dropped.
+		/// Makes the next Advance scan every needed family, e.g. after the cache was dropped.
 		void ScanSoon()
 		{
 			for (double& since : m_sinceScan)
@@ -342,13 +389,14 @@ namespace GoToItemMapScanLogic
 		}
 
 	private:
-		// The window wants every family; an open map wants all but the ore.
+		/// The window wants every family; an open map wants all but the ore.
 		bool Wanted(int family) const { return m_wanted.load() || (m_mapOpen.load() && family != kOre); }
 
-		std::atomic<bool>   m_wanted{ false };
-		std::atomic<bool>   m_mapOpen{ false };
-		std::atomic<double> m_now{ 0.0 };
-		std::atomic<double> m_touched[kFamilyCount]   = { -1.0e9, -1.0e9, -1.0e9 };
-		double              m_sinceScan[kFamilyCount] = { kTrackedScanSeconds, kTrackedScanSeconds, kTrackedScanSeconds };
+		std::atomic<bool>   m_wanted{ false };                                      ///< The window is open.
+		std::atomic<bool>   m_mapOpen{ false };                                     ///< The game map is open.
+		std::atomic<double> m_now{ 0.0 };                                           ///< Clock, seconds.
+		std::atomic<double> m_touched[kFamilyCount]   = { -1.0e9, -1.0e9, -1.0e9 }; ///< Last Touch per family.
+		double              m_sinceScan[kFamilyCount] = { kTrackedScanSeconds, kTrackedScanSeconds,
+		                                                  kTrackedScanSeconds }; ///< Seconds since each family's last scan.
 	};
 }

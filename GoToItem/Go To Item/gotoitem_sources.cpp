@@ -1,3 +1,13 @@
+/// @file
+/// The game side of the sources declared in gotoitem_sources.h: the craft hook,
+/// the base core lookup, the standing and receiver reads and the sweep.
+///
+/// The craft hook, the base core lookup and the Mass accessors follow Production
+/// Viewer's, so both plugins name a base core the same way and find the same
+/// ones. The base cores only name the machines that make an item. The hook goes
+/// in through the loader's hook broker, which chains it with the other plugin's
+/// hook on the same function.
+
 #include "gotoitem_sources.h"
 #include "gotoitem_fields.h"
 #include "gotoitem_itemkey.h"
@@ -26,12 +36,6 @@
 #include <mutex>
 #include <set>
 #include <unordered_map>
-
-// The craft hook, the base core lookup and the Mass accessors follow Production
-// Viewer's, so both plugins name a base core the same way and find the same
-// ones. The base cores only name the machines that make an item. The hook goes
-// in through the loader's hook broker, which chains it with the other plugin's
-// hook on the same function.
 
 namespace GoToItemSources
 {
@@ -151,6 +155,8 @@ namespace GoToItemSources
 		float                                        g_sweepTimer = 0.0f;
 		OnOffEdge                                    g_groupEdge; // this part's own group, which a host can switch alone
 
+		/// @return true when the address is in the user-mode heap range. A range check
+		/// only; it does not prove the memory is readable.
 		bool LooksLikeValidPointer(const void* ptr)
 		{
 			const auto addr = reinterpret_cast<uintptr_t>(ptr);
@@ -159,6 +165,8 @@ namespace GoToItemSources
 
 		// --- Mass accessors -------------------------------------------------
 
+		/// @return the world's Mass entity manager, null when it cannot be found.
+		/// @pre Game thread. Do not keep the pointer past this tick.
 		void* ResolveEntityManager(SDK::UWorld* world)
 		{
 			if (!world || !g_getMassEntitySubsystem) return nullptr;
@@ -166,9 +174,13 @@ namespace GoToItemSources
 			return subsystem ? PluginMap::MassEntityManagerOf(subsystem) : nullptr;
 		}
 
-		// An entity's world location from its FTransformFragment, without touching
-		// any actor, so it works for a base core far from the player. Refuses a
-		// handle whose entity is gone when the loader's map has the validity check.
+		/// Reads an entity's world location from its FTransformFragment, without
+		/// touching any actor, so it works for a base core far from the player. Refuses
+		/// a handle whose entity is gone when the loader's map has the validity check.
+		///
+		/// @param[out] out world units (cm); set only on success.
+		/// @return false when the location cannot be read.
+		/// @pre Game thread.
 		bool GetEntityLocation(SDK::UWorld* world, MassEntityHandle entity, SDK::FVector& out)
 		{
 			if (!g_getFragmentDataPtr) return false;
@@ -205,9 +217,9 @@ namespace GoToItemSources
 			volatile LONG weakCount;
 		};
 
-		// Whether the elements of the game's base core query have the layout
-		// ReleaseGridHandleRef is written for (GridHandleLayoutPinned), from the
-		// sizes and offsets the loader reports on the running build.
+		/// @return true when the elements of the game's base core query have the layout
+		/// ReleaseGridHandleRef is written for (GridHandleLayoutPinned), from the sizes
+		/// and offsets the loader reports on the running build.
 		bool BaseCoreLayoutPinned()
 		{
 			return GridHandleLayoutPinned(Rows::GridEntityHandleSize.resolvedSize, Rows::GridEntityHandle.offset,
@@ -215,9 +227,12 @@ namespace GoToItemSources
 			                              Rows::GridEntityData.resolvedSize);
 		}
 
-		// Frees memory the game's allocator handed out (a query's array, a name's
-		// text), through the loader's bridge, never the CRT. False when the
-		// allocator is not available; the block is then left, once logged.
+		/// Frees memory the game's allocator handed out (a query's array, a name's
+		/// text), through the loader's bridge, never the CRT.
+		///
+		/// @param block may be null, which does nothing.
+		/// @return false when the allocator is not available; the block is then left,
+		/// once logged.
 		bool FreeEngineBlock(void* block)
 		{
 			if (!block) return true;
@@ -233,12 +248,14 @@ namespace GoToItemSources
 			return false;
 		}
 
-		// Releases one strong reference on a returned FCrGridEntityHandle's
-		// TSharedPtr controller, as the epilogue of the game's own callers of
-		// GetBaseCoresRangedBuilding does: vtable[0] destroys the object, vtable[1]
-		// the controller. The array holds the sole owning reference per element.
-		// Only called once BaseCoreLayoutPinned holds. What does not read as a live
-		// controller is left alone: one leaked reference, not a corrupted object.
+		/// Releases one strong reference on a returned FCrGridEntityHandle's
+		/// TSharedPtr controller, as the epilogue of the game's own callers of
+		/// GetBaseCoresRangedBuilding does: vtable[0] destroys the object, vtable[1]
+		/// the controller. The array holds the sole owning reference per element.
+		/// What does not read as a live controller is left alone: one leaked
+		/// reference, not a corrupted object.
+		///
+		/// @pre BaseCoreLayoutPinned returned true.
 		void ReleaseGridHandleRef(void* refController)
 		{
 			if (!refController || !LooksLikeValidPointer(refController)) return;
@@ -258,14 +275,18 @@ namespace GoToItemSources
 			}
 		}
 
+		/// @return true when both functions needed to read a base name were found.
 		bool CanReadNames()
 		{
 			return g_replicationHelperCtor && g_getCustomName;
 		}
 
-		// A base core's player-assigned name from its entity handle, through the
-		// game's custom-name subsystem: no actor involved. Empty when the player gave
-		// it none. False when the name could not be read at all.
+		/// Reads a base core's player-assigned name from its entity handle, through the
+		/// game's custom-name subsystem: no actor involved.
+		///
+		/// @param[out] out the name, empty when the player gave it none.
+		/// @return false when the name could not be read at all.
+		/// @pre Game thread.
 		bool ReadBaseName(SDK::UWorld* world, MassEntityHandle handle, std::string& out)
 		{
 			out.clear();
@@ -292,9 +313,12 @@ namespace GoToItemSources
 			return true;
 		}
 
-		// The game's containment query: which base cores' areas hold the building.
-		// Each base core found is stored with its location and name while its
-		// handle is known to be fresh. Returns their keys.
+		/// Runs the game's containment query: which base cores' areas hold the building.
+		/// Each base core found is stored with its location and name while its handle
+		/// is known to be fresh. Takes g_mutex.
+		///
+		/// @return the keys of the base cores whose location could be read.
+		/// @pre Game thread, BaseCoreLayoutPinned and g_getBaseCores set.
 		std::vector<uint64_t> QueryBaseCores(SDK::UWorld* world, MassEntityHandle building)
 		{
 			std::vector<uint64_t> keys;
@@ -341,6 +365,12 @@ namespace GoToItemSources
 			return keys;
 		}
 
+		/// The base cores around a building, from the cache while the entry is fresh,
+		/// else from a new query. An empty answer is kept for a shorter time.
+		///
+		/// @return their keys; empty when there are none, the query function is missing
+		/// or the layout differs on this build (logged once).
+		/// @pre Game thread.
 		std::vector<uint64_t> BasesForBuilding(SDK::UWorld* world, MassEntityHandle building)
 		{
 			if (!g_getBaseCores) return {};
@@ -373,8 +403,11 @@ namespace GoToItemSources
 
 		// --- Craft completion -----------------------------------------------
 
-		// The crafter finished a craft: it now makes the item, and the base cores around
-		// it only name it.
+		/// The crafter finished a craft: it now makes the item, and the base cores
+		/// around it only name it. Records nothing when the recipe, output, location or
+		/// a base core is missing.
+		///
+		/// @pre Game thread. The fragment is only good for this tick.
 		void OnCraftComplete(const SDK::FCrCraftingFragment* fragment, SDK::UWorld* world, MassEntityHandle crafter)
 		{
 			SDK::UCrItemRecipeData* currentRecipe =
@@ -402,6 +435,10 @@ namespace GoToItemSources
 			                  recipe->GetFullName(), bases);
 		}
 
+		/// The hook on UMassSignalSubsystem::SignalEntity. Calls the game first, then
+		/// queues the crafter when the signal is a finished craft.
+		///
+		/// @note May run on any thread, so it reads and calls no game object.
 		void __fastcall HookedSignalEntity(SDK::UMassSignalSubsystem* self, SDK::FName signalName, MassEntityHandle entity)
 		{
 			if (g_originalSignalEntity) g_originalSignalEntity(self, signalName, entity);
@@ -427,9 +464,13 @@ namespace GoToItemSources
 			g_craftQueue.Push(entity.Index, entity.SerialNumber, reinterpret_cast<uintptr_t>(PluginMap::MassSignalWorldOf(self)));
 		}
 
-		// Reads the crafts the hook queued, on the game thread. The crafter is looked
-		// up again by its handle, since only a handle outlives the signal: a handle
-		// from another world, or whose entity is gone, is skipped.
+		/// Reads up to kCraftsPerTick of the crafts the hook queued. The crafter is
+		/// looked up again by its handle, since only a handle outlives the signal: a
+		/// handle from another world, or whose entity is gone, is skipped. On a client
+		/// the queue is just cleared.
+		///
+		/// @param world this tick's world.
+		/// @pre Game thread.
 		void DrainCrafts(SDK::UWorld* world)
 		{
 			if (g_role.load(std::memory_order_relaxed) == RoleClient)
@@ -484,6 +525,8 @@ namespace GoToItemSources
 		size_t                g_standingOutputMachines = 0; // this pass: of those, machines whose output was read
 		std::set<std::string> g_standingItems;              // this pass: the items they make or hold
 
+		/// Drops any standing pass in progress and makes the next one start at once.
+		/// The stored sources stay.
 		void ResetStanding()
 		{
 			g_standingPending.clear();
@@ -496,11 +539,15 @@ namespace GoToItemSources
 			g_standingItems.clear();
 		}
 
-		// The crafters of the world: every entity with a crafting tag and a transform.
-		// A machine swaps the processor tag for the idle one when it has nothing to do,
-		// so both are asked and the handles joined. With withInventory the query also
-		// requires an inventory fragment, so it lists only the entities that have one:
-		// the ones whose output can be read.
+		/// Lists the crafters of the world: every entity with a crafting tag and a
+		/// transform. A machine swaps the processor tag for the idle one when it has
+		/// nothing to do, so both are asked and the handles joined.
+		///
+		/// @param withInventory also require an inventory fragment, so it lists only
+		/// the entities whose output can be read.
+		/// @param[out] out packed handles, sorted, without repeats.
+		/// @return false when neither crafting tag is found (logged once).
+		/// @pre Game thread.
 		bool QueryCrafters(SDK::UWorld* world, bool withInventory, std::vector<uint64_t>& out)
 		{
 			static SDK::UScriptStruct* s_processorTag = nullptr;
@@ -531,10 +578,15 @@ namespace GoToItemSources
 			return true;
 		}
 
-		// What one crafter makes (its current recipe, else its selected one) and what its
-		// output container holds, as item keys. The inventory fragment is read only when
-		// readOutput is set, for a handle the inventory query returned, which has it.
-		// False when the crafting fragment could not be read.
+		/// Reads what one crafter makes (its current recipe, else its selected one) and
+		/// what its output container holds, as item keys.
+		///
+		/// @param readOutput read the inventory fragment; set only for a handle the
+		/// inventory query returned, which has it.
+		/// @param[out] itemKeys appended to; may repeat a key.
+		/// @param[out] recipeId the recipe's full name, set only when it has an output.
+		/// @return false when the crafting fragment could not be read.
+		/// @pre Game thread, with a valid entity and the fragment functions found.
 		bool ReadStandingItems(void* entityManager, MassEntityHandle crafter, bool readOutput, std::vector<std::string>& itemKeys,
 		                       std::string& recipeId)
 		{
@@ -582,6 +634,8 @@ namespace GoToItemSources
 			return true;
 		}
 
+		/// Closes a pass and logs its counts, at INFO for the first pass of the session
+		/// that found a machine.
 		void FinishStandingPass()
 		{
 			g_standingOpen = false;
@@ -598,10 +652,15 @@ namespace GoToItemSources
 				          g_standingOutputMachines, g_standingItems.size());
 		}
 
-		// Game thread, from Tick. A pass lists the crafters, then reads kStandingPerTick
-		// of them each tick; the next pass starts kStandingIntervalSeconds after the last
-		// one finished reading (the read time plus the interval). Each machine's list replaces its last one, so an item it no longer
-		// makes or holds drops out; a demolished machine drops through Sweep.
+		/// Runs the standing pass. A pass lists the crafters, then reads
+		/// kStandingPerTick of them each tick; the next pass starts
+		/// kStandingIntervalSeconds after the last one finished reading. Each machine's
+		/// list replaces its last one, so an item it no longer makes or holds drops
+		/// out; a demolished machine drops through Sweep. When the group goes off the
+		/// standing lists are cleared.
+		///
+		/// @param deltaSeconds time since the last tick.
+		/// @pre Game thread.
 		void SeedStanding(SDK::UWorld* world, float deltaSeconds)
 		{
 			const bool on = g_role.load(std::memory_order_relaxed) == RoleLocal && GoToItemFields::Standing.On() && g_isEntityValid &&
@@ -679,9 +738,12 @@ namespace GoToItemSources
 
 		// --- Session role and sweep -----------------------------------------
 
-		// The net mode only resolves once an actor exists, so it is asked again
-		// until it answers. Crafts seen before it did are thrown away if it turns
-		// out to be a client: they would sit under the server's list.
+		/// Finds out whether this process is a client. The net mode only resolves once
+		/// an actor exists, so it is asked again until it answers. Crafts seen before it
+		/// did are thrown away if it turns out to be a client: they would sit under the
+		/// server's list.
+		///
+		/// @pre Game thread.
 		void ResolveRole()
 		{
 			if (g_role.load(std::memory_order_relaxed) != RoleUnresolved) return;
@@ -702,11 +764,13 @@ namespace GoToItemSources
 				g_role.store(RoleLocal, std::memory_order_relaxed);
 		}
 
-		// Drops the machines and base cores whose entity is gone (one validity check
-		// each), and reads the names of the remaining base cores again, once per base
-		// however many machines it holds, so a rename shows without waiting for a
-		// craft. Only the process that resolved the handles itself may do this: a
-		// client's keys belong to the server's Mass world.
+		/// Drops the machines and base cores whose entity is gone (one validity check
+		/// each), and reads the names of the remaining base cores again, once per base
+		/// however many machines it holds, so a rename shows without waiting for a
+		/// craft. Does nothing on a client, whose keys belong to the server's Mass
+		/// world.
+		///
+		/// @pre Game thread.
 		void Sweep(SDK::UWorld* world)
 		{
 			if (!world || !g_isEntityValid || g_role.load(std::memory_order_relaxed) == RoleClient) return;
@@ -757,9 +821,12 @@ namespace GoToItemSources
 
 		namespace RecvRows = GoToItemFields::ReceiverRows;
 
-		// The entity a replication helper names. Its persistent id's cached handle is
-		// usually empty, so the id is turned into a handle by the game's own lookup,
-		// on a copy so the game's data stays as it was. False when there is none.
+		/// Finds the entity a replication helper names. Its persistent id's cached
+		/// handle is usually empty, so the id is turned into a handle by the game's own
+		/// lookup, on a copy so the game's data stays as it was.
+		///
+		/// @return false when there is none; out is then unchanged.
+		/// @pre Game thread.
 		bool HelperEntityOf(SDK::UWorld* world, const uint8_t* helper, MassEntityHandle& out)
 		{
 			const int32_t  offset = RecvRows::HelperEntity.offset;
@@ -777,8 +844,9 @@ namespace GoToItemSources
 			return true;
 		}
 
-		// Whether two replication helpers name the same building: the same net id or
-		// the same persistent id, as the game's own package lookups compare them.
+		/// @return true when two replication helpers name the same building: the same
+		/// net id or the same persistent id, as the game's own package lookups compare
+		/// them.
 		bool SameHelper(const uint8_t* a, const uint8_t* b)
 		{
 			constexpr uint32_t kDword       = sizeof(uint32_t);
@@ -800,8 +868,11 @@ namespace GoToItemSources
 			return (netA != 0 && netA == netB) || (entityA != 0xFFFFFFFFu && entityA == entityB);
 		}
 
-		// The item a receiver is set to receive when its own entry names none: the
-		// one on the connection that delivers to it.
+		/// The item a receiver is set to receive when its own entry names none: the one
+		/// on the connection that delivers to it.
+		///
+		/// @return null when there is none. Do not keep the pointer past this tick.
+		/// @pre Game thread.
 		SDK::UCrItemDataBase* ConnectionItemOf(const SDK::TArray<SDK::FCrPackageTransportConnectionData>* connections,
 		                                       const uint8_t*                                             receiverHelper)
 		{
@@ -817,9 +888,11 @@ namespace GoToItemSources
 			return nullptr;
 		}
 
-		// The loader reports a struct's raw size, so a stride is used only when it is a
-		// multiple of 8 and reaches the end of the last member read, taken from the
-		// members' resolved offsets and sizes on this build.
+		/// The loader reports a struct's raw size, so a stride is used only when it is a
+		/// multiple of 8 and reaches the end of the last member read, taken from the
+		/// members' resolved offsets and sizes on this build.
+		///
+		/// @return true when both the entry and connection strides pass.
 		bool ReceiverStridesOk()
 		{
 			auto end = [](const PluginFieldSpec& member)
@@ -831,10 +904,12 @@ namespace GoToItemSources
 			return ok(RecvRows::EntrySize.resolvedSize, entryReach) && ok(RecvRows::ConnectionSize.resolvedSize, connectionReach);
 		}
 
-		// Reads every Cargo Receiver the game's package list holds (bIsSender off),
-		// with the item it is set to receive. Reads what the game replicates, no
-		// actor, so a receiver far from the player counts; nothing is kept but the
-		// handles. Leaves the list empty when any part of the data is not there.
+		/// Reads every Cargo Receiver the game's package list holds (bIsSender off),
+		/// with the item it is set to receive. Reads what the game replicates, no actor,
+		/// so a receiver far from the player counts; nothing is kept but the handles.
+		///
+		/// @param[out] notes appended to; left empty when the list cannot be read.
+		/// @pre Game thread.
 		void ReadReceivers(SDK::UWorld* world, std::vector<SourceStore::ReceiverNote>& notes)
 		{
 			// A garbage count would loop on junk; no world holds this many receivers.
@@ -878,9 +953,11 @@ namespace GoToItemSources
 			}
 		}
 
-		// Replaces the stored receivers with what the game lists now, so a removed
-		// receiver drops out, and so do all of them when the data goes away or the
-		// group is switched off.
+		/// Replaces the stored receivers with what the game lists now, so a removed
+		/// receiver drops out, and so do all of them when the data goes away or the
+		/// group is switched off. Does nothing unless this process is local.
+		///
+		/// @pre Game thread.
 		void RefreshReceivers(SDK::UWorld* world)
 		{
 			if (g_role.load(std::memory_order_relaxed) != RoleLocal) return;

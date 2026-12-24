@@ -1,3 +1,8 @@
+/// @file
+/// Reads and writes the settings declared in gotoitem_config.h. It remembers what was last written so
+/// a save touches only the values that changed, and applies the visible settings to the state and the
+/// screen locators, at start and when the settings page changes one.
+
 #include "gotoitem_config.h"
 #include "gotoitem_fields.h"
 #include "gotoitem_pins.h"
@@ -31,11 +36,15 @@ namespace GoToItemConfig
 	// Window.AutoHeight, set at start and by the settings page, read by the window each frame.
 	static std::atomic<bool> s_autoHeight{ true };
 
+	/// @return True for "true" or "yes" in any case, or "1".
 	static bool ParseBool(const char* text)
 	{
 		return _stricmp(text, "true") == 0 || _stricmp(text, "yes") == 0 || strcmp(text, "1") == 0;
 	}
 
+	/// Writes one Tracked value unless it is the one already written.
+	///
+	/// @pre Initialize() has run with a handle.
 	static void WriteIfChanged(Written& last, const char* name, const std::string& value)
 	{
 		if (last.known && last.value == value) return;
@@ -44,13 +53,17 @@ namespace GoToItemConfig
 		last.value = value;
 	}
 
-	// Item keys are game asset names; one holding a separator could not be read back.
+	/// Item keys are game asset names; one holding a separator could not be read back.
+	///
+	/// @return True when `key` is not empty and holds neither '=' nor ';'.
 	static bool Storable(const std::string& key)
 	{
 		return !key.empty() && key.find_first_of("=;") == std::string::npos;
 	}
 
-	// The visible settings, read from the config (a few lookups, never per frame).
+	/// Applies the visible settings from the config: fog hiding to `state`, the locator size and the
+	/// window's auto height. A few lookups, so never call it per frame. Nothing happens before
+	/// Initialize().
 	static void ApplySettings(GoToItemState::State& state)
 	{
 		if (!s_self) return;
@@ -60,7 +73,8 @@ namespace GoToItemConfig
 		s_autoHeight = s_self->config->ReadBool(s_self, "Window", "AutoHeight", true);
 	}
 
-	// The settings page changed a value: take it from the callback's text, not the file.
+	/// The loader's callback for a settings page change. It takes the value from the callback's text, not
+	/// the file, and ignores sections and keys it does not apply live.
 	static void OnConfigChanged(const char* section, const char* key, const char* newValue)
 	{
 		if (!section || !key || !newValue) return;
@@ -80,27 +94,32 @@ namespace GoToItemConfig
 		}
 	}
 
+	/// Registers OnConfigChanged() with the loader, where the loader has UI hooks.
 	void RegisterLive(IPluginSelf* self)
 	{
 		if (self && self->hooks && self->hooks->UI) self->hooks->UI->RegisterOnConfigChanged(self, &OnConfigChanged);
 	}
 
+	/// Unregisters OnConfigChanged(), where the loader has UI hooks.
 	void UnregisterLive(IPluginSelf* self)
 	{
 		if (self && self->hooks && self->hooks->UI) self->hooks->UI->UnregisterOnConfigChanged(self, &OnConfigChanged);
 	}
 
+	/// Stores the handle and registers the schema.
 	void Initialize(IPluginSelf* self)
 	{
 		s_self = self;
 		if (s_self) s_self->config->InitializeFromSchema(s_self, &SCHEMA);
 	}
 
+	/// Reads General.Enabled; true when there is no handle yet.
 	bool IsEnabled()
 	{
 		return s_self ? s_self->config->ReadBool(s_self, "General", "Enabled", true) : true;
 	}
 
+	/// Reads Menu.WindowKey, falling back to "Shift+T".
 	void GetWindowKey(char* out, int size)
 	{
 		if (!out || size <= 0) return;
@@ -109,6 +128,8 @@ namespace GoToItemConfig
 			snprintf(out, static_cast<size_t>(size), "Shift+T");
 	}
 
+	/// Reads Window.Width and remembers it, so saving the same value writes nothing. A negative value
+	/// comes back as 0.
 	int GetWindowWidth()
 	{
 		if (!s_self) return 0;
@@ -117,6 +138,7 @@ namespace GoToItemConfig
 		return width > 0 ? width : 0;
 	}
 
+	/// Writes Window.Width when it differs from the value last read or written.
 	void SaveWindowWidth(int width)
 	{
 		if (!s_self || width < 0 || width == s_widthWritten) return;
@@ -124,16 +146,20 @@ namespace GoToItemConfig
 		s_widthWritten = width;
 	}
 
+	/// Returns the cached Window.AutoHeight.
 	bool GetAutoHeight()
 	{
 		return s_autoHeight;
 	}
 
+	/// Refreshes the cached Window.AutoHeight from the config.
 	void RefreshAutoHeight()
 	{
 		if (s_self) s_autoHeight = s_self->config->ReadBool(s_self, "Window", "AutoHeight", true);
 	}
 
+	/// Reads Window.Height and remembers it, so saving the same value writes nothing. A negative value
+	/// comes back as 0.
 	int GetWindowHeight()
 	{
 		if (!s_self) return 0;
@@ -142,6 +168,7 @@ namespace GoToItemConfig
 		return height > 0 ? height : 0;
 	}
 
+	/// Writes Window.Height when it differs from the value last read or written.
 	void SaveWindowHeight(int height)
 	{
 		if (!s_self || height < 0 || height == s_heightWritten) return;
@@ -149,6 +176,8 @@ namespace GoToItemConfig
 		s_heightWritten = height;
 	}
 
+	/// Submits the saved items, then the MAP and ORE targets, then (after the visible settings) the
+	/// colour overrides. It reads into static buffers, so two calls must not overlap.
 	void Load(GoToItemState::State& state)
 	{
 		if (!s_self) return;
@@ -238,6 +267,8 @@ namespace GoToItemConfig
 		}
 	}
 
+	/// Builds the three Tracked strings and writes the ones that changed. Items are capped at 16000
+	/// characters and overrides at 8000; an entry that would pass the cap is left out.
 	void Save(const GoToItemState::PersistData& data)
 	{
 		// Nothing is written while GoToItem is off, and only values that changed are.

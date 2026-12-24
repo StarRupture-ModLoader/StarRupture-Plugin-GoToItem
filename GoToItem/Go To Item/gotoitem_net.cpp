@@ -1,3 +1,8 @@
+/// @file
+/// The multiplayer feed on the loader's network channel. Resolves whether this process is a client or a server, then on the
+/// server answers requests with item sources from GoToItemSources, and on the client asks for them and hands the answers
+/// back. The wire format and the decisions are in gotoitem_net_packets.h.
+
 #include "gotoitem_net.h"
 #include "gotoitem_fields.h"
 #include "gotoitem_net_packets.h"
@@ -47,7 +52,8 @@ namespace GoToItemNet
 		std::atomic<bool> g_loggedRequest{ false };
 		std::atomic<bool> g_loggedSend{ false };
 		std::atomic<bool> g_loggedAnswer{ false };
-		void              ResetLoggedOnce()
+		/// Lets the once-per-session INFO lines be logged again.
+		void ResetLoggedOnce()
 		{
 			g_loggedRequest.store(false, std::memory_order_relaxed);
 			g_loggedSend.store(false, std::memory_order_relaxed);
@@ -66,6 +72,9 @@ namespace GoToItemNet
 		float      g_checkTimer  = 0.0f;
 		float      g_resendTimer = 0.0f;
 
+		/// Server: takes a client's request and stores it for the next tick to answer. A request in another schema version
+		/// is logged and ignored.
+		/// @param sender The client's player controller, kept only as a key.
 		void OnRequest(void* sender, const GtiRequestPacket& packet)
 		{
 			uint32_t                 requestId = 0;
@@ -82,15 +91,18 @@ namespace GoToItemNet
 			g_feed.SetRequest(sender, requestId, keys, picks);
 		}
 
+		/// Server: drops the request of a player who is leaving.
 		void OnPlayerLeft(void* exitingController)
 		{
 			std::lock_guard<std::mutex> lock(g_feedMutex);
 			g_feed.RemovePlayer(exitingController);
 		}
 
-		// Every player controller the game has right now, with where its pawn is.
-		// Fetched on the tick that sends, so a controller that is gone is never
-		// written to, whether or not the player-left hook ran.
+		/// Lists every player controller the game has right now, with where its pawn is. Fetched on the tick that sends, so
+		/// a controller that is gone is never written to, whether or not the player-left hook ran. The pointers must not be
+		/// kept past that tick.
+		/// @return False when there is no world to ask.
+		/// @note Game thread only.
 		bool ListLivePlayers(std::vector<ServerFeed::LivePlayer>& out)
 		{
 			SDK::UWorld* world = PluginSdkRuntime::GetWorld();
@@ -115,6 +127,9 @@ namespace GoToItemNet
 			return true;
 		}
 
+		/// Server: when a request is waiting or a check or resend is due, collects what to send and sends it. The feed lock
+		/// is released before the packets go out.
+		/// @note Game thread only.
 		void TickServer(float deltaSeconds)
 		{
 			IPluginSelf*  self  = GetSelf();
@@ -165,6 +180,8 @@ namespace GoToItemNet
 		float                                     g_rotateTimer  = 0.0f;
 		size_t                                    g_pickTurn     = 0; // game thread: which pick of each item the request names
 
+		/// Client: takes one packet of a server answer. Any packet proves the server has the plugin; one for an older
+		/// request or another schema is then ignored. A completed list replaces that item's remote sources.
 		void OnSources(const GtiSourcesPacket& packet)
 		{
 			if (g_role.load(std::memory_order_relaxed) != RoleClient) return;
@@ -188,9 +205,11 @@ namespace GoToItemNet
 			if (!key.empty()) GoToItemSources::SetRemoteSources(key, list);
 		}
 
-		// Tells the server which items this player tracks (one window of them when there
-		// are more than a request holds); forgets what the server told us about items
-		// no longer tracked at all, `tracked` being every item key.
+		/// Client: asks the server for the sources of one window of the tracked items, and forgets what the server said
+		/// about items no longer tracked.
+		/// @param tracked Every tracked item key.
+		/// @param keys The keys this request names; empty stops the server's feed.
+		/// @param picks Picked source per key.
 		void SendRequest(const std::vector<std::string>& tracked, const std::vector<std::string>& keys, const std::vector<uint64_t>& picks)
 		{
 			IPluginSelf*  self  = GetSelf();
@@ -228,6 +247,8 @@ namespace GoToItemNet
 			LOG_DEBUG("Net: asked the server for the sources of %zu item(s)", keys.size());
 		}
 
+		/// Client: runs the silence watch, rotates the key window and picks, and sends a request when one is due.
+		/// @note Game thread only.
 		void TickClient(float deltaSeconds)
 		{
 			IPluginHooks* hooks = GetHooks();
@@ -298,6 +319,7 @@ namespace GoToItemNet
 
 		// ---- Role -------------------------------------------------------------
 
+		/// Clears the server's player requests and everything a client has sent and received. Leaves the role alone.
 		void ForgetSession()
 		{
 			{
@@ -321,6 +343,7 @@ namespace GoToItemNet
 			ResetLoggedOnce();
 		}
 
+		/// Removes the player-left hook if it was registered.
 		void UnregisterPlayerLeft()
 		{
 			IPluginHooks* hooks = GetHooks();
@@ -328,8 +351,10 @@ namespace GoToItemNet
 			g_playerLeftRegistered = false;
 		}
 
-		// Whether this process is a client, a server or alone; asked again until the
-		// game knows, and while alone in case it starts hosting.
+		/// Finds out whether this process is a client, a server or alone; asks again until the game knows, and every few
+		/// seconds while alone in case it starts hosting. A client or server answer is kept until the next session load or
+		/// resync.
+		/// @note Game thread only.
 		void ResolveRole(float deltaSeconds)
 		{
 			const int role = g_role.load(std::memory_order_relaxed);

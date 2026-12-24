@@ -1,3 +1,8 @@
+/// @file
+/// Draws the search window declared in gotoitem_window_view.h: the filter box with its result list, the tracked list with its location
+/// pickers, the Untrack all popup and the width grip. Everything here draws through IModLoaderImGui on the render callback and reads
+/// only the Model and State it is given.
+
 #include "gotoitem_window_view.h"
 #include "gotoitem_browse_match.h"
 #include "gotoitem_names.h"
@@ -17,8 +22,9 @@ namespace GoToItemWindowView
 		constexpr const char* kUntrackAllPopup            = "Untrack all?##GoToItem";
 		constexpr int         kWindowFlagAlwaysAutoResize = 1 << 6;
 
-		// The confirm popup of the Untrack all button. Yes only raises
-		// state.untrackAll; the window untracks the rows the way a single untick does.
+		/// The confirm popup of the Untrack all button. Yes only sets state.untrackAll; the window then untracks the rows the way a
+		/// single untick does. Closes itself when there is nothing to untrack or the window was closed while it was up.
+		/// @param count The number shown in the question.
 		void DrawUntrackAllPopup(IModLoaderImGui* imgui, unsigned count, State& state)
 		{
 			if (!imgui->BeginPopupModal(kUntrackAllPopup, nullptr, kWindowFlagAlwaysAutoResize))
@@ -48,6 +54,8 @@ namespace GoToItemWindowView
 			imgui->EndPopup();
 		}
 
+		/// The heading and the table of tracked targets: untick box, colour, icon and name, and the location line with its picker. Only
+		/// one picker is open at a time (state.pickerKey).
 		void DrawTracked(IModLoaderImGui* imgui, IPluginHooks* hooks, const Model& model, State& state, Action& action)
 		{
 			DrawTrackingHeading(imgui, model, state);
@@ -135,7 +143,7 @@ namespace GoToItemWindowView
 			imgui->EndTable();
 		}
 
-		// What the list callbacks need; passed through PluginSearchList::Draw.
+		/// What the list callbacks need; passed through GoToItemSearchList::Draw.
 		struct ListContext
 		{
 			IModLoaderImGui* imgui      = nullptr;
@@ -147,6 +155,10 @@ namespace GoToItemWindowView
 			bool             childBegun = false; // CountRows called BeginChild: EndChild is owed
 		};
 
+		/// The list's count callback: updates the matches, shows the status or loading line, and opens the scrolling region for the
+		/// rows. When it does, childBegun is set and the caller owes an EndChild.
+		/// @param p The ListContext.
+		/// @return The number of rows to draw; 0 while the list is empty.
 		int CountRows(void* p, const char* filter)
 		{
 			ListContext& c = *static_cast<ListContext*>(p);
@@ -173,7 +185,9 @@ namespace GoToItemWindowView
 			return count;
 		}
 
-		// One row: the shared result row on the list's selectable.
+		/// The list's row callback: draws one match with the shared result row.
+		/// @param row Index into state.matches.
+		/// @param p The ListContext.
 		void DrawRow(IModLoaderImGui* imgui, int row, void* p)
 		{
 			ListContext&     c = *static_cast<ListContext*>(p);
@@ -191,6 +205,8 @@ namespace GoToItemWindowView
 			GoToItemRows::DrawResultRow(imgui, c.hooks, r.key.c_str(), shown, c.rowHeight, c.model->capMessage.c_str(), *c.action);
 		}
 
+		/// The filter box and its results. A click on a row, or Enter on the highlighted one, asks for the same track or untrack as the
+		/// row's checkbox.
 		void DrawSearch(IModLoaderImGui* imgui, IPluginHooks* hooks, const Model& model, State& state, Action& action)
 		{
 			ListContext c;

@@ -1,29 +1,43 @@
+/// @file
+/// The plugin's side of plugin_go_to_item.h. It serves the function table other mods get through
+/// GoToItem_GetApi, and lets the plugin open and close that table. The table's contract, including
+/// every result code, is in plugin_go_to_item.h.
+/// Every entry may be entered from any thread and goes through GoToItemState: changes queue for the
+/// game tick, and readers use the latest snapshot.
+
 #pragma once
 
 #include "plugin_go_to_item.h"
 
-// The plugin's side of plugin_go_to_item.h: the function table other plugins get
-// through GoToItem_GetApi. Every function is callable from any thread and goes
-// through GoToItemState (commands queue for the game tick, readers use the
-// snapshot).
-
 namespace GoToItemApiImpl
 {
-	// The table is served only while the plugin is initialised and enabled, so a
-	// caller sees "not there" rather than a half-started plugin.
+	/// Opens or closes the table. While closed, GoToItem_GetApi returns null, calls that return a
+	/// result code give GOTO_NOT_READY, and count and value calls give 0 (ResultToString still works).
+	/// The table is open only while the plugin is initialised and enabled, so a caller sees
+	/// "not there" rather than a half-started plugin.
 	void SetActive(bool active);
 
-	// Tells the table whether GoToItem is on right now (GoToItemFields::AnyFeatureOn).
-	// While it answers false every call (version 1 and 2) that returns a result code
-	// gives GOTO_OFF and does nothing; the count and value calls give 0.
-	// Set once, before SetActive(true); null (the default) means on. The call comes
-	// from any thread, so the function reads only flags the loader keeps.
+	/// Sets the question "is Go to Item on right now?". While it answers false every call (version 1
+	/// to 3) that returns a result code gives GOTO_OFF and changes nothing; the count and value calls
+	/// give 0.
+	/// @param anyFeatureOn Set once, before SetActive(true). Null (the default) means on. It is called
+	/// from whichever thread makes the API call, so it must read only thread-safe flags.
 	void SetFeatureProbe(bool (*anyFeatureOn)());
 
-	// Shutdown: from now on every entry returns at once with a "not ready" answer,
-	// then waits up to waitMs for calls already inside to finish. Returns true when
-	// none is left.
+	/// Shuts the table: from now on every entry returns at once with a "not ready" answer. Then waits
+	/// for calls already inside to finish. For plugin shutdown.
+	/// @param waitMs The longest to wait, in milliseconds.
+	/// @return True when no call is left inside; false when the wait ran out.
 	bool Close(unsigned waitMs);
 }
 
+/// The exported entry other mods call (name GOTOITEM_EXPORT_NAME).
+/// @param wantedVersion The newest API version the caller knows, from 1.
+/// @return The one function table, or null when the version is 0 or newer than
+/// GOTOITEM_API_VERSION, or the table is closed (plugin not ready, disabled or shutting down). It
+/// stays non-null while Go to Item is only turned off by its features; the calls then answer
+/// GOTO_OFF.
+/// @note The code behind the table takes no lock on game objects and can be entered from any
+/// thread. Other mods should still call from the game thread and take the table again for each use,
+/// because a reload frees this DLL (see plugin_go_to_item.h).
 extern "C" __declspec(dllexport) const GoToItemApi* GoToItem_GetApi(uint32_t wantedVersion);

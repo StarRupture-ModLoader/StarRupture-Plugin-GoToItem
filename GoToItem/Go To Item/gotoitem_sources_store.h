@@ -1,9 +1,10 @@
 #pragma once
 
-// The cache behind GoToItemSources: which machines make which item, where each
-// machine is, and the base cores that name them. Plain data, no SDK or UObject
-// types, so the logic can be unit-tested outside the game. Not thread-safe: the
-// owner holds a lock around every call.
+/// @file
+/// The cache behind GoToItemSources: which machines make which item, where each
+/// machine is, and the base cores that name them. Plain data, no SDK or UObject
+/// types, so the logic can be unit-tested outside the game. Not thread-safe: the
+/// owner holds a lock around every call.
 
 #include "gotoitem_names.h"
 #include "gotoitem_state.h"
@@ -19,34 +20,38 @@
 
 namespace GoToItemSources
 {
-	// A Mass entity's key, packed as (SerialNumber << 32) | Index. A machine's key is
-	// what a source is told apart by; a base core's is the same value Production
-	// Viewer calls baseKey, so the two plugins agree on a base. 0 is never a real
-	// entity (index 0 is Mass's reserved invalid slot).
+	/// A Mass entity's key, packed as (SerialNumber << 32) | Index. A machine's key is
+	/// what a source is told apart by; a base core's is the same value Production
+	/// Viewer calls baseKey, so the two plugins agree on a base. 0 is never a real
+	/// entity (index 0 is Mass's reserved invalid slot).
 	inline uint64_t PackHandle(uint32_t index, uint32_t serialNumber)
 	{
 		return (static_cast<uint64_t>(serialNumber) << 32) | index;
 	}
 
+	/// @return the index half of a PackHandle key.
 	inline uint32_t HandleIndex(uint64_t key)
 	{
 		return static_cast<uint32_t>(key & 0xFFFFFFFFu);
 	}
+	/// @return the serial number half of a PackHandle key.
 	inline uint32_t HandleSerial(uint64_t key)
 	{
 		return static_cast<uint32_t>(key >> 32);
 	}
 
-	// One item with its sources: what the multiplayer layer sends, and what a list
-	// reads to find the nearest source of every item.
+	/// One item with its sources: what the multiplayer layer sends, and what a list
+	/// reads to find the nearest source of every item.
 	struct LocalItemSources
 	{
 		std::string                            itemKey;
 		std::vector<GoToItemState::SourceData> sources;
 	};
 
-	// Distance in metres from a point (world units, cm) to the nearest source;
-	// -1 when there is none.
+	/// Distance from a point to the nearest source.
+	///
+	/// @param x,y,z the point, in world units (cm).
+	/// @return metres, or -1 when there is no source.
 	inline float NearestMeters(const std::vector<GoToItemState::SourceData>& sources, double x, double y, double z)
 	{
 		double best = -1.0;
@@ -59,21 +64,21 @@ namespace GoToItemSources
 		return best < 0.0 ? -1.0f : static_cast<float>(best / 100.0);
 	}
 
-	// Whether the base core query's elements have the layout the shared-reference
-	// release below was written for: an FCrGridEntityHandle of 0x18 bytes, its
-	// entity handle (8 bytes) at 0x0 and its TSharedPtr (object and controller,
-	// 0x10 bytes) at 0x8. Builds 127004, 129402 and 130045 all do. Any other
-	// layout means the controller cannot be told from other memory, so the query
-	// is not made. The values come from the loader's map after Resolve.
+	/// Whether the base core query's elements have the layout the shared-reference
+	/// release was written for: an FCrGridEntityHandle of 0x18 bytes, its entity
+	/// handle (8 bytes) at 0x0 and its TSharedPtr (object and controller, 0x10
+	/// bytes) at 0x8. Builds 127004, 129402 and 130045 all do. Any other layout
+	/// means the controller cannot be told from other memory, so the query is not
+	/// made. The values come from the loader's map after Resolve.
 	inline bool GridHandleLayoutPinned(uint32_t elementSize, int32_t handleOffset, uint32_t handleSize, int32_t dataOffset,
 	                                   uint32_t dataSize)
 	{
 		return elementSize == 0x18 && handleOffset == 0x0 && handleSize == 0x8 && dataOffset == 0x8 && dataSize == 0x10;
 	}
 
-	// Tells a part that the whole plugin went off or came back on. Feed it the
-	// current state once per tick; it answers with the change, if any. A part
-	// starts as on, so only a return after being off asks for a resync.
+	/// Tells a part that the whole plugin went off or came back on. Feed it the
+	/// current state once per tick; it answers with the change, if any. A part
+	/// starts as on, so only a return after being off asks for a resync.
 	class OnOffEdge
 	{
 	public:
@@ -84,6 +89,7 @@ namespace GoToItemSources
 			TurnedOn
 		};
 
+		/// @return how the state differs from the last call, and remembers it.
 		Change Update(bool on)
 		{
 			if (on == m_on) return Change::None;
@@ -95,12 +101,15 @@ namespace GoToItemSources
 		bool m_on = true;
 	};
 
-	// When the plugin as a whole should resync after being off: once, on the first
-	// tick that is on and has a game world loaded. A return while no world is
-	// loaded waits for one, since there is nothing to resync before.
+	/// When the plugin as a whole should resync after being off: once, on the first
+	/// tick that is on and has a game world loaded. A return while no world is
+	/// loaded waits for one, since there is nothing to resync before.
 	class ResyncGate
 	{
 	public:
+		/// Feed it once per tick.
+		///
+		/// @return true once, on the tick the resync should run.
 		bool Update(bool on, bool inWorld)
 		{
 			if (m_edge.Update(on) == OnOffEdge::Change::TurnedOn) m_pending = true;
@@ -114,21 +123,21 @@ namespace GoToItemSources
 		bool      m_pending = false;
 	};
 
-	// What a machine is called in a list: its station name, then the base's name
-	// when the player gave the base one. Either part may be missing; the base's
-	// name alone stands in when the station is not known, and "Machine" when
-	// neither is, so a source is never left without a name.
+	/// What a machine is called in a list: its station name, then the base's name
+	/// when the player gave the base one. Either part may be missing; the base's
+	/// name alone stands in when the station is not known, and "Machine" when
+	/// neither is, so a source is never left without a name.
 	inline std::string MachineLabel(const std::string& station, const std::string& baseName)
 	{
 		if (station.empty()) return baseName.empty() ? std::string("Machine") : baseName;
 		return baseName.empty() ? station : station + ", " + baseName;
 	}
 
-	// What a Cargo Receiver is called in a list, in front of its base's name.
+	/// What a Cargo Receiver is called in a list, in front of its base's name.
 	inline const char* const kReceiverName = "Cargo Receiver";
 
-	// The next machines of a pass over the crafters: at most max of them from the
-	// front of the pending list, in order, removed from it.
+	/// The next machines of a pass over the crafters: at most max of them from the
+	/// front of the pending list, in order, removed from it.
 	inline std::vector<uint64_t> TakeSlice(std::vector<uint64_t>& pending, size_t max)
 	{
 		const size_t          count = (std::min)(max, pending.size());
@@ -137,34 +146,37 @@ namespace GoToItemSources
 		return slice;
 	}
 
-	// How a recipe's station is written, by recipe id; empty when not known (yet).
+	/// How a recipe's station is written, by recipe id; empty when not known (yet).
 	using StationLookup = std::string (*)(const std::string& recipeId);
 
+	/// The sources this process found, and the ones the server reported.
 	class SourceStore
 	{
 	public:
-		// The lookup is asked when a list is built, not when a craft is noted, so a
-		// craft that finished before the station text was ready still gets it.
+		/// The lookup is asked when a list is built, not when a craft is noted, so a
+		/// craft that finished before the station text was ready still gets it.
+		///
+		/// @param stationOf may be null, which leaves station names out.
 		explicit SourceStore(StationLookup stationOf = nullptr) : m_stationOf(stationOf) {}
 
-		// A base core: only what names its machines. An empty name means the player
-		// gave it none.
+		/// A base core: only what names its machines. An empty name means the player
+		/// gave it none.
 		struct Base
 		{
 			double      x = 0.0, y = 0.0, z = 0.0;
 			std::string name;
 		};
 
-		// A machine that finished a craft: its own place, and the base core that names
-		// it (0 when that core is gone).
+		/// A machine that finished a craft: its own place, and the base core that names
+		/// it (0 when that core is gone).
 		struct Machine
 		{
 			double   x = 0.0, y = 0.0, z = 0.0;
 			uint64_t baseKey = 0;
 		};
 
-		// A Cargo Receiver as the game's package list names it: the item it is set to
-		// receive, its place, and the base cores around it.
+		/// A Cargo Receiver as the game's package list names it: the item it is set to
+		/// receive, its place, and the base cores around it.
 		struct ReceiverNote
 		{
 			uint64_t              key = 0;
@@ -173,17 +185,19 @@ namespace GoToItemSources
 			std::vector<uint64_t> baseKeys;
 		};
 
-		// A Cargo Receiver kept as a source: its own place, and the base core that
-		// names it (0 when none is known).
+		/// A Cargo Receiver kept as a source: its own place, and the base core that
+		/// names it (0 when none is known).
 		struct Receiver
 		{
 			double   x = 0.0, y = 0.0, z = 0.0;
 			uint64_t baseKey = 0;
 		};
 
-		// A base core this process resolved, with where it is and what the player
-		// called it ("" when nothing). With nameKnown false the name could not be read:
-		// a base already known keeps the name it has.
+		/// Adds or updates a base core this process resolved, with where it is and what
+		/// the player called it ("" when nothing). A key of 0 is ignored.
+		///
+		/// @param nameKnown false when the name could not be read: a base already
+		/// known keeps the name it has.
 		void SetBase(uint64_t baseKey, double x, double y, double z, const std::string& name, bool nameKnown = true)
 		{
 			if (baseKey == 0) return;
@@ -194,10 +208,12 @@ namespace GoToItemSources
 			if (nameKnown) base.name = name;
 		}
 
-		// A craft of the item finished in the machine at (x, y, z), inside the given
-		// base cores. The nearest known one names it. The recipe id says what it
-		// crafted, and so what it is called. False, and nothing recorded, when no
-		// given base core is known.
+		/// A craft of the item finished in the machine at (x, y, z), inside the given
+		/// base cores. The nearest known one names it. The recipe id says what it
+		/// crafted, and so what it is called.
+		///
+		/// @return false, and nothing recorded, when the item key is empty, the
+		/// machine key is 0 or no given base core is known.
 		bool NoteCraft(const std::string& itemKey, uint64_t machineKey, double x, double y, double z, const std::string& recipeId,
 		               const std::vector<uint64_t>& baseKeys)
 		{
@@ -215,11 +231,11 @@ namespace GoToItemSources
 			return true;
 		}
 
-		// The Cargo Receivers the game lists right now, replacing the last list: each
-		// is a source of the item it is set to receive, so one that is no longer
-		// listed stops being one. A receiver with no item or no key is skipped. The
-		// nearest known base core of those given names it; with none known it is still
-		// a source, just without a base name.
+		/// Takes the Cargo Receivers the game lists right now, replacing the last list:
+		/// each is a source of the item it is set to receive, so one that is no longer
+		/// listed stops being one. A receiver with no item or no key is skipped. The
+		/// nearest known base core of those given names it; with none known it is still
+		/// a source, just without a base name.
 		void SetReceivers(const std::vector<ReceiverNote>& notes)
 		{
 			m_receivers.clear();
@@ -234,12 +250,14 @@ namespace GoToItemSources
 			}
 		}
 
-		// What a machine makes or holds right now, whether it is running, full or idle:
-		// the items its recipe makes and the items in its output. This replaces the
-		// machine's last list, so an item it no longer makes or holds drops out, and
-		// leaves the items it got from a finished craft alone. The recipe id names the
-		// machine's station. Like a craft, it needs a known base core among those given;
-		// false, and nothing changed, when there is none.
+		/// Records what a machine makes or holds right now, whether it is running, full
+		/// or idle: the items its recipe makes and the items in its output. This
+		/// replaces the machine's last list, so an item it no longer makes or holds
+		/// drops out, and leaves the items it got from a finished craft alone. Empty and
+		/// repeated item keys are skipped. The recipe id names the machine's station.
+		///
+		/// @return false, and nothing changed, when the machine key is 0 or, as for a
+		/// craft, no known base core is among those given.
 		bool SetStanding(uint64_t machineKey, double x, double y, double z, const std::string& recipeId,
 		                 const std::vector<std::string>& itemKeys, const std::vector<uint64_t>& baseKeys)
 		{
@@ -272,15 +290,15 @@ namespace GoToItemSources
 			return true;
 		}
 
-		// The machine makes and holds nothing now: its standing list goes, the items it
-		// got from a finished craft stay. Needs no base core.
+		/// The machine makes and holds nothing now: its standing list goes, the items it
+		/// got from a finished craft stay. Needs no base core.
 		void DropStanding(uint64_t machineKey)
 		{
 			RemoveStanding(machineKey);
 			if (!HasCraft(machineKey)) m_machines.erase(machineKey);
 		}
 
-		// Forgets every machine's standing list (the craft-learned items stay).
+		/// Forgets every machine's standing list (the craft-learned items stay).
 		void ClearStanding()
 		{
 			std::vector<uint64_t> keys;
@@ -293,7 +311,9 @@ namespace GoToItemSources
 			}
 		}
 
-		// The base core was renamed; false when the base is not known.
+		/// The base core was renamed.
+		///
+		/// @return false when the base is not known or already has that name.
 		bool Rename(uint64_t baseKey, const std::string& name)
 		{
 			auto it = m_bases.find(baseKey);
@@ -302,7 +322,8 @@ namespace GoToItemSources
 			return true;
 		}
 
-		// The base core is gone. Its machines stay sources, with no base name.
+		/// The base core is gone. Its machines and receivers stay sources, with no base
+		/// name.
 		void DropBase(uint64_t baseKey)
 		{
 			m_bases.erase(baseKey);
@@ -319,7 +340,7 @@ namespace GoToItemSources
 			}
 		}
 
-		// The machine is gone: it stops being a source of every item.
+		/// The machine is gone: it stops being a source of every item.
 		void DropMachine(uint64_t machineKey)
 		{
 			m_machines.erase(machineKey);
@@ -331,7 +352,7 @@ namespace GoToItemSources
 			}
 		}
 
-		// Every base core with its key, for the sweep to check.
+		/// @return the key of every base core, for the sweep to check.
 		std::vector<uint64_t> BaseKeys() const
 		{
 			std::vector<uint64_t> keys;
@@ -341,7 +362,7 @@ namespace GoToItemSources
 			return keys;
 		}
 
-		// Every machine with its key, for the sweep to check.
+		/// @return the key of every machine, for the sweep to check.
 		std::vector<uint64_t> MachineKeys() const
 		{
 			std::vector<uint64_t> keys;
@@ -351,8 +372,8 @@ namespace GoToItemSources
 			return keys;
 		}
 
-		// The sources the server reported for an item, replacing the last report.
-		// An empty list forgets them.
+		/// Stores the sources the server reported for an item, replacing the last
+		/// report, and marks them remote. An empty list forgets them.
 		void SetRemote(const std::string& itemKey, const std::vector<GoToItemState::SourceData>& sources)
 		{
 			if (sources.empty())
@@ -366,8 +387,10 @@ namespace GoToItemSources
 				source.remote = true;
 		}
 
-		// Local sources first, then the remote ones this process does not already
-		// know under the same key.
+		/// Gives the item's sources: local ones first, then the remote ones this
+		/// process does not already know under the same key.
+		///
+		/// @param[out] out replaced.
 		void CopySources(const std::string& itemKey, std::vector<GoToItemState::SourceData>& out) const
 		{
 			CopyLocalFor(itemKey, out);
@@ -384,10 +407,10 @@ namespace GoToItemSources
 			}
 		}
 
-		// True when CopySources would give at least one source, without building the
-		// list: a local machine that is still known, or any report from the server
-		// (one that repeats a local key adds nothing, but then the local machine
-		// counts).
+		/// @return true when CopySources would give at least one source, found without
+		/// building the list: a receiver, a local machine that is still known, or any
+		/// report from the server (one that repeats a local key adds nothing, but then
+		/// the local machine counts).
 		bool HasSource(const std::string& itemKey) const
 		{
 			auto remote = m_remote.find(itemKey);
@@ -404,7 +427,9 @@ namespace GoToItemSources
 			                   [&](const auto& entry) { return m_machines.find(entry.first) != m_machines.end(); });
 		}
 
-		// Every item this process found a source for itself, with those sources.
+		/// Gives every item this process found a source for itself, with those sources.
+		///
+		/// @param[out] out replaced, sorted by item key.
 		void CopyLocal(std::vector<LocalItemSources>& out) const
 		{
 			out.clear();
@@ -417,9 +442,11 @@ namespace GoToItemSources
 			}
 		}
 
-		// Every item with at least one known source, local or the server's, each list
-		// as CopySources gives it. One pass over the cache, for a list that wants the
-		// nearest source of every item.
+		/// Gives every item with at least one known source, local or the server's, each
+		/// list as CopySources gives it. One pass over the cache, for a list that wants
+		/// the nearest source of every item.
+		///
+		/// @param[out] out replaced: local items first, then the server-only ones.
 		void CopyAll(std::vector<LocalItemSources>& out) const
 		{
 			out.clear();
@@ -432,6 +459,7 @@ namespace GoToItemSources
 			}
 		}
 
+		/// Forgets everything, the server reports included.
 		void Clear()
 		{
 			m_bases.clear();
@@ -443,6 +471,7 @@ namespace GoToItemSources
 			m_remote.clear();
 		}
 
+		/// Forgets what this process found. The server reports stay.
 		void ClearLocal()
 		{
 			m_bases.clear();
@@ -454,14 +483,15 @@ namespace GoToItemSources
 		}
 
 	private:
-		// What a machine makes or holds now (see SetStanding): the recipe that names its
-		// station, and its items.
+		/// What a machine makes or holds now (see SetStanding): the recipe that names its
+		/// station, and its items.
 		struct Standing
 		{
 			std::string              recipeId;
 			std::vector<std::string> items;
 		};
 
+		/// Drops the machine's standing list, leaving its entry in m_machines.
 		void RemoveStanding(uint64_t machineKey)
 		{
 			auto entry = m_standing.find(machineKey);
@@ -476,14 +506,15 @@ namespace GoToItemSources
 			m_standing.erase(entry);
 		}
 
-		// Whether a finished craft made the machine a source of any item.
+		/// @return true when a finished craft made the machine a source of any item.
 		bool HasCraft(uint64_t machineKey) const
 		{
 			return std::any_of(m_itemMachines.begin(), m_itemMachines.end(),
 			                   [&](const auto& item) { return item.second.find(machineKey) != item.second.end(); });
 		}
 
-		// The nearest known base core of those given, 0 when none is known.
+		/// @return the nearest known base core of those given to (x, y, z), 0 when none
+		/// is known.
 		uint64_t NearestBase(const std::vector<uint64_t>& baseKeys, double x, double y, double z) const
 		{
 			uint64_t nearest        = 0;
@@ -503,7 +534,7 @@ namespace GoToItemSources
 			return nearest;
 		}
 
-		// Every item a machine or a receiver is a source of, sorted, once each.
+		/// @return every item a machine or a receiver is a source of, sorted, once each.
 		std::vector<std::string> LocalItemKeys() const
 		{
 			std::vector<std::string> keys;
@@ -518,12 +549,14 @@ namespace GoToItemSources
 			return keys;
 		}
 
+		/// @return the base's name, empty when it has none or is not known.
 		std::string BaseNameOf(uint64_t baseKey) const
 		{
 			auto base = m_bases.find(baseKey);
 			return base != m_bases.end() ? base->second.name : std::string();
 		}
 
+		/// Appends the item with its sources to out, unless it has none.
 		void AppendAllFor(const std::string& itemKey, std::vector<LocalItemSources>& out) const
 		{
 			LocalItemSources item;
@@ -532,6 +565,8 @@ namespace GoToItemSources
 			if (!item.sources.empty()) out.push_back(std::move(item));
 		}
 
+		/// Replaces out with the local sources of the item: crafting machines, then
+		/// machines holding it that are not already listed, then receivers.
 		void CopyLocalFor(const std::string& itemKey, std::vector<GoToItemState::SourceData>& out) const
 		{
 			out.clear();

@@ -1,3 +1,9 @@
+/// @file
+/// The plugin's entry points and its wiring. It declares the plugin to the loader, resolves patterns,
+/// starts and stops the parts, runs them on the engine tick, and connects the tracked state to the
+/// sources, catalog, map scan and places. The server build has no UI: it keeps the tracked set and
+/// the sources, and the clients draw.
+
 #include "plugin.h"
 #include "Helpers/plugin_helpers.h"
 #include "Go To Item/gotoitem_api.h"
@@ -26,6 +32,7 @@
 // Global plugin self pointer: stable for the plugin's lifetime, retained from OnPluginLoadHooks
 static IPluginSelf* g_self = nullptr;
 
+/// @return The handle kept from the loader, or null.
 IPluginSelf* GetSelf()
 {
 	return g_self;
@@ -62,8 +69,12 @@ static PluginInfo s_pluginInfo = { "GoToItem",         MODLOADER_BUILD_TAG,  "ms
 // is farther away than this the drone's own pose is used for the pins.
 static constexpr double kDroneCameraMaxCm = 3000.0;
 
-// Whether the player is piloting the building drone, and the drone's pose when
-// so; the pins use it when the camera is not following the drone.
+/// Records whether the player is piloting the building drone. When the camera is farther than
+/// kDroneCameraMaxCm from that drone, the drone's own pose replaces the camera's.
+///
+/// @param pc     The local player controller, not null.
+/// @param camera Already filled from the camera; updated in place.
+/// @pre Game thread.
 static void SamplePilot(SDK::APlayerController* pc, GoToItemState::Camera& camera)
 {
 	SDK::ACrCharacterPlayerBase* character = nullptr;
@@ -98,10 +109,14 @@ static void SamplePilot(SDK::APlayerController* pc, GoToItemState::Camera& camer
 }
 #endif
 
-// Where the player is looking from, sampled once per tick and shared by the
-// distances (state) and the screen pins. The view target is the pawn on foot
-// and the drone while piloting; the camera pose is read the way the loader's own
-// look-at code reads it, since the control rotation can differ in a vehicle.
+/// Where the player is looking from, sampled once per tick and shared by the distances (state) and
+/// the screen pins. The position is the view target's (the pawn on foot, the drone while piloting).
+/// The camera pose is read the way the loader's own look-at code reads it, since the control rotation
+/// can differ in a vehicle.
+///
+/// @return The sample. `valid` is false when there is no world or player controller. `fovDeg` is the
+///         horizontal field of view in degrees, 0 when the game gives none usable.
+/// @pre Game thread.
 static GoToItemState::Camera SampleCamera(SDK::UWorld* world)
 {
 	GoToItemState::Camera   camera;
@@ -137,8 +152,8 @@ static GoToItemState::Camera SampleCamera(SDK::UWorld* world)
 	return camera;
 }
 
-// The tracker asks by kind: items from the sources and the catalog, the map's
-// entries and ore from the map scan, places from the places list.
+/// The tracker's source lookup by kind: items from the sources, the map's entries and ore from the
+/// map scan, places from the places list. An unknown kind gives an empty list.
 static void ProvideSources(uint32_t kind, const std::string& key, std::vector<GoToItemState::SourceData>& out)
 {
 	switch (kind)
@@ -151,6 +166,7 @@ static void ProvideSources(uint32_t kind, const std::string& key, std::vector<Go
 	}
 }
 
+/// @return The shown name of a target, from the part that owns its kind; empty for an unknown kind.
 static std::string ProvideName(uint32_t kind, const std::string& key)
 {
 	switch (kind)
@@ -163,6 +179,7 @@ static std::string ProvideName(uint32_t kind, const std::string& key)
 	}
 }
 
+/// @return The image id of a target's icon, or 0 when it has none or the kind is unknown.
 static uint32_t ProvideIcon(uint32_t kind, const std::string& key)
 {
 	switch (kind)
@@ -179,13 +196,14 @@ static uint32_t ProvideIcon(uint32_t kind, const std::string& key)
 // Game thread only; set in OnTick before the state's tick that reads it.
 static GoToItemState::Camera g_camera;
 
-// "Hide locations in fog": the nearest distance in the list leaves out the
-// locations in fog, as the tracking does.
+/// Whether "hide locations in fog" applies now: the setting is on and the fog can be read. The
+/// nearest distance in the browse list then leaves out fogged locations, as the tracking does.
 static bool HidingFogged()
 {
 	return GoToItemState::Instance().HideFogged() && GoToItemFog::Readable();
 }
 
+/// Removes the sources whose position is in fog.
 static void DropFogged(std::vector<GoToItemState::SourceData>& sources)
 {
 	sources.erase(
@@ -193,9 +211,14 @@ static void DropFogged(std::vector<GoToItemState::SourceData>& sources)
 		sources.end());
 }
 
-// The rows of the search window. The state asks at most once a second and only
-// while the window is open, so every distance comes from one pass over the
-// sources and one over each map category, never one per row.
+/// Fills the rows of the search window: the catalog's items that have a shown name, then the map
+/// scan's categories. The state asks at most once a second and only while the window is open, so
+/// every distance comes from one pass over the sources and one over each map category, never one per
+/// row. A row keeps its default distance when the camera sample is not valid or, for an item, no
+/// source is known (a joined client only has the sources of the items it tracks).
+///
+/// @param out Cleared, then filled.
+/// @pre Game thread; g_camera holds this tick's sample.
 static void ProvideBrowseRows(std::vector<GoToItemState::BrowseRow>& out)
 {
 	out.clear();
@@ -254,6 +277,7 @@ static void ProvideBrowseRows(std::vector<GoToItemState::BrowseRow>& out)
 	}
 }
 
+/// @return True when `world` is not null and its name is the game's own world, not a menu.
 static bool InGameWorld(SDK::UWorld* world)
 {
 	return world && GoToItemMapScanLogic::IsGameWorldName(world->GetName());
@@ -282,6 +306,12 @@ constexpr float kWorldWaitSeconds = 10.0f;
 static void SubmitWorld(SDK::UWorld* world);
 static void SubmitUnknownWorld();
 
+/// One engine tick: finishes a pending world tag, runs the resync gate and the parts, samples the
+/// camera, ticks the state and saves what changed. While no feature group is on it only releases the
+/// map scan's changes once and lets the pins and map marks clear themselves.
+///
+/// @param deltaSeconds Seconds since the last tick.
+/// @pre Game thread.
 static void OnTick(float deltaSeconds)
 {
 	SDK::UWorld* world = PluginSdkRuntime::GetWorld();
@@ -375,12 +405,17 @@ static void OnTick(float deltaSeconds)
 static WidgetHandle     g_overlayWidget = nullptr;
 static PluginWidgetDesc g_overlayDesc   = {};
 
+/// Draws the screen pins and the map marks.
+///
+/// @note Render thread.
 static void RenderOverlay(IModLoaderImGui* imgui)
 {
 	GoToItemPins::Render(imgui);
 	GoToItemMapMarks::Render(imgui);
 }
 
+/// Registers the invisible full-time widget that calls RenderOverlay(). Nothing happens without UI
+/// hooks.
 static void RegisterOverlay(IPluginSelf* self)
 {
 	if (!self || !self->hooks || !self->hooks->UI) return;
@@ -406,6 +441,7 @@ static void RegisterOverlay(IPluginSelf* self)
 	if (g_overlayWidget) self->hooks->UI->SetWidgetVisible(g_overlayWidget, true);
 }
 
+/// Hides and unregisters the overlay widget, if one is registered.
 static void UnregisterOverlay(IPluginSelf* self)
 {
 	if (g_overlayWidget && self && self->hooks && self->hooks->UI)
@@ -421,6 +457,8 @@ static void UnregisterOverlay(IPluginSelf* self)
 // Session
 // ---------------------------------------------------------------------------
 
+/// @return Host for standalone, listen server or dedicated server, Client for a joined client, and
+///         Unresolved when the loader cannot say yet or at all.
 static GoToItemState::WorldRole CurrentWorldRole()
 {
 	IPluginHooks* hooks = GetHooks();
@@ -435,11 +473,12 @@ static GoToItemState::WorldRole CurrentWorldRole()
 	}
 }
 
-// Tells the state which world loaded, from the session name the game keeps on its
-// game instance. The tag is empty (world not known) when the row is missing or this
-// process is a client (its session name is its own, not the server's). While the net
-// mode is Unknown or the name is empty nothing is sent: the tick asks again, until
-// the 10 s give-up. Game thread only.
+/// Tells the state which world loaded, from the session name the game keeps on its game instance. The
+/// tag is empty (world not known) when the row is missing or this process is a client (its session
+/// name is its own, not the server's). While the net mode is Unknown or the name is empty nothing is
+/// sent: the tick asks again, until the 10 s give-up.
+///
+/// @pre Game thread.
 static void SubmitWorld(SDK::UWorld* world)
 {
 	std::string tag;
@@ -467,8 +506,8 @@ static void SubmitWorld(SDK::UWorld* world)
 	GoToItemState::Instance().Submit(setWorld);
 }
 
-// The wait ran out: the world stays unknown. The empty tag drops nothing, and clears
-// the tag of the world before so a target tracked now is not filed under it.
+/// The wait ran out: the world stays unknown. The empty tag drops nothing, and clears the tag of the
+/// world before so a target tracked now is not filed under it.
 static void SubmitUnknownWorld()
 {
 	g_worldPending = false;
@@ -477,8 +516,9 @@ static void SubmitUnknownWorld()
 	GoToItemState::Instance().Submit(setWorld);
 }
 
-// A save finished loading: sources and picks from the previous world are gone, and so
-// are the map targets that belong to another world.
+/// A save finished loading: sources and picks from the previous world are gone, and so are the map
+/// targets that belong to another world. A load outside the game's own world is ignored. PluginInit()
+/// also calls it, in case the event fired before the plugin registered.
 static void OnExperienceLoadComplete()
 {
 	SDK::UWorld* world = PluginSdkRuntime::GetWorld();
@@ -505,14 +545,15 @@ static void OnExperienceLoadComplete()
 extern "C"
 {
 
+	/// The plugin's identity for the loader.
 	__declspec(dllexport) PluginInfo* GetPluginInfo()
 	{
 		return &s_pluginInfo;
 	}
 
-	// Runs after GetPluginInfo and before PluginInit, and is the only context in
-	// which the loader lets a plugin pattern scan. Resolve here, install from
-	// PluginInit: self->hooks is null for the duration of this event.
+	/// Resolves what the parts need from the game. It runs after GetPluginInfo() and before PluginInit(),
+	/// and is the only context in which the loader lets a plugin pattern scan. Resolve here, install from
+	/// PluginInit(): self->hooks is null for the duration of this event.
 	__declspec(dllexport) void OnPluginLoadHooks(IPluginSelf* self, IPluginHookScanner* scanner)
 	{
 		g_self = self;
@@ -530,6 +571,8 @@ extern "C"
 		GoToItemFields::ResolveWorld(self, scanner);
 	}
 
+	/// Starts the parts, registers the tick and world-load callbacks and opens the mod API. A plugin
+	/// disabled in its config returns true without starting anything.
 	__declspec(dllexport) bool PluginInit(IPluginSelf* self)
 	{
 		// First, before any early return: off its game build the loader refuses a
@@ -576,6 +619,8 @@ extern "C"
 		return true;
 	}
 
+	/// Closes the mod API first, so no caller is inside while the parts come down, then unhooks, shuts the
+	/// parts down and resets the state.
 	__declspec(dllexport) void PluginShutdown()
 	{
 		LOG_INFO("Plugin shutting down...");

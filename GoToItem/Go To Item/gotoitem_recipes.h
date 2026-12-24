@@ -1,10 +1,11 @@
 #pragma once
 
-// Which crafting stations make each item, for the grey text under an item's name
-// in the search ("Furnace (Tier 1)"). Built once per session from the crafting
-// buildings' recipe collections, a few buildings per tick, on the game thread
-// (Begin, Step, OutputItemOf). The naming and joining below is plain data and
-// has no game types, so a test can run it outside the game.
+/// @file
+/// Which crafting stations make each item, for the grey text under an item's name
+/// in the search ("Furnace (Tier 1)"). Built once per session from the crafting
+/// buildings' recipe collections, a few buildings per tick, on the game thread
+/// (Begin, Step, OutputItemOf). The naming and joining below is plain data and
+/// has no game types, so a test can run it outside the game.
 
 #include <algorithm>
 #include <cctype>
@@ -24,15 +25,15 @@ namespace SDK
 
 namespace GoToItemRecipes
 {
-	// One recipe of a building and the item it makes. recipeId is the recipe asset's
-	// name: the same recipe listed by two tiers of one building is one recipe.
+	/// One recipe of a building and the item it makes. recipeId is the recipe asset's
+	/// name: the same recipe listed by two tiers of one building is one recipe.
 	struct RecipeOutput
 	{
 		std::string recipeId;
 		std::string itemKey;
 	};
 
-	// A crafting building and what its recipe collections hold.
+	/// A crafting building and what its recipe collections hold.
 	struct Crafter
 	{
 		std::string               assetName;   // "BD_CrafterTier2"
@@ -40,15 +41,19 @@ namespace GoToItemRecipes
 		std::vector<RecipeOutput> recipes;
 	};
 
+	/// @return s with the ASCII letters lower-cased, by the C locale.
 	inline std::string ToLowerAscii(std::string s)
 	{
 		std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 		return s;
 	}
 
-	// Splits a building asset name into a tier-independent key and a tier:
-	//   BD_Crafter -> BD_Crafter, 1    BD_CrafterTier2 -> BD_Crafter, 2
-	//   BD_Crafter_Variant -> BD_Crafter, 1    BD_Something_T3 -> BD_Something, 3
+	/// Splits a building asset name into a tier-independent key and a tier:
+	///   BD_Crafter -> bd_crafter, 1    BD_CrafterTier2 -> bd_crafter, 2
+	///   BD_Crafter_Variant -> bd_crafter, 1    BD_Something_T3 -> bd_something, 3
+	///
+	/// @param[out] outKey the name without its variant and tier parts, lower-cased.
+	/// @param[out] outTier the tier, 1 when the name has none.
 	inline void ParseBuildingAssetName(const std::string& assetName, std::string& outKey, int& outTier)
 	{
 		static const std::regex kVariantSuffix(R"(_?variants?$)", std::regex::icase);
@@ -76,8 +81,10 @@ namespace GoToItemRecipes
 		outTier = tier;
 	}
 
-	// "Fabricator T2" / "Fabricator Tier 2" / "Fabricator Mk.2" / "Fabricator II" ->
-	// "Fabricator". Used when a group has no tier-1 building to take the name from.
+	/// "Fabricator T2" / "Fabricator Tier 2" / "Fabricator Mk.2" / "Fabricator II" ->
+	/// "Fabricator". Used when a group has no tier-1 building to take the name from.
+	///
+	/// @return the name unchanged when stripping would leave it empty.
 	inline std::string StripTierFromDisplayName(const std::string& name)
 	{
 		static const std::regex kTierSuffix(R"((\s+|\s*[\(\[]\s*)(tier|t|mk\.?|mark)\s*\d+\s*[\)\]]?\s*$|\s+(ii|iii|iv)\s*$)",
@@ -86,8 +93,8 @@ namespace GoToItemRecipes
 		return stripped.empty() ? name : stripped;
 	}
 
-	// Which station makes each recipe, and how a station is written: the shared
-	// part of StationsByItem and StationsByRecipe.
+	/// Which station makes each recipe, and how a station is written: the shared
+	/// part of StationsByItem and StationsByRecipe.
 	struct StationChoice
 	{
 		struct Station
@@ -106,7 +113,7 @@ namespace GoToItemRecipes
 		std::unordered_map<std::string, std::set<std::pair<std::string, int>>> allOfRecipe;
 		std::map<std::string, std::set<int>>                                   tiersOfGroup;
 
-		// "Name (Tier N)" for a building with more than one tier, the plain name otherwise.
+		/// @return "Name (Tier N)" for a building with more than one tier, the plain name otherwise.
 		std::string Text(const Station& station) const
 		{
 			auto it = tiersOfGroup.find(station.group);
@@ -115,8 +122,10 @@ namespace GoToItemRecipes
 		}
 	};
 
-	// A recipe that more than one tier crafts counts for its lowest tier only; a
-	// tie goes to the name first.
+	/// Groups the crafters into stations and picks the station for each recipe and
+	/// item. A recipe that more than one tier crafts counts for its lowest tier
+	/// only; a tie goes to the name first. A group takes its tier-1 building's name.
+	/// Crafters without recipes and recipes without an item key are ignored.
 	inline StationChoice ChooseStations(const std::vector<Crafter>& crafters)
 	{
 		using Station = StationChoice::Station;
@@ -172,8 +181,10 @@ namespace GoToItemRecipes
 		return choice;
 	}
 
-	// For every item some crafter makes: its stations joined with ", ", each as
-	// Codex shows it. An item made in two stations lists both, in name order.
+	/// For every item some crafter makes: its stations joined with ", ", each as
+	/// Codex shows it. An item made in two stations lists both, in name order.
+	///
+	/// @return the text by item key.
 	inline std::unordered_map<std::string, std::string> StationsByItem(const std::vector<Crafter>& crafters)
 	{
 		const StationChoice choice = ChooseStations(crafters);
@@ -196,11 +207,11 @@ namespace GoToItemRecipes
 		return result;
 	}
 
-	// What a machine that crafted a recipe is called, by recipe id, and only what is
-	// certain of that machine: a recipe one station makes gives that station as
-	// StationsByItem writes it, tier included; a recipe several tiers of one
-	// building make gives the building's name with no tier, since the machine could
-	// be any of them. A recipe listed by more than one building gets no entry.
+	/// What a machine that crafted a recipe is called, by recipe id, and only what is
+	/// certain of that machine: a recipe one station makes gives that station as
+	/// StationsByItem writes it, tier included; a recipe several tiers of one
+	/// building make gives the building's name with no tier, since the machine could
+	/// be any of them. A recipe listed by more than one building gets no entry.
 	inline std::unordered_map<std::string, std::string> StationsByRecipe(const std::vector<Crafter>& crafters)
 	{
 		const StationChoice                          choice = ChooseStations(crafters);
@@ -219,22 +230,41 @@ namespace GoToItemRecipes
 
 	// ---- The game side. Game thread only; nothing is kept between ticks except plain data. ----
 
-	// Drops any scan in progress and its data.
+	/// Drops any scan in progress and its data. StationOfRecipe keeps the last
+	/// finished result.
+	///
+	/// @pre Game thread.
 	void Reset();
-	// Starts a scan: lists the building data assets. False when the registry gave none.
+	/// Starts a scan: lists the building data assets.
+	///
+	/// @return false when the registry gave none.
+	/// @pre Game thread.
 	bool Begin();
-	// A few buildings' share of the work. True once the scan has ended, finished or
-	// not (see Result).
+	/// Does a few buildings' share of the work.
+	///
+	/// @return true once the scan has ended, finished or not (see Result).
+	/// @pre Game thread, after Begin returned true.
 	bool Step();
-	// After Step returned true: the stations text by item key. False when the game
-	// did not match what the scan reads; no text is then offered.
+	/// Takes the scan's result and publishes the recipe names for StationOfRecipe.
+	///
+	/// @param[out] out the stations text by item key.
+	/// @return false when the game did not match what the scan reads; no text is
+	/// then offered.
+	/// @pre Step returned true. Game thread.
 	bool Result(std::unordered_map<std::string, std::string>& out);
 
-	// The station a recipe is made at, written as the stations text writes it
-	// ("Compounder (Tier 1)"), for a recipe's full name; empty until a scan has
-	// ended with a result, or when no building lists the recipe. Any thread.
+	/// The station a recipe is made at, written as the stations text writes it
+	/// ("Compounder (Tier 1)").
+	///
+	/// @param recipeId the recipe's full name.
+	/// @return empty until a scan has ended with a result, or when StationsByRecipe
+	/// gives the recipe no entry.
+	/// @note Any thread.
 	std::string StationOfRecipe(const std::string& recipeId);
 
-	// The item stack GetOutputItem returns for a recipe, or null.
+	/// The item stack GetOutputItem returns for a recipe.
+	///
+	/// @return null when there is none. Do not keep the pointer past this tick.
+	/// @pre Game thread.
 	SDK::UAuItemDataBase* OutputItemOf(SDK::UObject* recipe);
 }
