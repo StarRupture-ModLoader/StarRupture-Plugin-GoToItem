@@ -62,7 +62,7 @@ namespace GoToItemMapMarks
 		std::vector<Mark>           g_scratch;         // Tick only: keeps its storage between ticks
 		Shared                      g_frame;           // Render only: keeps its storage between frames
 		bool                        g_faulted = false; // game thread only; hides the marks until RELOAD
-		bool                        g_logged  = false; // one line per refusal
+		bool                        g_logged  = false; // the mismatch warning has been logged
 
 		using GoToItemMapClick::kRadius;
 		using GoToItemMapClick::kArrowFactor;

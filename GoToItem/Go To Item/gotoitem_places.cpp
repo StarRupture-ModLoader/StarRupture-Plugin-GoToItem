@@ -4,7 +4,8 @@
 /// An actor is followed by an ObjectRef (the SDK's slot, class and flags check, the same helper BetterDrone uses).
 /// It is bound inside Track from the caller's object index and checked again every tick. The SDK cannot check the
 /// caller's serial number (FWeakObjectPtr::Get ignores it and most objects never get one), so the index is the
-/// identity until the reference is bound. No UObject pointer is kept past the tick.
+/// identity until the reference is bound. A UObject pointer is kept past the tick only inside an ObjectRef, which
+/// checks it before every use.
 
 #include "gotoitem_places.h"
 #include "gotoitem_icons.h"

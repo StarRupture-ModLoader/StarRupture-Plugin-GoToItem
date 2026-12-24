@@ -25,7 +25,7 @@ namespace SDK
 
 namespace GoToItemRecipes
 {
-	/// One recipe of a building and the item it makes. recipeId is the recipe asset's
+	/// One recipe of a building and the item it makes. recipeId is the recipe's full
 	/// name: the same recipe listed by two tiers of one building is one recipe.
 	struct RecipeOutput
 	{
@@ -122,9 +122,9 @@ namespace GoToItemRecipes
 		}
 	};
 
-	/// Groups the crafters into stations and picks the station for each recipe and
-	/// item. A recipe that more than one tier crafts counts for its lowest tier
-	/// only; a tie goes to the name first. A group takes its tier-1 building's name.
+	/// Groups the crafters into stations. Each recipe and item gets one station: the
+	/// lowest tier that lists it, then the group name that sorts first, even when
+	/// different buildings list it. A group takes its tier-1 building's name.
 	/// Crafters without recipes and recipes without an item key are ignored.
 	inline StationChoice ChooseStations(const std::vector<Crafter>& crafters)
 	{
@@ -182,7 +182,8 @@ namespace GoToItemRecipes
 	}
 
 	/// For every item some crafter makes: its stations joined with ", ", each as
-	/// Codex shows it. An item made in two stations lists both, in name order.
+	/// Codex shows it. An item with different recipes at two stations
+	/// lists both, in name order.
 	///
 	/// @return the text by item key.
 	inline std::unordered_map<std::string, std::string> StationsByItem(const std::vector<Crafter>& crafters)
@@ -228,7 +229,7 @@ namespace GoToItemRecipes
 		return result;
 	}
 
-	// ---- The game side. Game thread only; nothing is kept between ticks except plain data. ----
+	// ---- The game side. Game thread unless noted; nothing is kept between ticks except plain data. ----
 
 	/// Drops any scan in progress and its data. StationOfRecipe keeps the last
 	/// finished result.
@@ -237,7 +238,8 @@ namespace GoToItemRecipes
 	void Reset();
 	/// Starts a scan: lists the building data assets.
 	///
-	/// @return false when the registry gave none.
+	/// @return false when the recipe output type does not match this game build, or
+	/// the registry gave no buildings.
 	/// @pre Game thread.
 	bool Begin();
 	/// Does a few buildings' share of the work.
@@ -245,7 +247,8 @@ namespace GoToItemRecipes
 	/// @return true once the scan has ended, finished or not (see Result).
 	/// @pre Game thread, after Begin returned true.
 	bool Step();
-	/// Takes the scan's result and publishes the recipe names for StationOfRecipe.
+	/// Takes the scan's result and publishes the station text by recipe for
+	/// StationOfRecipe.
 	///
 	/// @param[out] out the stations text by item key.
 	/// @return false when the game did not match what the scan reads; no text is
@@ -262,9 +265,10 @@ namespace GoToItemRecipes
 	/// @note Any thread.
 	std::string StationOfRecipe(const std::string& recipeId);
 
-	/// The item stack GetOutputItem returns for a recipe.
+	/// The item data of the stack GetOutputItem returns for a recipe.
 	///
-	/// @return null when there is none. Do not keep the pointer past this tick.
+	/// @return null when the recipe has no output, the call cannot be made on this
+	/// game build or thread, or it fails. Do not keep the pointer past this tick.
 	/// @pre Game thread.
 	SDK::UAuItemDataBase* OutputItemOf(SDK::UObject* recipe);
 }

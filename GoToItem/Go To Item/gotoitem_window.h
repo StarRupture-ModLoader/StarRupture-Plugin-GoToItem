@@ -2,8 +2,9 @@
 
 /// @file
 /// The standalone search window: every item with a text filter and icon and name rows with Track / Untrack, the tracked list with its
-/// colour, and a source picker ("nearest" plus the other locations with their distance). A keybind from the config opens it. Everything
-/// goes through the plugin's own API, the way another plugin's button would. This file is the plugin-facing part;
+/// colour, and a source picker ("nearest" plus the other locations with their distance). A keybind from the config opens it. Track,
+/// untrack and source selection go through the plugin's own API; picked locations and the lists it shows use the plugin's state
+/// directly. This file is the plugin-facing part;
 /// gotoitem_window_view.h draws the content. Client build only.
 
 struct IPluginSelf;

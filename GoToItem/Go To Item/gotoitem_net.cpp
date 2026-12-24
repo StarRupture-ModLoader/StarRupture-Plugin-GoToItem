@@ -319,7 +319,8 @@ namespace GoToItemNet
 
 		// ---- Role -------------------------------------------------------------
 
-		/// Clears the server's player requests and everything a client has sent and received. Leaves the role alone.
+		/// Clears the server's player requests and the client's record of what it sent and heard. Source lists already
+		/// handed to GoToItemSources stay. Leaves the role alone.
 		void ForgetSession()
 		{
 			{

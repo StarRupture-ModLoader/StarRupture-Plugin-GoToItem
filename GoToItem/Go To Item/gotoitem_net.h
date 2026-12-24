@@ -10,8 +10,8 @@
 /// The wire format and the pure logic are in gotoitem_net_packets.h. A client connected to a server without this plugin
 /// gets no answer.
 ///
-/// Init, Shutdown, OnSessionLoaded and Tick are for the game thread. Packet handlers run on the game thread too, but the
-/// shared data is guarded all the same.
+/// Init, OnSessionLoaded, Resync and Tick are for the game thread; Shutdown may run on any. Packet
+/// handlers run on the game thread too, but the shared data is guarded all the same.
 
 struct IPluginSelf;
 
@@ -43,12 +43,13 @@ namespace GoToItemNet
 	void Tick(float deltaSeconds);
 
 	/// True while this process is a client of a server. Its sources are then the server's, and one the server has not
-	/// reported yet may still arrive.
+	/// reported yet may still arrive. False until the role is resolved.
 	/// @note Any thread.
 	bool IsRemoteClient();
 
 	/// True on a client whose server has never answered a request, about 15 s after the first one with the link ready: the
-	/// server has no Go to Item, or has it turned off. Cleared by any packet from the server, a session load and a resync.
+	/// server has no Go to Item, has it turned off, or runs a different version of it. Cleared by any packet from the server,
+	/// a session load and a resync.
 	/// @note Any thread.
 	bool ServerNeedsGoToItem();
 }

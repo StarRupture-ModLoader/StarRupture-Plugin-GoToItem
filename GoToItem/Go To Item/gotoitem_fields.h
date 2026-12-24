@@ -105,7 +105,7 @@ namespace GoToItemFields
 			{ 127004, 0x20, static_cast<uint32_t>(sizeof(SDK::FVector)), 0, nullptr },
 		};
 
-		/// Asks the loader for every row of the sources group.
+		/// Asks the loader for the data rows of the sources group (GoToItemSources::ResolvePatterns() resolves its functions).
 		/// @return false when any did not resolve; the loader has then recorded the failure against the sources group
 		inline bool Resolve(IPluginSelf* self, IPluginHookScanner* scanner)
 		{
@@ -130,7 +130,8 @@ namespace GoToItemFields
 	}
 
 	/// Finding the machines that make an item: the craft hook, the base core lookup and the Mass locations. Without one of its rows
-	/// finding where items are made is off.
+	/// finding where items are made is off, and
+	/// Cargo Receivers and full or idle machines are no longer listed either.
 	inline PluginMap::Feature Sources{
 		"sources",
 		"Finding where items are made",
@@ -503,8 +504,8 @@ namespace GoToItemFields
 	/// The resource an ore actor holds; the only row of the Ore group.
 	inline auto OreResource = GOTOITEM_FIELD(ACrOreActor, Resource);
 
-	/// The points of interest and the other players. Without a row here the POIs and players are off and cannot be tracked; the
-	/// building, foundable and pin lists have their own group.
+	/// The points of interest and the other players. Without a row here they are off and no MAP target can be tracked, including the
+	/// building, foundable and pin entries, which MapLists only lists.
 	inline PluginMap::Feature MapTargets{ "maptargets",
 	                                      "Things the game map shows",
 	                                      KeysOf(MapRows::MapMenuHelper, MapRows::PlayersContainer, MapRows::PlayersData,

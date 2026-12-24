@@ -2,14 +2,14 @@
 
 /// @file
 /// Screen locators for the tracked targets, in the style of Satisfactory's: one per picked location of each target (one at the nearest
-/// when it has no pick), made of the icon on a disc in the target's colour, the distance, and an arrow in that colour. On screen the
+/// when it has no located pick), made of the icon on a disc in the target's colour, the distance, and an arrow in that colour. On screen the
 /// arrow points down at the spot with the distance and the icon above it; off screen, or behind the camera, the group sits at the
 /// screen edge with the arrow outermost, pointing the way to turn. The geometry lives in gotoitem_pins_math.h.
 ///
 /// Tick (game thread) copies the camera and the markers from the state's snapshot; Render (render thread) projects them and draws.
 /// Client build only: the server has no UI.
 ///
-/// The inline drawing helpers below are shared with the map marks, and are what the preview harness renders.
+/// The inline drawing helpers below are shared with the map marks.
 
 #include "gotoitem_pins_math.h"
 #include "plugin_interface.h"

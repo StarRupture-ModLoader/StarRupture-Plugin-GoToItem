@@ -45,8 +45,11 @@ namespace GoToItemNet
 	/// Client to server: the items this player tracks, in order. Sent by the client when the set it asks for changes (and
 	/// on retry); read by the server, a dedicated server or a listen host.
 	///
-	/// A server with another kSchemaVersion does not answer: a packet of another size is dropped by the loader, and one of
-	/// the same size is refused by DecodeRequest and logged at debug level. The client then sees silence.
+	/// A server running a different Go to Item version does not answer, even with the
+	/// same kSchemaVersion: the loader passes plugin packets only between matching
+	/// plugin versions, and Go to Item declares no other version compatible.
+	/// DecodeRequest's schema check is a second guard for two builds that carry the
+	/// same version string. The client sees silence.
 	struct GtiRequestPacket
 	{
 		uint8_t  schemaVersion;                         ///< kSchemaVersion of the sender.
@@ -62,8 +65,10 @@ namespace GoToItemNet
 	/// where its own start, so the client applies the list once it is whole. A total of 0 is an item the server knows no
 	/// source of, and the client forgets its own.
 	///
-	/// A client with another kSchemaVersion uses none of it: the loader drops a packet of another size; one of the same
-	/// size still tells the client the server has Go to Item, then is ignored.
+	/// A client running a different Go to Item version is never sent this: the loader
+	/// passes plugin packets only between matching plugin versions. For two builds
+	/// with the same version string, a packet of another size is dropped, and a
+	/// same-size packet of another schema only proves the server has Go to Item.
 	struct GtiSourcesPacket
 	{
 		uint8_t  schemaVersion; ///< kSchemaVersion of the sender.
@@ -392,7 +397,7 @@ namespace GoToItemNet
 			bool                     dirty = false; ///< Send everything on the next Collect.
 		};
 
-		std::map<void*, Player> m_players;
+		std::map<void*, Player> m_players; ///< Keyed by the player's handle.
 	};
 
 	// ---- Sources: client side ----------------------------------------------------
@@ -417,9 +422,10 @@ namespace GoToItemNet
 		return becameReady || earlyRetryDue || (!answered && sinceSend >= retrySeconds);
 	}
 
-	/// How long a client waits for any reply to its first request before it tells the player the server has no Go to Item.
-	/// A server with the plugin answers every request on its next tick, an empty list included (EncodeSources always makes
-	/// a packet), so this is long past a slow link and far short of the retry.
+	/// How long a client waits for any reply to its first request before it takes the server to have no matching Go to Item.
+	/// A server with the same version of the plugin, turned on, answers every request
+	/// on its next tick, an empty list included (EncodeSources always makes a
+	/// packet), so this is long past a slow link and far short of the retry.
 	constexpr float kServerSilentSeconds = 15.0f;
 
 	/// The most one tick adds to the silence clock, in seconds. A hitch (alt-tab, level streaming) as long as the whole
@@ -430,11 +436,14 @@ namespace GoToItemNet
 	/// its session) gets a second try inside kServerSilentSeconds instead of at the slow retry.
 	constexpr float kEarlyRetrySeconds = 8.0f;
 
-	/// Whether a client's server has never answered. Silence alone decides it, and only while the link is ready: the first
-	/// request starts the clock, and a packet of any kind from the server (even one this client discards) stops it for good
-	/// until the next Reset. A server with the plugin answers every request at once, so it never reaches the bound; a
-	/// server without it drops every one. While nothing has ever answered and the flag is not set, it also asks for one
-	/// early retry of the request (EarlyRetryDue), once per session.
+	/// Whether a client's server has never answered. Silence alone decides it, and only
+	/// while the link is ready: the first request starts the clock, and a packet of any
+	/// kind from the server (even one this client discards) stops it for good until the
+	/// next Reset. A server with the same version of the plugin, turned on, answers
+	/// every request at once, so it never reaches the bound; a server without the
+	/// plugin, or with a different version of it, gives no answer. While nothing has
+	/// ever answered and the flag is not set, it also asks for one early retry of the
+	/// request (EarlyRetryDue), once per session.
 	///
 	/// @note Not synchronised: the caller guards it.
 	class ServerSilenceWatch
@@ -508,15 +517,17 @@ namespace GoToItemNet
 		bool Silent() const { return m_silent; }
 
 	private:
-		bool  m_requested    = false;
-		bool  m_replied      = false;
-		bool  m_silent       = false;
-		bool  m_earlyUsed    = false;
-		float m_waited       = 0.0f;
-		float m_sinceRequest = 0.0f; // time since the last request while nothing has answered
+		bool  m_requested    = false; ///< The first request has gone out.
+		bool  m_replied      = false; ///< A packet from the server has arrived.
+		bool  m_silent       = false; ///< The server has been silent past the bound.
+		bool  m_earlyUsed    = false; ///< The one early retry has been asked for.
+		float m_waited       = 0.0f;  ///< Seconds of silence counted.
+		float m_sinceRequest = 0.0f;  ///< Seconds since the last request while nothing has answered.
 	};
 
-	/// How often, in seconds, a client with more item keys than one request holds moves on to the next window of keys.
+	/// How often, in seconds, a client's request moves on: to the next window of keys
+	/// when it has more than one request holds, and to the next pick of an item that
+	/// has several.
 	constexpr float kRequestRotateSeconds = 3.0f;
 
 	/// The keys one request carries. With kMaxRequestItems or fewer it is all of them; with more it is the window of
@@ -641,6 +652,6 @@ namespace GoToItemNet
 			std::vector<GoToItemState::SourceData> list;            ///< The sources so far, by index.
 		};
 
-		std::map<int, Partial> m_items;
+		std::map<int, Partial> m_items; ///< Keyed by position in the request's keys.
 	};
 }

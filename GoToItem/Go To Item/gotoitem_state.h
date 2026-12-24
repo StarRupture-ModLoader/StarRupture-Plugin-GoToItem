@@ -158,6 +158,7 @@ namespace GoToItemState
 		uint32_t    colorRgba = 0; ///< 0xAARRGGBB, opaque
 	};
 
+	/// What the game tick publishes for readers on any thread.
 	struct Snapshot
 	{
 		uint32_t                   changeCounter = 0;
@@ -183,7 +184,7 @@ namespace GoToItemState
 	/// RenewBrowseLease).
 	struct Browse
 	{
-		uint32_t               version = 0; ///< climbs by one each time the rows are rebuilt
+		uint32_t               version = 0; ///< climbs by one each time changed rows are published
 		std::vector<BrowseRow> rows;
 	};
 
@@ -197,11 +198,12 @@ namespace GoToItemState
 		uint32_t (*IconId)(uint32_t kind, const std::string& key)         = nullptr; ///< PluginImageId, 0 = none
 		/// Rows for the browse list (name, icon, nearest distance); State sets `tracked`
 		/// and rounds the distance to whole metres. Called on the game thread, at most
-		/// once a second, only while the window wants the list.
+		/// once a second, only while the list is wanted (the window is open, or an API
+		/// caller's lease has not run out).
 		void (*CopyBrowseRows)(std::vector<BrowseRow>& out) = nullptr;
 		/// "Hide locations in fog": whether the player's fog can be read right now, and
-		/// whether a world point (x, y) is in it. Game thread, once a tick; the first is
-		/// asked every tick, the second only while the option is on and the first is true.
+		/// whether a world point (x, y) is in it. Game thread. FogReadable is asked at
+		/// most once a tick and only while the option is on; IsFogged only while it returned true.
 		bool (*FogReadable)()                = nullptr;
 		bool (*IsFogged)(double x, double y) = nullptr;
 	};
@@ -232,6 +234,7 @@ namespace GoToItemState
 		SetWorld
 	};
 
+	/// One queued change. Which fields count depends on `type` (see CommandType).
 	struct Command
 	{
 		CommandType type = CommandType::Track;
@@ -314,7 +317,8 @@ namespace GoToItemState
 		/// although the change is applied on the next Tick.
 		bool HasRoom() const;
 
-		/// @return the counter of the newest published snapshot. It moves when anything but a distance changes. Any thread.
+		/// @return the counter of the newest published snapshot. It moves when the tracked set or a colour changes, or a target's name,
+		/// icon, picks or sources change. A change of only distances, output rate or camera does not move it. Any thread.
 		uint32_t ChangeCounter() const { return m_changeCounter.load(std::memory_order_acquire); }
 		/// @return the last published snapshot, never null, empty before the first Tick. Any thread; hold the pointer as long as needed.
 		std::shared_ptr<const Snapshot> GetSnapshot() const;
@@ -329,8 +333,8 @@ namespace GoToItemState
 		/// Any thread: a caller of the API's search list asks for the browse list.
 		/// The list is built until kBrowseLease after the last ask, so it stays
 		/// built while calls keep coming and is dropped when they stop. Returns true
-		/// when the list was already being built (false: this ask starts it, and its
-		/// first build comes on the next Tick).
+		/// when the list was already wanted, though it may not be built yet (false: this
+		/// ask starts it, and its first build comes on the next Tick).
 		bool RenewBrowseLease(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
 
 		/// Any thread: the window has it open, or the lease has not run out.
@@ -346,7 +350,8 @@ namespace GoToItemState
 		/// @return the option as last set. Any thread.
 		bool HideFogged() const { return m_hideFogged.load(std::memory_order_acquire); }
 
-		/// Test and shutdown: forget everything.
+		/// For shutdown and tests: drops the tracked set, queue, snapshot and browse list, ends the API's lease and turns fog
+		/// hiding off. The counters and the window's SetBrowseWanted flag are kept.
 		void Reset();
 
 	private:
@@ -384,12 +389,12 @@ namespace GoToItemState
 		/// Applies one command to a model; the queue check and Tick both use it.
 		/// @param model    changed in place.
 		/// @param command  the command.
-		/// @param changed  set to whether the model changed.
+		/// @param changed  set to whether the tracked set, picks or colours changed.
 		/// @return the GOTO_* result the API gives back.
 		static int32_t Apply(Model& model, const Command& command, bool& changed);
 		/// @return the entry of that kind and key (letter case ignored), or entries.end().
 		static EntryList::iterator FindEntry(EntryList& entries, uint32_t kind, const std::string& key);
-		/// @return the palette slot with the fewest trackers on it, the item's preferred one (from HashKey) on a tie.
+		/// @return the palette slot with the fewest targets on it, the item's preferred one (from HashKey) on a tie.
 		static int FreeSlot(const EntryList& entries, const std::string& itemKey);
 		/// @return the number of trackers: an entry with no picks counts as one, otherwise each pick counts.
 		static int Count(const EntryList& entries);
@@ -400,7 +405,7 @@ namespace GoToItemState
 
 		Model                           m_live; ///< game thread only
 		bool                            m_persistDirty = false;
-		std::shared_ptr<const Snapshot> m_lastPublished; ///< game thread only: to see whether anything but a distance changed
+		std::shared_ptr<const Snapshot> m_lastPublished; ///< game thread only: to tell whether the change counter must move
 
 		/// Browse list, game thread only: the rows the provider gave last, what was
 		/// published, when the provider was last asked.

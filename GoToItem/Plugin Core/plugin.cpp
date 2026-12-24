@@ -69,8 +69,8 @@ static PluginInfo s_pluginInfo = { "GoToItem",         MODLOADER_BUILD_TAG,  "ms
 // is farther away than this the drone's own pose is used for the pins.
 static constexpr double kDroneCameraMaxCm = 3000.0;
 
-/// Records whether the player is piloting the building drone. When the camera is farther than
-/// kDroneCameraMaxCm from that drone, the drone's own pose replaces the camera's.
+/// While the player pilots the building drone and the camera is farther than kDroneCameraMaxCm from it,
+/// replaces the camera pose and position with the drone's.
 ///
 /// @param pc     The local player controller, not null.
 /// @param camera Already filled from the camera; updated in place.
@@ -212,8 +212,8 @@ static void DropFogged(std::vector<GoToItemState::SourceData>& sources)
 }
 
 /// Fills the rows of the search window: the catalog's items that have a shown name, then the map
-/// scan's categories. The state asks at most once a second and only while the window is open, so
-/// every distance comes from one pass over the sources and one over each map category, never one per
+/// scan's categories. The state asks at most once a second, while the window is open or an API
+/// caller keeps asking. Every distance comes from one pass over the sources and one over each map category, never one per
 /// row. A row keeps its default distance when the camera sample is not valid or, for an item, no
 /// source is known (a joined client only has the sources of the items it tracks).
 ///
@@ -307,8 +307,9 @@ static void SubmitWorld(SDK::UWorld* world);
 static void SubmitUnknownWorld();
 
 /// One engine tick: finishes a pending world tag, runs the resync gate and the parts, samples the
-/// camera, ticks the state and saves what changed. While no feature group is on it only releases the
-/// map scan's changes once and lets the pins and map marks clear themselves.
+/// camera, ticks the state and saves what changed. While no feature group is on it still handles the
+/// pending world tag and the resync gate, then only releases the map scan's changes once and lets the pins
+/// and map marks clear themselves.
 ///
 /// @param deltaSeconds Seconds since the last tick.
 /// @pre Game thread.
@@ -475,8 +476,8 @@ static GoToItemState::WorldRole CurrentWorldRole()
 
 /// Tells the state which world loaded, from the session name the game keeps on its game instance. The
 /// tag is empty (world not known) when the row is missing or this process is a client (its session
-/// name is its own, not the server's). While the net mode is Unknown or the name is empty nothing is
-/// sent: the tick asks again, until the 10 s give-up.
+/// name is its own, not the server's). While the net mode is Unknown, or a host's name is still empty,
+/// nothing is sent: the tick asks again, until the 10 s give-up. A client sends the empty tag at once.
 ///
 /// @pre Game thread.
 static void SubmitWorld(SDK::UWorld* world)

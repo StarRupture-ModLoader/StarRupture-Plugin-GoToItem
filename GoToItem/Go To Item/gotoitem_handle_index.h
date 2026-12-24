@@ -15,10 +15,10 @@
 
 namespace GoToItemHandleIndex
 {
-	/// Samples after which Begin() forgets the handles that were not found even though the length is unchanged.
-	/// kMaxEntries: remembered handles above which Begin() drops them all.
-	constexpr int    kRefreshEvery = 64; // samples between full forgets
-	constexpr size_t kMaxEntries   = 1024;
+	/// Samples after which Begin() forgets the handles that were not found, even with the length unchanged.
+	constexpr int kRefreshEvery = 64;
+	/// More remembered handles than this and Begin() drops them all.
+	constexpr size_t kMaxEntries = 1024;
 
 	/// Remembers where each handle was found, or that it was not. Not thread safe: game thread only.
 	class Cache

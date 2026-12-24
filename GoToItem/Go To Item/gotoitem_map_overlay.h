@@ -62,8 +62,8 @@ namespace GoToItemMapOverlay
 	/// the transform is wrong, and nothing is drawn.
 	constexpr double kTolerancePx = 2.0;
 
-	/// A Sample checks up to this many markers and is ready if at least one agrees. A merged cluster marker sits at
-	/// its cluster's centre and would disagree on its own.
+	/// A Sample checks up to this many markers and rejects the transform only when it checked some and none agreed.
+	/// A merged cluster marker sits at its cluster's centre and would disagree on its own.
 	constexpr int kMaxReferences = 3;
 	/// The most map widgets a Sample looks at to find those markers.
 	constexpr int kMaxScan = 40;
@@ -121,8 +121,8 @@ namespace GoToItemMapOverlay
 
 	// ---- the menu layer and the map-open gate ----------------------------------
 
-	/// The layer UCrUIManagerSubsystem opens the map, the inventory and every building window on, and the death
-	/// screen. The HUD layout pushes its escape menu there too. The HUD itself sits on another layer, so an empty
+	/// The layer UCrUIManagerSubsystem opens the map, the inventory and, in older game builds, the building
+	/// windows on, and the death screen. The HUD layout pushes its escape menu there too. The HUD itself sits on another layer, so an empty
 	/// stack here means no menu is up.
 	constexpr const char* kMenuLayerTag = "UI.Layer.Menu";
 
@@ -213,6 +213,7 @@ namespace GoToItemMapOverlay
 
 	/// Registers the callback that tells whether the map is on the menu layer. The loader's tick runs before the
 	/// plugin's, so the state a tick reads is the state of that frame.
+	/// Without it (no `GameMenu` hooks on the loader) ActiveLocalMap always returns null and Sample reports NoMap.
 	/// @note Call from PluginInit.
 	inline void Init(IPluginSelf* self)
 	{
@@ -549,7 +550,7 @@ namespace GoToItemMapOverlay
 	/// Sample under structured exception handling. It is separate from Sample because a function with __try may not
 	/// hold objects that need unwinding, and Sample's callees may.
 	/// @return False after an access violation: `out` is zeroed, and the plugin hides its overlay and stops
-	///   sampling until RELOAD.
+	///   sampling until RELOAD. `result` is not written.
 	/// @note Game thread only.
 	inline bool SampleGuarded(Snapshot* out, Result* result)
 	{
