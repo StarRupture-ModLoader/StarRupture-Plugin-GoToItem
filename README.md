@@ -27,6 +27,24 @@ A StarRupture plugin built on the StarRupture ModLoader. Search for an item, a b
 5. A target points at its nearest location. To point at others, click **Locations** on its row in the Tracked list. Each location has a checkbox: tick as many as you like and each gets its own locator and map mark. **Only** picks one location and drops the rest. Tick **Nearest** to go back. Each pick counts toward the 64. Picks last the session: they are not saved, and a plugin reload drops them.
 6. Three settings are on the **Config** tab of the Mod Loader window. **Hide locations in fog** (on by default) leaves out locations in parts of the map you have not explored yet. They get no locator, no map mark and do not count as the nearest. They come back as you uncover the map. Turn it off to see every location. When the game does not give the plugin your map fog, nothing is hidden. In multiplayer the server picks the 16 nearest locations before the fog is applied, so a target whose 16 nearest are all in fog shows no location. **Tracker size (%)** (50 to 200, 100 by default) scales the whole locator: icon, arrow and distance. **Auto height** (on by default) makes the window's height follow its content. Turn it off to drag the bottom edge or a corner and keep the height you set. With it on, only the right edge drags, for the width.
 
+### Turning parts off
+
+The same Config tab has a **Features** section with seven switches, all on by default. A change applies right away, with no reload. Turning a part off deletes nothing you have saved.
+
+| Switch | Turned off |
+|---|---|
+| `Locators` | No on-screen markers. |
+| `MapMarks` | No marks on the full map, no **Ctrl+click** and no map hint. |
+| `CargoReceivers` | Cargo Receivers are not listed. |
+| `StandingMachines` | Machines that are full, idle or stalled are not listed for that reason. |
+| `MapEntries` | Buildings, points of interest, dead bodies, drones, map pins and other players are not listed. Ones you already track stay in the Tracked list with no location. |
+| `OreDeposits` | Ore deposits are not listed. Ore you already track stays in the Tracked list with no location. |
+| `PublicApi` | Other mods cannot ask Go to Item for anything, so their Go buttons hide. Its own window works as usual, and places they already marked stay until you untick them. |
+
+Item sources have no switch, so machines that finished a craft this session stay listed, whatever `StandingMachines` says.
+
+A dedicated server has three of these: `CargoReceivers`, `StandingMachines` and `PublicApi`. With one of the first two off on the server, or on a host, nobody who joins gets those locations. With it on there, you see them even if your own switch is off. `PublicApi` on a server only affects other mods running on the server.
+
 ### What you can track
 
 - **Items**, at the machines that make them. A tracked item leads to the machine that made it, such as the Compounder, named with its station and your base name when you gave the base one. Cargo Receivers set to receive the item are listed too, as "Cargo Receiver", with the base name when you gave the base one. Machines and receivers of the same item are separate locations, nearest first.
@@ -83,6 +101,8 @@ void DrawGo(IModLoaderImGui* imgui)                  // UI callback: no Go to It
 ```
 
 Take the table again for each use and do not keep it: a reload frees the DLL it points into. `ResultToString` gives a short reason for a non-OK result. The header explains the rest, including how to mark a single place with `TrackPlace`.
+
+A player can turn parts of Go to Item off. With its `PublicApi` switch off, calls that return a result give `GOTO_OFF`, as when Go to Item is turned off, and `GetIfOn()` returns null. Tracking a map or ore target whose switch (`MapEntries` or `OreDeposits`) is off gives `GOTO_FEATURE_OFF`, the same result as on a game version without the data, so hide or grey out your button for both.
 
 ### Showing the search list
 
