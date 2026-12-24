@@ -525,9 +525,9 @@ namespace
 
 	// ---- version 3: the search list -------------------------------------------
 
+	/// One browse row prepared for matching, in the window's order.
 	struct CachedRow
 	{
-		/// One browse row prepared for matching, in the window's order.
 		uint32_t    kind = GOTO_KIND_ITEM;
 		std::string key;
 		std::string name;
