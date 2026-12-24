@@ -249,12 +249,12 @@ static bool MapSwitchedOff(uint32_t kind)
 static void TickFog()
 {
 	Provider provider;
-	provider.GetSources  = &GetSources;
-	provider.DisplayName = &DisplayName;
-	provider.IsFogged    = &IsFoggedAt;
-	provider.FogReadable = &FogReadable;
-	provider.FogBegin    = &FogBegin;
-	provider.FogEnd      = &FogEnd;
+	provider.GetSources    = &GetSources;
+	provider.DisplayName   = &DisplayName;
+	provider.IsFogged      = &IsFoggedAt;
+	provider.FogReadable   = &FogReadable;
+	provider.FogBegin      = &FogBegin;
+	provider.FogEnd        = &FogEnd;
 	provider.IsSwitchedOff = &MapSwitchedOff;
 	Camera camera;
 	camera.valid = true;
@@ -1260,7 +1260,7 @@ int main()
 
 			Instance().SetHideFogged(false);
 			g_fogFromX = 1e30;
-			api->ClearTracked();
+			CHECK(api->UntrackTarget(GOTO_KIND_MAP, "poi.Cave") == GOTO_OK);
 			TickFog();
 		}
 		TEST_END
