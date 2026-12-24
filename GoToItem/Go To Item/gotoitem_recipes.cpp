@@ -1,3 +1,17 @@
+/// @file
+/// The game side of the recipe scan declared in gotoitem_recipes.h.
+///
+/// The crafting buildings are the game's own: each building data asset points at
+/// a Mass entity config whose crafting trait names a recipe collection, and the
+/// game features add more collections to it (the linked collections). A recipe's
+/// output item gives the item's key. This is the walk Codex makes to list its
+/// recipes, kept to what the station text needs: no inputs, times or counts.
+///
+/// A building is read start to finish inside one tick, so no game object is kept
+/// between ticks: only the plain Crafter list. A few buildings are read per tick
+/// (a building that needs a package loaded ends the tick's work), so a game with
+/// hundreds of building data assets does not hitch.
+
 #include "gotoitem_recipes.h"
 #include "gotoitem_catalog.h"
 #include "gotoitem_fields.h"
@@ -16,19 +30,6 @@
 #include <mutex>
 #include <unordered_set>
 
-/// @file
-/// The game side of the recipe scan declared in gotoitem_recipes.h.
-///
-/// The crafting buildings are the game's own: each building data asset points at
-/// a Mass entity config whose crafting trait names a recipe collection, and the
-/// game features add more collections to it (the linked collections). A recipe's
-/// output item gives the item's key. This is the walk Codex makes to list its
-/// recipes, kept to what the station text needs: no inputs, times or counts.
-///
-/// A building is read start to finish inside one tick, so no game object is kept
-/// between ticks: only the plain Crafter list. A few buildings are read per tick
-/// (a building that needs a package loaded ends the tick's work), so a game with
-/// hundreds of building data assets does not hitch.
 namespace GoToItemRecipes
 {
 	namespace
