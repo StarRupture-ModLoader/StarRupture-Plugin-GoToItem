@@ -9,6 +9,7 @@
 
 #include "Engine_classes.hpp"
 #include "gotoitem_fields.h"
+#include "gotoitem_modules_pure.h"
 #include "gotoitem_pins_math.h"
 #include "gotoitem_pins_plan.h"
 #include "gotoitem_state.h"
@@ -119,9 +120,9 @@ namespace GoToItemPins
 		GoToItemPinsMath::Pose pose;
 		bool                   haveFrame = false;
 
-		// Off (a host denied it, or nothing resolved): nothing to draw.
-		const std::shared_ptr<const GoToItemState::Snapshot> snapshot =
-			GoToItemFields::AnyFeatureOn() ? GoToItemState::Instance().GetSnapshot() : nullptr;
+		// Off (switched off, a host denied it, or nothing resolved): nothing to draw.
+		const bool on = GoToItemModules::EffectiveOn(GoToItemModules::Id::Locators, GoToItemFields::AnyFeatureOn());
+		const std::shared_ptr<const GoToItemState::Snapshot> snapshot = on ? GoToItemState::Instance().GetSnapshot() : nullptr;
 		if (snapshot && snapshot->camera.valid && snapshot->camera.fovDeg > 0.0)
 		{
 			const GoToItemState::Camera& cam = snapshot->camera;
@@ -150,8 +151,9 @@ namespace GoToItemPins
 
 	void Render(IModLoaderImGui* imgui)
 	{
-		// Off (a host denied it, or nothing resolved): draw nothing, even a last frame.
-		if (!imgui || s_menuOpen.load(std::memory_order_relaxed) || !GoToItemFields::AnyFeatureOn()) return;
+		// Off (switched off, a host denied it, or nothing resolved): draw nothing, even a last frame.
+		if (!imgui || s_menuOpen.load(std::memory_order_relaxed)) return;
+		if (!GoToItemModules::EffectiveOn(GoToItemModules::Id::Locators, GoToItemFields::AnyFeatureOn())) return;
 
 		// Copied into the render thread's own list, which keeps its storage between frames.
 		GoToItemPinsMath::Pose pose;
