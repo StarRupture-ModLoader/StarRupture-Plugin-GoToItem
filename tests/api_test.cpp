@@ -225,9 +225,26 @@ static bool   IsFoggedAt(double x, double)
 {
 	return x >= g_fogFromX;
 }
+static bool g_fogReadable = true;
+static int  g_fogBegins   = 0;
+static int  g_fogEnds     = 0;
 static bool FogReadable()
 {
-	return true;
+	return g_fogReadable;
+}
+static void FogBegin()
+{
+	++g_fogBegins;
+}
+static void FogEnd()
+{
+	++g_fogEnds;
+}
+// The map entries switch, off when set.
+static bool g_mapKindOff = false;
+static bool MapSwitchedOff(uint32_t kind)
+{
+	return g_mapKindOff && kind == GOTO_KIND_MAP;
 }
 static void TickFog()
 {
@@ -236,6 +253,9 @@ static void TickFog()
 	provider.DisplayName = &DisplayName;
 	provider.IsFogged    = &IsFoggedAt;
 	provider.FogReadable = &FogReadable;
+	provider.FogBegin    = &FogBegin;
+	provider.FogEnd      = &FogEnd;
+	provider.IsSwitchedOff = &MapSwitchedOff;
 	Camera camera;
 	camera.valid = true;
 	Instance().Tick(camera, provider);
@@ -1162,6 +1182,84 @@ int main()
 			CHECK(three && three->x == 300.0 && three->distanceMeters > 2.9f && (three->flags & GOTO_SOURCE_SELECTED));
 			CHECK(arrowCount("Iron") == 2 && markAt("Iron", 300.0) == 1);
 			Instance().SetHideFogged(false);
+			api->ClearTracked();
+			TickFog();
+		}
+		TEST_END
+
+		TEST_BEGIN("sources_fog_filters_untracked_targets")
+		{
+			setSources({ 1, 2, 3 });
+			g_mapSources = { Src(1, 1.0), Src(2, 2.0), Src(3, 3.0) };
+			Instance().SetHideFogged(true);
+			g_fogFromX = 250.0; // location 3 is in fog
+			TickFog();
+			GoToSource list[8];
+			CHECK(api->ListSources("Iron", list, sizeof(GoToSource), 8) == 2 && !find(list, 2, 3));
+			g_fogBegins = g_fogEnds = 0;
+			CHECK(api->ListTargetSources(GOTO_KIND_MAP, "poi.Cave", list, sizeof(GoToSource), 8, &count) == GOTO_OK && count == 2);
+			CHECK(g_fogBegins == 1 && g_fogEnds == 1);
+
+			// fog that cannot be read leaves the list whole, and the bracket still closes
+			g_fogReadable = false;
+			CHECK(api->ListTargetSources(GOTO_KIND_MAP, "poi.Cave", nullptr, 0, 0, &count) == GOTO_OK && count == 3);
+			CHECK(g_fogBegins == 2 && g_fogEnds == 2);
+			g_fogReadable = true;
+
+			// off the game thread the fog is not read, so nothing is filtered
+			uint32_t    offCount = 0;
+			std::thread other([&] { api->ListTargetSources(GOTO_KIND_MAP, "poi.Cave", nullptr, 0, 0, &offCount); });
+			other.join();
+			CHECK(offCount == 3);
+
+			// a tracked target with every location in fog stays tracked, with an empty list
+			g_fogFromX = 0.0;
+			CHECK(api->ListTargetSources(GOTO_KIND_MAP, "poi.Cave", nullptr, 0, 0, &count) == GOTO_OK && count == 0);
+			CHECK(api->TrackTarget(GOTO_KIND_MAP, "poi.Cave") == GOTO_OK);
+			TickFog();
+			CHECK(api->IsTrackedTarget(GOTO_KIND_MAP, "poi.Cave") == 1);
+			CHECK(api->ListTargetSources(GOTO_KIND_MAP, "poi.Cave", nullptr, 0, 0, &count) == GOTO_OK && count == 0);
+
+			Instance().SetHideFogged(false);
+			CHECK(api->ListSources("Iron", nullptr, 0, 0) == 3);
+			g_fogFromX = 1e30;
+			CHECK(api->UntrackTarget(GOTO_KIND_MAP, "poi.Cave") == GOTO_OK);
+			TickFog();
+		}
+		TEST_END
+
+		TEST_BEGIN("sources_switch_off_with_fog_on")
+		{
+			g_mapSources = { Src(1, 1.0), Src(2, 2.0), Src(3, 3.0) };
+			Instance().SetHideFogged(true);
+			g_fogFromX = 250.0; // location 3 is in fog
+			CHECK(api->TrackTarget(GOTO_KIND_MAP, "poi.Cave") == GOTO_OK);
+			TickFog();
+			CHECK(api->AddTargetPick(GOTO_KIND_MAP, "poi.Cave", 3) == GOTO_OK); // the nearest (1) is ticked with it
+			TickFog();
+
+			// switched off: only the ticked locations are listed, neither with a position
+			g_mapKindOff = true;
+			g_mapGroupOn = false;
+			TickFog();
+			GoToSource list[8];
+			CHECK(api->ListTargetSources(GOTO_KIND_MAP, "poi.Cave", list, sizeof(GoToSource), 8, &count) == GOTO_OK && count == 2);
+			CHECK(find(list, count, 1) && noPosition(*find(list, count, 1)));
+			CHECK(find(list, count, 3) && noPosition(*find(list, count, 3)));
+			CHECK(arrowCount("poi.Cave") == 0 && markAt("poi.Cave", 100.0) == 0 && markAt("poi.Cave", 300.0) == 0);
+			CHECK(api->ListTargetSources(GOTO_KIND_MAP, "poi.Antenna", nullptr, 0, 0, &count) == GOTO_FEATURE_OFF && count == 0);
+
+			// switched on again: the fog still hides location 3
+			g_mapKindOff = false;
+			g_mapGroupOn = true;
+			TickFog();
+			CHECK(api->ListTargetSources(GOTO_KIND_MAP, "poi.Cave", list, sizeof(GoToSource), 8, &count) == GOTO_OK && count == 3);
+			CHECK(find(list, count, 1) && find(list, count, 1)->x == 100.0 && find(list, count, 2));
+			CHECK(find(list, count, 3) && noPosition(*find(list, count, 3)));
+			CHECK(arrowCount("poi.Cave") == 1 && markAt("poi.Cave", 300.0) == 0);
+
+			Instance().SetHideFogged(false);
+			g_fogFromX = 1e30;
 			api->ClearTracked();
 			TickFog();
 		}

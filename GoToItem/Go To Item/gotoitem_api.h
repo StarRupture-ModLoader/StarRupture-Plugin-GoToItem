@@ -5,6 +5,8 @@
 /// Changes queue for the game tick through GoToItemState, and readers use the latest snapshot. Every
 /// entry but TrackPlace uses only thread-safe parts. TrackPlace reads a game object, so it must run on
 /// the game thread, and plugin_go_to_item.h tells callers to use the whole table from there.
+/// ListSources and ListTargetSources also read the fog for a target that is not tracked, which they do
+/// on the game thread only; elsewhere they give that list unfiltered.
 
 #pragma once
 

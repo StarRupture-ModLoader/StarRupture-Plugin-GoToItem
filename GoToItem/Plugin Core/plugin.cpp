@@ -21,6 +21,7 @@
 #include "Go To Item/gotoitem_sources.h"
 #include "Go To Item/gotoitem_state.h"
 #include "Go To Item/gotoitem_window.h"
+#include "Go To Item/gotoitem_wire.h"
 #include "Engine_classes.hpp"
 #include "plugin_map.h"
 
@@ -387,6 +388,8 @@ static void OnTick(float deltaSeconds)
 	provider.CopyBrowseRows = &ProvideBrowseRows;
 	provider.FogReadable    = &GoToItemFog::Readable;
 	provider.IsFogged       = &GoToItemFog::IsFogged;
+	provider.FogBegin       = &GoToItemFog::BeginTick;
+	provider.FogEnd         = &GoToItemFog::EndTick;
 	provider.IsSwitchedOff  = &IsKindSwitchedOff;
 	g_camera                = SampleCamera(world);
 	GoToItemFog::BeginTick();
@@ -560,6 +563,13 @@ extern "C"
 	__declspec(dllexport) PluginInfo* GetPluginInfo()
 	{
 		return &s_pluginInfo;
+	}
+
+	/// Which other releases this one exchanges packets with. A loader that does not know the export
+	/// never asks for it.
+	__declspec(dllexport) const PluginWireInfo* GetPluginWireInfo()
+	{
+		return &GoToItemNet::kWireInfo;
 	}
 
 	/// Resolves what the parts need from the game. It runs after GetPluginInfo() and before PluginInit(),

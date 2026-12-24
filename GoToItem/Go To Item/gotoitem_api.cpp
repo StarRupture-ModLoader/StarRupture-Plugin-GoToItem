@@ -314,16 +314,15 @@ namespace
 
 	/// The locations of one target, as ListSources and ListTargetSources give them. A tracked target
 	/// gives the snapshot's list with its ticked locations; any other is built now from the source,
-	/// place or map-scan cache, nearest first and capped, without the "hide locations in fog" filter that
-	/// tracked targets get.
+	/// place or map-scan cache, nearest first and capped. "Hide locations in fog" leaves fogged
+	/// locations out of both; off the game thread a list built now is not filtered.
 	/// @return The total number of locations, which can exceed `max`.
 	/// @pre The caller has checked the kind and key and holds a CallScope.
 	uint32_t ListTargetSourcesOf(uint32_t kind, const std::string& key, GoToSource* out, uint32_t elementSize, uint32_t max)
 	{
 		const auto snapshot = Instance().GetSnapshot();
 
-		// A tracked item's list is the one in the snapshot; any other is built now,
-		// without the fog filter.
+		// A tracked item's list is the one in the snapshot; any other is built now.
 		std::vector<SourceView>        built;
 		const std::vector<SourceView>* views = nullptr;
 		if (const ItemView* item = FindTracked(*snapshot, kind, key))
@@ -341,6 +340,7 @@ namespace
 				GoToItemPlaces::CopySources(key, raw);
 			else
 				GoToItemMapScan::CopySources(kind, key, raw);
+			Instance().DropFogged(raw);
 			BuildSourceViews(raw, snapshot->camera, {}, built);
 			views = &built;
 		}

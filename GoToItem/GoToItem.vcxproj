@@ -200,6 +200,7 @@
     <ClInclude Include="Plugin Core\Helpers\plugin_helpers.h" />
     <ClInclude Include="Go To Item\gotoitem_fields.h" />
     <ClInclude Include="Go To Item\gotoitem_fog.h" />
+    <ClInclude Include="Go To Item\gotoitem_wire.h" />
     <ClInclude Include="Go To Item\gotoitem_api.h" />
     <ClInclude Include="Go To Item\gotoitem_state.h" />
     <ClInclude Include="Go To Item\gotoitem_config.h" />
