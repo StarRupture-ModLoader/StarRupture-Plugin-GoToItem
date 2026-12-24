@@ -200,7 +200,7 @@ namespace
 	// ---- the table ----------------------------------------------------------
 
 	/// See GoToItemApi::GetChangeCounter.
-	/// @return The state's change counter, or 0 while closed or turned off.
+	/// @return The state's change counter, or 0 while Gate refuses.
 	uint32_t Api_GetChangeCounter()
 	{
 		CallScope scope;
@@ -259,8 +259,8 @@ namespace
 		return Instance().Submit(command);
 	}
 
-	/// Queues removing every tracked item. Map, ore and place targets stay. Does nothing while closed
-	/// or turned off.
+	/// Queues removing every tracked item. Map, ore and place targets stay. Does nothing while Gate
+	/// refuses.
 	void Api_ClearTracked()
 	{
 		CallScope scope;
@@ -273,7 +273,7 @@ namespace
 	}
 
 	/// @return 1 when the item is tracked, 0 when not or when the call fails for any other reason
-	/// (closed, bad key), and GOTO_OFF while turned off. Compare with 1.
+	/// (closed, bad key), and GOTO_OFF while Gate refuses as off. Compare with 1.
 	int32_t Api_IsTracked(const char* itemKey)
 	{
 		CallScope     scope;
@@ -286,7 +286,7 @@ namespace
 
 	/// Copies the tracked items (not the map, ore or place targets) from the latest snapshot, at most
 	/// one tick old. See GoToItemApi::ListTracked.
-	/// @return The number of tracked items, which can exceed `max`; 0 while closed or turned off.
+	/// @return The number of tracked items, which can exceed `max`; 0 while Gate refuses.
 	uint32_t Api_ListTracked(GoToTrackedItem* out, uint32_t elementSize, uint32_t max)
 	{
 		CallScope scope;

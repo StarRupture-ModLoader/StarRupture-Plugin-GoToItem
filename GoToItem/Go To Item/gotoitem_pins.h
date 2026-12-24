@@ -33,12 +33,12 @@ namespace GoToItemPins
 	/// @param onGameThread False at process exit or an off-thread unload, when no UObject may be touched. The pins touch none, so the
 	///   value is not used.
 	void Shutdown(IPluginSelf* self, bool onGameThread);
-	/// Takes this tick's camera and markers from the state's snapshot for Render to draw. Leaves no frame while Go to Item is off or
-	/// the camera is not valid. Neither parameter is used.
+	/// Takes this tick's camera and markers from the state's snapshot for Render to draw. Leaves no frame while Go to Item or the
+	/// Locators switch is off, or the camera is not valid. Neither parameter is used.
 	/// @note Game thread.
 	void Tick(SDK::UWorld* world, float deltaSeconds);
-	/// Draws the locators on the foreground draw list, above every ImGui window. Draws nothing while a game menu is up or Go to Item is
-	/// off.
+	/// Draws the locators on the foreground draw list, above every ImGui window. Draws nothing while a game menu is up, or Go to Item or
+	/// the Locators switch is off.
 	/// @note Render thread.
 	void Render(IModLoaderImGui* imgui);
 

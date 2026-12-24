@@ -1,9 +1,10 @@
 #pragma once
 
 /// @file
-/// The feature module switches in the running plugin: they are read from the config, follow a change
-/// while the game runs and take effect on the game thread. The switches themselves and their config
-/// keys are in gotoitem_modules_pure.h.
+/// The feature module switches in the running plugin: they are read from the config and follow a
+/// change while the game runs. Each part reads its own switch where it needs it, so a change acts as
+/// soon as it is stored. The switches themselves and their config keys are in
+/// gotoitem_modules_pure.h.
 
 #include "gotoitem_modules_pure.h"
 #include "plugin_interface.h"
@@ -22,8 +23,9 @@ namespace GoToItemModules
 	/// @note Any thread: it stores atomics only.
 	void OnConfigChanged(const char* key, bool on);
 
-	/// Brings every module to its switch. The server build has no settings page to report a change, so
-	/// it first reads its switches again, at most once a second.
+	/// Logs each switch that changed since the last call; it turns no part on or off itself. The server
+	/// build has no settings page to report a change, so it first reads its switches again, at most
+	/// once a second.
 	///
 	/// @note Game thread only.
 	void ApplyEdges();

@@ -1,5 +1,5 @@
 /// @file
-/// Reads the module switches from the config and applies their edges (gotoitem_modules.h).
+/// Reads the module switches from the config and logs their changes (gotoitem_modules.h).
 
 #include "gotoitem_modules.h"
 #include "Plugin Core/Helpers/plugin_helpers.h"
@@ -13,7 +13,7 @@ namespace GoToItemModules
 {
 	static IPluginSelf* g_self = nullptr;
 
-	// Which modules are on as of the last ApplyEdges(). Game thread only once the tick runs.
+	// Which switches were on as of the last ApplyEdges(). Game thread only once the tick runs.
 	static std::array<bool, kCount> g_applied{};
 
 #if defined(MODLOADER_SERVER_BUILD)
@@ -56,7 +56,7 @@ namespace GoToItemModules
 			if (InThisBuild(module) && _stricmp(key, module.key) == 0) SetOn(module.id, on);
 	}
 
-	/// Takes each module's edge and logs it.
+	/// Re-reads on a server, and logs each switch change.
 	void ApplyEdges()
 	{
 #if defined(MODLOADER_SERVER_BUILD)
