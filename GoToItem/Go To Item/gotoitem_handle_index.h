@@ -15,20 +15,20 @@
 
 namespace GoToItemHandleIndex
 {
+	/// Samples after which Begin() forgets the handles that were not found even though the length is unchanged.
 	constexpr int    kRefreshEvery = 64; // samples between full forgets
+	/// Remembered handles above which Begin() drops them all.
 	constexpr size_t kMaxEntries   = 1024;
 
+	/// Remembers where each handle was found, or that it was not. Not thread safe: game thread only.
 	class Cache
 	{
 	public:
 		/// Call once per sample, before Find().
 		///
-		/// Samples after which Begin() forgets the handles that were not found even though the length is unchanged.
 		/// A found position is kept, because Find() checks it against the handle again. Handles that were not found are forgotten
-		/// Remembered handles above which Begin() drops them all.
 		/// when the length changed (the marker set changed) or after kRefreshEvery samples, so they are looked for again. A marker
 		/// swapped for another with the count unchanged can therefore stay unseen for up to kRefreshEvery samples. Once more than
-		/// Remembers where each handle was found, or that it was not. Not thread safe: game thread only.
 		/// kMaxEntries handles are remembered, everything is dropped.
 		/// @param count the array's current length
 		void Begin(int32_t count)
