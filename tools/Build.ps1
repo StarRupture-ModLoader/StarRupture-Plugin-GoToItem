@@ -6,9 +6,9 @@
   Dev      Incremental build of "Client Release" and "Server Release", then the unit tests.
   Release  Clean rebuild of the two configurations release.yml builds, then the unit tests.
            The build fails on a failing test, on a -dev version label or on a PLUGINCL004
-           warning. It also runs tools\check-source.ps1, tools\format-check.ps1 and
-           `doxygen Doxyfile`, which only report for now. A tool that is not installed is
-           skipped with a message.
+           warning. It also fails on a tools\format-check.ps1 finding, and runs
+           tools\check-source.ps1 and `doxygen Doxyfile`, which only report for now.
+           A tool that is not installed is skipped with a message.
 
   Both modes stamp the version with /p:ModLoaderBuildTag=<Version>, run the Rule3
   member-read check that is part of the MSBuild build, and verify the version string

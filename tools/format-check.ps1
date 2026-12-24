@@ -6,9 +6,9 @@
   Runs clang-format --dry-run over every tracked C/C++ source file (and any a git add
   has not seen yet) against .clang-format. The SDK checkouts and generated files
   are not ours and are skipped.
-  Prints one "file:line: format" line per finding. It only reports for now and exits 0
-  (see $reportOnly).
-  Exits 0 with a one-line summary when clean.
+  Prints one "file:line: format" line per finding and exits 1.
+  Exits 0 with a one-line summary when clean. A clang-format run that fails without
+  a finding also exits 1.
 
   clang-format is taken from -ClangFormat, then from PATH. When it is not installed
   (a fresh clone, CI) the check prints "skipped" and exits 0.
@@ -23,8 +23,6 @@ param(
     [string]$ClangFormat
 )
 $ErrorActionPreference = 'Continue'
-# Set to $false once the sources are formatted, so a finding fails the run.
-$reportOnly = $true
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
 
@@ -42,6 +40,7 @@ $files = @($tracked + $fresh | Where-Object { $_ -match $source -and $_ -notmatc
 $findings = @()
 foreach ($f in $files) {
     $out = & $tool --dry-run --Werror --style=file $f 2>&1 | ForEach-Object { "$_" }
+    $code = $LASTEXITCODE
     $seen = @{}
     foreach ($o in $out) {
         if ($o -match '^(.+?):(\d+):\d+: (error|warning)') {
@@ -49,12 +48,12 @@ foreach ($f in $files) {
             if (-not $seen.ContainsKey($key)) { $seen[$key] = $true; $findings += ('{0}:{1}: format' -f $f, $key) }
         }
     }
+    if ($code -ne 0 -and $seen.Count -eq 0) { $findings += ('{0}: clang-format failed: {1}' -f $f, ($out -join ' ')) }
 }
 
 if ($findings.Count -gt 0) {
     $findings | ForEach-Object { Write-Host $_ }
     Write-Host ("format-check: {0} finding(s) in {1} file(s)" -f $findings.Count, $files.Count)
-    if ($reportOnly) { Write-Host 'format-check: report only, not failing'; exit 0 }
     exit 1
 }
 Write-Host ("format-check: clean, {0} file(s)" -f $files.Count)
