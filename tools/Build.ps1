@@ -7,7 +7,8 @@
   Release  Clean rebuild of the two configurations release.yml builds, then the unit tests.
            The build fails on a failing test, on a -dev version label or on a PLUGINCL004
            warning. It also fails on a tools\format-check.ps1 finding, and runs
-           tools\check-source.ps1 and `doxygen Doxyfile`, which only report for now.
+           tools\check-source.ps1, which fails it on a missing doc comment, and
+           `doxygen Doxyfile`, which only reports for now.
            A tool that is not installed is skipped with a message.
 
   Both modes stamp the version with /p:ModLoaderBuildTag=<Version>, run the Rule3

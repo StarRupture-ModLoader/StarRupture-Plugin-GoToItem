@@ -3,8 +3,9 @@
   Hygiene check for the tracked source: nothing local or half-finished ships.
 
 .DESCRIPTION
-  Scans every tracked text file (git ls-files) and lists what matches a rule. It only
-  reports for now and exits 0 on findings (see $reportOnly). The general rules:
+  Scans every tracked text file (git ls-files) and lists what matches a rule. A missing
+  doc comment ("/// @file" or "///" above a function) fails it. The other rules only
+  report for now and exit 0 on findings (see $reportOnly). The general rules:
     paths     a drive path under Users
     tags      a local build tag (-gss.N, -dev.N)
     markers   TODO, FIXME, XXX, HACK, or a disabled "#if 0" block left behind
@@ -23,7 +24,8 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
 
-# Findings are listed but do not fail the run. Set to $false to make them fail it.
+# Findings of the rules below are listed but do not fail the run. Set to $false to make them fail it.
+# Missing doc comments always fail it.
 $reportOnly = $true
 
 $rules = @(
@@ -59,8 +61,6 @@ foreach ($f in $files) {
     }
 }
 # Style: a source file must open with a "/// @file" doc comment.
-# Only a warning until the doc comments are written; then set $styleLevel to 'error'.
-$styleLevel = 'warning'
 $styleHits = @()
 foreach ($f in $files) {
     if ($f -notmatch '\.(h|cpp)$' -or $f -like 'tests/*') { continue }
@@ -200,8 +200,7 @@ foreach ($fn in $found)
     $styleHits += ('{0}:{1}: [style] function {2} has no "///" comment directly above it' -f $fn.File, $fn.Line, $fn.Name)
 }
 
-$styleHits | ForEach-Object { Write-Host ("{0}: {1}" -f $styleLevel, $_) }
-$styleFailed = $styleLevel -eq 'error' -and $styleHits.Count -gt 0
+$styleHits | ForEach-Object { Write-Host ("warning: {0}" -f $_) }
 if ($styleHits.Count -gt 0) {
     Write-Host ("check-source: {0} style finding(s)" -f $styleHits.Count)
 }
@@ -210,7 +209,8 @@ if ($hits.Count -gt 0) {
     $hits | ForEach-Object { Write-Host $_ }
     Write-Host ("check-source: {0} finding(s) in {1} files" -f $hits.Count, @($files).Count)
 }
-if ($styleFailed -or $hits.Count -gt 0) {
+if ($styleHits.Count -gt 0) { exit 1 }
+if ($hits.Count -gt 0) {
     if ($reportOnly) { Write-Host 'check-source: report only, not failing'; exit 0 }
     exit 1
 }

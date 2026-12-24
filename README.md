@@ -173,7 +173,7 @@ This builds the client and server DLLs into `build\Client Release\Plugins\` and 
 
 A Release build also runs:
 
-- `tools\check-source.ps1`, which lists problems in the source but does not fail the build. It reads extra patterns from the optional `SOURCE_CHECK_WORDS` environment variable.
+- `tools\check-source.ps1`, which lists problems in the source. A missing doc comment fails it and the Release build; other findings do not. It reads extra patterns from the optional `SOURCE_CHECK_WORDS` environment variable.
 - `tools\format-check.ps1`, which fails the build on a formatting finding. It is skipped when clang-format is not on your PATH.
 - `doxygen Doxyfile`, skipped when Doxygen is not on your PATH.
 

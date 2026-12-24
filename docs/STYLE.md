@@ -13,7 +13,7 @@ Doxygen `///`.
   - `@note` for the thread or phase contract, for example `Game thread only.`
 - Say what a caller must know: what a failure return means (`null`, `false`, `-1`) and why a non-obvious rule exists. Do not repeat the name or restate the code.
 - Every file opens with `/// @file` and a short paragraph on what it holds. It goes at the very top, above `#pragma once` and the includes.
-- `tools/check-source.ps1` reports a source file without `/// @file` and a function with no `///` directly above it. These are warnings and do not fail a build.
+- `tools/check-source.ps1` reports a source file without `/// @file` and a function with no `///` directly above it. Either one fails the check, and with it a Release build.
 
 Header function:
 
