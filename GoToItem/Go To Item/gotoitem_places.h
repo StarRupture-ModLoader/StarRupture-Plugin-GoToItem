@@ -1,11 +1,12 @@
+/// @file
+/// Places other plugins ask Go to Item to mark (TrackPlace): a fixed point, or an actor followed by its object
+/// reference and re-resolved each game tick. A place stays until it is unticked (Untrack) or a session loads. It is
+/// never saved. When its actor is gone it stays where the actor was last seen.
+/// PlaceBook holds the open places with no game types. gotoitem_places.cpp wires it to the tracked state and the
+/// game. The server build compiles the same calls and refuses Track.
+/// @note Init, Shutdown, OnSessionLoaded, Tick and Track run on the game thread. The other calls may come from any
+///   thread and read the list Tick keeps.
 #pragma once
-
-// Places other plugins ask us to mark (TrackPlace): a fixed point, or an actor
-// followed by its object reference, re-resolved each game tick. A place stays until
-// it is unticked (Untrack) or a session loads; it is never saved. When its actor is
-// gone it stays where the actor was last seen. Client build only; the server build compiles the same
-// calls and refuses Track. Game thread: Init, Shutdown, OnSessionLoaded, Tick. Any
-// thread: the rest, which read the list Tick keeps.
 
 #include "gotoitem_state.h"
 #include "plugin_go_to_item.h"
@@ -26,35 +27,39 @@ namespace SDK
 
 namespace GoToItemPlaces
 {
-	// One open place, as plain data.
+	/// One open place, as plain data.
 	struct Place
 	{
-		uint64_t    key = 0;
-		std::string name;
-		std::string iconItemKey;
-		double      x = 0.0, y = 0.0, z = 0.0; // world position, cm; follows the actor when there is one
-		int32_t     actorIndex  = -1;
-		int32_t     actorSerial = -1;
+		uint64_t    key = 0;                   ///< identifies the place; never 0 once prepared
+		std::string name;                      ///< display name, also the label on its location
+		std::string iconItemKey;               ///< item whose icon the place shows; empty for none
+		double      x = 0.0, y = 0.0, z = 0.0; ///< world position, cm; follows the actor when there is one
+		int32_t     actorIndex  = -1;          ///< object index of the followed actor; -1 for a fixed point
+		int32_t     actorSerial = -1;          ///< serial number the caller gave with the index
 	};
 
-	// Asked for each place that follows an actor (actorIndex >= 0). Returns false
-	// when the actor does not resolve now, else its position. The game code keeps the
-	// object reference; the book never sees a UObject.
+	/// Asked for each place that follows an actor (actorIndex >= 0). Fills the actor's position and returns true,
+	/// or returns false when the actor does not resolve now. The game code keeps the object reference; the book
+	/// never sees a UObject.
 	using ActorResolver = std::function<bool(const Place& place, double& x, double& y, double& z)>;
 
-	// The open places: keys and the follow-the-actor logic. No game types, so a test
-	// drives it with a stand-in resolver. Thread-safe.
+	/// The open places: their keys and the follow-the-actor logic. No game types, so a test drives it with a
+	/// stand-in resolver.
+	/// @note Thread-safe.
 	class PlaceBook
 	{
 	public:
-		// A key is (seed << 32) | counter. The caller seeds it with something unique
-		// per load (so a key a caller kept across a RELOAD is never handed out again)
-		// and the counter climbs from 1, so a key is never 0 and never reused.
+		/// Starts an empty book. A key is (seed << 32) | counter, and the counter climbs from 1, so a key is never
+		/// 0 and never reused.
+		/// @param seed Unique per load, so a key a caller kept across a RELOAD is never handed out again. 0 is
+		///   taken as 1.
 		explicit PlaceBook(uint32_t seed) : m_seed(seed ? seed : 1u) {}
 
-		// Makes the place and its key, not yet open; false only when the counter is used
-		// up. Prepare, submit the Track to the state, then Insert, so a Track the state
-		// refuses leaves nothing in the book.
+		/// Makes a place and its key without opening it. Call Prepare, submit the Track to the state, then Insert,
+		/// so a Track the state refuses leaves nothing in the book.
+		/// @param in The caller's place. Its name and icon key are read up to the size of their arrays.
+		/// @param out Receives the new place.
+		/// @return False, with `out` untouched, only when the key counter is used up.
 		bool Prepare(const GoToPlace& in, Place& out)
 		{
 			std::lock_guard<std::mutex> lock(m_mutex);
@@ -71,13 +76,15 @@ namespace GoToItemPlaces
 			return true;
 		}
 
+		/// Opens a place made by Prepare. Does nothing when its key is already open.
 		void Insert(const Place& place)
 		{
 			std::lock_guard<std::mutex> lock(m_mutex);
 			m_places.emplace(place.key, place);
 		}
 
-		// Prepare and Insert in one step; 0 only when the counter is used up.
+		/// Prepare and Insert in one step.
+		/// @return The new key, or 0 when the key counter is used up.
 		uint64_t Add(const GoToPlace& in)
 		{
 			Place p;
@@ -86,15 +93,16 @@ namespace GoToItemPlaces
 			return p.key;
 		}
 
-		// False when there is no such place (GoToItem's GOTO_UNKNOWN_TARGET).
+		/// Closes one place.
+		/// @return False when there is no such place (GoToItem's GOTO_UNKNOWN_TARGET).
 		bool Remove(uint64_t key)
 		{
 			std::lock_guard<std::mutex> lock(m_mutex);
 			return m_places.erase(key) != 0;
 		}
 
-		// Closes every place; the keys it had go to `closed` when given. The counter
-		// keeps climbing, so those keys are not handed out again.
+		/// Closes every place. The counter keeps climbing, so the old keys are not handed out again.
+		/// @param closed When given, the closed keys are appended to it.
 		void Clear(std::vector<uint64_t>* closed = nullptr)
 		{
 			std::lock_guard<std::mutex> lock(m_mutex);
@@ -104,12 +112,15 @@ namespace GoToItemPlaces
 			m_places.clear();
 		}
 
+		/// True when the key is an open place.
 		bool Known(uint64_t key) const
 		{
 			std::lock_guard<std::mutex> lock(m_mutex);
 			return m_places.count(key) != 0;
 		}
 
+		/// Copies one open place.
+		/// @return False, with `out` untouched, when the key is not open.
 		bool Get(uint64_t key, Place& out) const
 		{
 			std::lock_guard<std::mutex> lock(m_mutex);
@@ -119,16 +130,18 @@ namespace GoToItemPlaces
 			return true;
 		}
 
+		/// Number of open places.
 		size_t Count() const
 		{
 			std::lock_guard<std::mutex> lock(m_mutex);
 			return m_places.size();
 		}
 
-		// One game tick. A place that follows an actor takes the actor's position while
-		// it resolves. When it does not (the game destroys and respawns machine actors as
-		// the camera moves), the place keeps its last position and is asked again next
-		// tick, so it follows again if the same object comes back. Nothing closes here.
+		/// One game tick. A place that follows an actor takes the actor's position while it resolves. The game
+		/// destroys and respawns machine actors as the camera moves, so a place that does not resolve keeps its
+		/// last position and is asked again next tick. Nothing closes here.
+		/// @param resolve Runs under the book's lock, so it must not call back into the book. An empty function
+		///   does nothing.
 		void Update(const ActorResolver& resolve)
 		{
 			if (!resolve) return;
@@ -146,7 +159,8 @@ namespace GoToItemPlaces
 			}
 		}
 
-		// The place's one location, labelled with its name; empty when not open.
+		/// The place's one location, labelled with its name.
+		/// @param out Cleared first; left empty when the place is not open.
 		void CopySources(uint64_t key, std::vector<GoToItemState::SourceData>& out) const
 		{
 			out.clear();
@@ -168,8 +182,10 @@ namespace GoToItemPlaces
 		uint32_t                            m_counter = 0;
 	};
 
-	// The seed for the next load from the counter the process kept (text of a decimal,
-	// null or malformed = none yet): one more, never 0.
+	/// The seed for the next load: one more than the seed the process kept.
+	/// @param previous The kept seed as decimal text. Only its leading digits are read; null or no digits counts as
+	///   none yet.
+	/// @return Never 0. Starts again at 1 when the kept value has reached the 32-bit limit.
 	inline uint32_t NextSeed(const char* previous)
 	{
 		uint64_t value = 0;
@@ -179,8 +195,8 @@ namespace GoToItemPlaces
 		return static_cast<uint32_t>(value + 1);
 	}
 
-	// A key's decimal text, the key of its GOTO_KIND_PLACE target; false when the
-	// text is not a plain decimal uint64.
+	/// Reads a place key from its decimal text, which is the target key of a GOTO_KIND_PLACE target.
+	/// @return False, with `out` untouched, when the text is not a plain decimal uint64.
 	inline bool ParseKey(const std::string& text, uint64_t& out)
 	{
 		if (text.empty() || text.size() > 20) return false;
@@ -196,32 +212,47 @@ namespace GoToItemPlaces
 		return true;
 	}
 
+	/// Keeps `self` for the icon lookups until Shutdown.
+	/// @note Game thread.
 	void Init(IPluginSelf* self);
-	// onGameThread is false at process exit or an off-thread unload: then touch no UObject.
+	/// Closes every place, tells the state, and drops the actor references.
+	/// @param onGameThread False at process exit or an off-thread unload, when no UObject may be touched.
 	void Shutdown(IPluginSelf* self, bool onGameThread);
 
-	// A save finished loading: close every place.
+	/// A save finished loading: closes every place.
+	/// @note Game thread.
 	void OnSessionLoaded();
 
+	/// Moves each place that follows an actor to where the actor is now. Does nothing without a world, or in the
+	/// server build.
+	/// @param deltaSeconds Not used.
+	/// @note Game thread only.
 	void Tick(SDK::UWorld* world, float deltaSeconds);
 
-	// Mark a place. `place` is a full GoToPlace here (the API has already read it up
-	// to the caller's size and zero-filled the rest). *outKey is the new place's key.
-	// A GoToResult (GOTO_TRACKED_LIMIT when the tracked list is full, GOTO_NOT_READY
-	// when the key counter is used up). Game thread: an actor index is bound to its
-	// object now.
+	/// Marks a place and adds it to the tracked list. An actor index is bound to its object now; an index that is
+	/// not a live actor leaves a fixed point at the given coordinates.
+	/// @param place A full GoToPlace: the API has already read it up to the caller's size and zero-filled the rest.
+	/// @param outKey When not null, receives the new place's key, or 0 on failure.
+	/// @return A GoToResult, negative on failure: GOTO_TRACKED_LIMIT when the tracked list is full, GOTO_NOT_READY
+	///   when the key counter is used up, GOTO_UNKNOWN_TARGET in the server build, or whatever the state refuses
+	///   the Track with.
+	/// @note Game thread only.
 	int32_t Track(const GoToPlace& place, uint64_t* outKey);
 
-	// Close one place by its key. A GoToResult (GOTO_UNKNOWN_TARGET when it is not open).
+	/// Closes one place by its key and removes it from the tracked list.
+	/// @return GOTO_OK, or GOTO_UNKNOWN_TARGET when the place is not open.
 	int32_t Untrack(uint64_t placeKey);
 
-	// True when the decimal key is an open place.
+	/// True when the decimal key is an open place.
 	bool Known(const std::string& key);
 
-	// The place's one location; empty when it is not open.
+	/// The place's one location.
+	/// @param out Cleared first; left empty when the place is not open.
 	void CopySources(const std::string& key, std::vector<GoToItemState::SourceData>& out);
 
-	// Display name and icon of one place; "" and 0 when unknown.
+	/// The place's name, or an empty string when it is not open.
 	std::string DisplayName(const std::string& key);
-	uint32_t    IconId(const std::string& key);
+	/// The loader's image id for the place's icon.
+	/// @return 0 when the place is not open, has no icon item, or the loader has no image for it.
+	uint32_t IconId(const std::string& key);
 }

@@ -1,3 +1,11 @@
+/// @file
+/// Wires the PlaceBook in gotoitem_places.h to the tracked state, where a place is a target, and on the client to
+/// the game: each tick re-resolves the actors the places follow.
+/// An actor is followed by an ObjectRef (the SDK's slot, class and flags check, the same helper BetterDrone uses).
+/// It is bound inside Track from the caller's object index and checked again every tick. The SDK cannot check the
+/// caller's serial number (FWeakObjectPtr::Get ignores it and most objects never get one), so the index is the
+/// identity until the reference is bound. No UObject pointer is kept past the tick.
+
 #include "gotoitem_places.h"
 #include "gotoitem_icons.h"
 
@@ -10,24 +18,13 @@
 
 #include <windows.h>
 
-// The list, the keys and the follow-the-actor rule are PlaceBook in the header. This
-// file wires it to the state (a place is a target there) and, on the client, to the
-// game: each tick re-resolves the actors the places follow.
-//
-// An actor is followed by an ObjectRef (the SDK's slot + class + flags check, the
-// same helper BetterDrone uses), bound on the first tick after Track from the
-// caller's object index and re-validated every tick after. The SDK cannot check the
-// caller's serial number (FWeakObjectPtr::Get ignores it and most objects never get
-// one), so the index is the identity until the first tick binds it. No UObject
-// pointer outlives the tick.
-
 namespace GoToItemPlaces
 {
 	namespace
 	{
-		// One seed per DLL load, kept as a counter in a process environment variable: it
-		// survives a RELOAD (the DLL's statics do not), so a key a caller kept across a
-		// RELOAD is never handed out again. A new process starts over, and so do its callers.
+		/// A new key seed for this DLL load. It is counted in a process environment variable, which survives a
+		/// RELOAD (the DLL's statics do not), so a key a caller kept across a RELOAD is never handed out again. A
+		/// new process starts over, and so do its callers.
 		uint32_t LoadSeed()
 		{
 			char previous[16] = {};
@@ -37,6 +34,7 @@ namespace GoToItemPlaces
 			return seed;
 		}
 
+		/// The one book of open places, seeded on first use.
 		PlaceBook& Book()
 		{
 			static PlaceBook book(LoadSeed());
@@ -45,6 +43,7 @@ namespace GoToItemPlaces
 
 		IPluginSelf* g_self = nullptr;
 
+		/// Asks the state to untrack a closed place's target.
 		void SubmitClose(uint64_t key)
 		{
 			GoToItemState::Command command;
@@ -54,6 +53,7 @@ namespace GoToItemPlaces
 			GoToItemState::Instance().Submit(command);
 		}
 
+		/// Empties the book and untracks every place that was in it.
 		void CloseAll()
 		{
 			std::vector<uint64_t> closed;
@@ -66,7 +66,9 @@ namespace GoToItemPlaces
 		// Game thread only.
 		std::unordered_map<uint64_t, ObjectRef<SDK::AActor>> g_refs;
 
-		// The place's actor position from its object reference; false when it is gone.
+		/// The position of the place's actor, through its object reference.
+		/// @return False when the place has no reference or the actor is gone.
+		/// @note Game thread only.
 		bool ResolveActor(const Place& place, double& x, double& y, double& z)
 		{
 			auto         it    = g_refs.find(place.key);
@@ -79,9 +81,11 @@ namespace GoToItemPlaces
 			return true;
 		}
 
-		// An object reference for the caller's index when it holds a live actor now. The
-		// SDK does not expose the object table's serial number, so the index read in the
-		// same tick the caller made the call is the identity.
+		/// Makes an object reference for the caller's index when it holds a live actor now. The SDK does not expose
+		/// the object table's serial number, so the index, read while the caller's call is running, is the
+		/// identity.
+		/// @return False when the index holds no live actor.
+		/// @note Game thread only.
 		bool BindActor(int32_t index, ObjectRef<SDK::AActor>& out)
 		{
 			if (index < 0 || !SDK::UObject::GObjects) return false;
@@ -93,11 +97,13 @@ namespace GoToItemPlaces
 #endif
 	}
 
+	/// See gotoitem_places.h.
 	void Init(IPluginSelf* self)
 	{
 		g_self = self;
 	}
 
+	/// Touches no UObject, so it is safe on any thread: dropping a reference only forgets it.
 	void Shutdown(IPluginSelf*, bool)
 	{
 		CloseAll();
@@ -107,6 +113,7 @@ namespace GoToItemPlaces
 		g_self = nullptr;
 	}
 
+	/// Closes every place; see gotoitem_places.h.
 	void OnSessionLoaded()
 	{
 		CloseAll();
@@ -115,6 +122,7 @@ namespace GoToItemPlaces
 #endif
 	}
 
+	/// Updates the followed positions, then drops the references of places that have closed.
 	void Tick(SDK::UWorld* world, float)
 	{
 #if !defined(MODLOADER_SERVER_BUILD)
@@ -134,6 +142,7 @@ namespace GoToItemPlaces
 #endif
 	}
 
+	/// The state takes the key first; the place opens in the book only when the state accepts it.
 	int32_t Track(const GoToPlace& place, uint64_t* outKey)
 	{
 		if (outKey) *outKey = 0;
@@ -165,6 +174,7 @@ namespace GoToItemPlaces
 #endif
 	}
 
+	/// See gotoitem_places.h.
 	int32_t Untrack(uint64_t placeKey)
 	{
 		if (!Book().Remove(placeKey)) return GOTO_UNKNOWN_TARGET;
@@ -172,12 +182,14 @@ namespace GoToItemPlaces
 		return GOTO_OK;
 	}
 
+	/// False for a key that is not decimal text.
 	bool Known(const std::string& key)
 	{
 		uint64_t k = 0;
 		return ParseKey(key, k) && Book().Known(k);
 	}
 
+	/// Empty for a key that is not decimal text or not open.
 	void CopySources(const std::string& key, std::vector<GoToItemState::SourceData>& out)
 	{
 		out.clear();
@@ -185,6 +197,7 @@ namespace GoToItemPlaces
 		if (ParseKey(key, k)) Book().CopySources(k, out);
 	}
 
+	/// Empty for a key that is not decimal text or not open.
 	std::string DisplayName(const std::string& key)
 	{
 		uint64_t k = 0;
@@ -192,6 +205,7 @@ namespace GoToItemPlaces
 		return ParseKey(key, k) && Book().Get(k, p) ? p.name : std::string();
 	}
 
+	/// 0 for a key that is not an open place with an icon item.
 	uint32_t IconId(const std::string& key)
 	{
 		uint64_t k = 0;
