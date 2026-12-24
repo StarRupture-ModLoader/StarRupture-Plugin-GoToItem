@@ -15,6 +15,7 @@
 #include "gotoitem_fog.h"
 #include "gotoitem_maphint.h"
 #include "gotoitem_mapscan.h"
+#include "gotoitem_modules_pure.h"
 #include "gotoitem_pins.h"
 #include "gotoitem_pins_plan.h"
 #include "gotoitem_places.h"
@@ -244,7 +245,7 @@ namespace GoToItemMapMarks
 	/// A mismatch with the game's own markers is logged once until the map reads correctly again.
 	void Tick(SDK::UWorld*, float)
 	{
-		if (g_faulted || !GoToItemFields::MapMarks.On())
+		if (g_faulted || !GoToItemModules::EffectiveOn(GoToItemModules::Id::MapMarks, GoToItemFields::MapMarks.On()))
 		{
 			GoToItemMapHint::Off();
 			Clear();
@@ -342,8 +343,8 @@ namespace GoToItemMapMarks
 	/// Works from its own copy of what Tick shared, so the lock is not held while drawing.
 	void Render(IModLoaderImGui* ui)
 	{
-		// Off (a host denied it, or nothing resolved): draw nothing, even a last frame.
-		if (!ui || !GoToItemFields::AnyFeatureOn()) return;
+		// Off (switched off, a host denied it, or nothing resolved): draw nothing, even a last frame.
+		if (!ui || !GoToItemModules::EffectiveOn(GoToItemModules::Id::MapMarks, GoToItemFields::AnyFeatureOn())) return;
 
 		Shared& data = g_frame;
 		{

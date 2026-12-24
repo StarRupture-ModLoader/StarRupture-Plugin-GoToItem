@@ -51,6 +51,7 @@ namespace GoToItemMapScan
 #include "gotoitem_fields.h"
 #include "gotoitem_icons.h"
 #include "gotoitem_itemkey.h"
+#include "gotoitem_modules_pure.h"
 #include "Plugin Core/Helpers/plugin_helpers.h"
 
 #include <map>
@@ -618,7 +619,8 @@ namespace GoToItemMapScan
 		const bool listsOn   = GoToItemFields::MapLists.On();
 		const bool oreOn     = GoToItemFields::Ore.On() || GoToItemFields::OreMass::Feature.On();
 		// A click on the open map may track a game icon, so the map being open needs the scan.
-		g_need.SetMapOpen(g_mapOpen.load() && GoToItemFields::MapMarks.On());
+		const bool marksOn = GoToItemModules::EffectiveOn(GoToItemModules::Id::MapMarks, GoToItemFields::MapMarks.On());
+		g_need.SetMapOpen(g_mapOpen.load() && marksOn);
 		unsigned due = g_need.Advance(deltaSeconds);
 		if (!(listsOn || playersOn)) due &= ~FamilyBit(kLists);
 		if (!poisOn) due &= ~FamilyBit(kPois);

@@ -701,7 +701,7 @@ namespace
 			case GOTO_ALREADY_TRACKED: return "Already tracked";
 			case GOTO_UNKNOWN_ITEM: return "Unknown item";
 			case GOTO_NO_LOCATION_YET: return "No machine is known to make this yet";
-			case GOTO_FEATURE_OFF: return "Item lookup is off on this game version";
+			case GOTO_FEATURE_OFF: return "That part of Go to Item is off, in settings or on this game version";
 			case GOTO_TRACKED_LIMIT: return "You're tracking 64 already. Untrack one first.";
 			case GOTO_NOT_TRACKED: return "Not tracked";
 			case GOTO_UNKNOWN_SOURCE: return "That machine does not make this item";

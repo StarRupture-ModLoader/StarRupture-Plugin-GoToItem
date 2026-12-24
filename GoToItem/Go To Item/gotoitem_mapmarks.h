@@ -245,13 +245,13 @@ namespace GoToItemMapMarks
 	/// @param onGameThread False at process exit or an off-thread unload, when no UObject may be touched.
 	void Shutdown(IPluginSelf* self, bool onGameThread);
 	/// Samples the map, keeps the hint up to date, applies a waiting click and copies the marks for Render. Clears
-	/// the marks while the feature is off or no map is open. After a fault reading the map it stays off until
-	/// RELOAD.
+	/// the marks while no map is open. While the feature or the MapMarks switch is off it also takes the hint out.
+	/// After a fault reading the map it stays off until RELOAD.
 	/// @param world, deltaSeconds Not used.
 	/// @note Game thread only.
 	void Tick(SDK::UWorld* world, float deltaSeconds);
 	/// Draws the last sampled marks and the cap notice, and records a Ctrl+click on the map for the next Tick.
-	/// Draws nothing while no map was sampled or every feature is off.
+	/// Draws nothing while no map was sampled, every feature is off or the MapMarks switch is off.
 	/// @note Render thread. Touches no UObject.
 	void Render(IModLoaderImGui* imgui);
 }
