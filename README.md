@@ -149,6 +149,50 @@ void DrawList(IModLoaderImGui* imgui, IPluginHooks* hooks)   // UI callback: no 
 
 ---
 
+## Building
+
+You need Windows with Visual Studio 2022 (or its Build Tools) with the C++ tools (v143) and a Windows 10 SDK. The plugin builds for x64.
+
+The build expects the two SDKs next to this repo. For example:
+
+```powershell
+git clone https://github.com/StarRupture-ModLoader/StarRupture-Plugin-GoToItem.git
+git clone https://github.com/AlienXAXS/StarRupture-Plugin-SDK.git
+git clone https://github.com/AlienXAXS/StarRupture-Game-SDK.git
+cd StarRupture-Plugin-GoToItem
+tools\Build.ps1
+```
+
+This builds the client and server DLLs into `build\Client Release\Plugins\` and `build\Server Release\Plugins\`, then runs the tests. If your SDKs are somewhere else, pass `-GameSdkRoot` and `-PluginSdkRoot`. `.github/workflows/release.yml` names the SDK versions releases are built with.
+
+| Option | What it does |
+|---|---|
+| `-Mode Dev` | The default: an incremental build. |
+| `-Mode Release -Version 0.2.0` | A clean rebuild with the checks below. It refuses a `-dev` version, so give the release number if the `version` file has one. |
+| `-Strict` | Level 4 warnings, as errors, on this plugin's own files. Works with either mode. |
+
+A Release build also runs:
+
+- `tools\check-source.ps1`, which lists problems in the source but does not fail the build. It reads extra patterns from the optional `SOURCE_CHECK_WORDS` environment variable.
+- `tools\format-check.ps1`, which fails the build on a formatting finding. It is skipped when clang-format is not on your PATH.
+- `doxygen Doxyfile`, skipped when Doxygen is not on your PATH.
+
+Code style is in [docs/STYLE.md](docs/STYLE.md).
+
+## Running the tests
+
+```powershell
+tools\Build.ps1 -Test
+```
+
+This builds and runs every `tests\*_test.cpp` without building the plugin. It needs only the Plugin SDK.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
+
+---
+
 ## Credits
 
 Author: [@msantoro12](https://github.com/msantoro12), creator of [StarRupture Planner](https://starrupture.goodstuff.software)
