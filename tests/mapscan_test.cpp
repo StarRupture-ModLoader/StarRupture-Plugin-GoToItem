@@ -348,7 +348,7 @@ static void TestMapFlag()
 	CHECK(MapFlagStep(true, false, false, true, true, 1, true) == A::None); // never raised by us
 }
 
-/// A switched-off MapEntries module hides the scanned map entries and nothing else.
+/// Each scanned kind follows its own module switch.
 static void TestKindSwitches()
 {
 	using GoToItemModules::Id;
@@ -359,6 +359,10 @@ static void TestKindSwitches()
 	CHECK(!KindSwitchedOn(1));
 	CHECK(KindSwitchedOn(2));
 	SetOn(Id::MapEntries, true);
+	SetOn(Id::OreDeposits, false);
+	CHECK(KindSwitchedOn(1));
+	CHECK(!KindSwitchedOn(2));
+	SetOn(Id::OreDeposits, true);
 }
 
 int main()

@@ -1133,7 +1133,7 @@ namespace GoToItemSources
 		return false;
 #else
 		if (kind == GOTO_KIND_MAP) return GoToItemModules::EffectiveOn(GoToItemModules::Id::MapEntries, GoToItemFields::MapTargets.On());
-		return kind == GOTO_KIND_ORE && GoToItemFields::Ore.On();
+		return kind == GOTO_KIND_ORE && GoToItemModules::EffectiveOn(GoToItemModules::Id::OreDeposits, GoToItemFields::Ore.On());
 #endif
 	}
 

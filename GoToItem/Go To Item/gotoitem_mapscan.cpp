@@ -618,7 +618,8 @@ namespace GoToItemMapScan
 		const bool playersOn = GoToItemModules::EffectiveOn(GoToItemModules::Id::MapEntries, GoToItemFields::MapTargets.On());
 		const bool poisOn    = playersOn;
 		const bool listsOn   = GoToItemModules::EffectiveOn(GoToItemModules::Id::MapEntries, GoToItemFields::MapLists.On());
-		const bool oreOn     = GoToItemFields::Ore.On() || GoToItemFields::OreMass::Feature.On();
+		const bool oreOn     = GoToItemModules::EffectiveOn(GoToItemModules::Id::OreDeposits,
+		                                                    GoToItemFields::Ore.On() || GoToItemFields::OreMass::Feature.On());
 		// A click on the open map may track a game icon, so the map being open needs the scan.
 		const bool marksOn = GoToItemModules::EffectiveOn(GoToItemModules::Id::MapMarks, GoToItemFields::MapMarks.On());
 		g_need.SetMapOpen(g_mapOpen.load() && marksOn);

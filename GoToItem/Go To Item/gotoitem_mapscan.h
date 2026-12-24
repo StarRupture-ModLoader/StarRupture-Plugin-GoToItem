@@ -201,7 +201,7 @@ namespace GoToItemMapScanLogic
 	/// @note Any thread.
 	inline bool KindSwitchedOn(uint32_t kind)
 	{
-		return kind != 1 || GoToItemModules::On(GoToItemModules::Id::MapEntries);
+		return GoToItemModules::On(kind == 2 ? GoToItemModules::Id::OreDeposits : GoToItemModules::Id::MapEntries);
 	}
 
 	/// True for keys that need the building, foundable or pin lists, and so bMapMenuOpen.
