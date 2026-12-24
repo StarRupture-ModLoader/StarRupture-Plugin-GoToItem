@@ -1,0 +1,33 @@
+# Doxygen configuration for Go to Item. Run `doxygen Doxyfile` from the repo root.
+# Only the plugin's own sources are documented: build output and tests are left out.
+# Tests are not part of the API and would add only fixture noise.
+
+PROJECT_NAME           = "Go to Item"
+PROJECT_BRIEF          = "Find items and places in StarRupture"
+OUTPUT_DIRECTORY       = build/docs
+INPUT                  = README.md \
+                         GoToItem
+FILE_PATTERNS          = *.h *.cpp
+RECURSIVE              = YES
+USE_MDFILE_AS_MAINPAGE = README.md
+EXTRACT_ALL            = YES
+EXTRACT_STATIC         = YES
+EXTRACT_PRIVATE        = YES
+JAVADOC_AUTOBRIEF      = YES
+QT_AUTOBRIEF           = YES
+TAB_SIZE               = 4
+GENERATE_HTML          = YES
+HTML_OUTPUT            = html
+GENERATE_LATEX         = NO
+SOURCE_BROWSER         = YES
+HAVE_DOT               = NO
+QUIET                  = YES
+WARNINGS               = YES
+WARN_IF_DOC_ERROR      = YES
+WARN_IF_INCOMPLETE_DOC = YES
+WARN_NO_PARAMDOC       = YES
+# Presence of comments is already enforced by the source check; with EXTRACT_ALL
+# this warning would only duplicate it.
+WARN_IF_UNDOCUMENTED   = NO
+# Report only until the doc comments are written, then FAIL_ON_WARNINGS.
+WARN_AS_ERROR          = NO

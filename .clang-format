@@ -1,0 +1,39 @@
+# Tuned to the layout the code already has: tabs, Allman braces, aligned
+# declarations and trailing comments. Run: clang-format --dry-run <file>
+BasedOnStyle: LLVM
+Language: Cpp
+Standard: c++20
+UseTab: AlignWithSpaces
+TabWidth: 4
+IndentWidth: 4
+ColumnLimit: 140
+BreakBeforeBraces: Allman
+NamespaceIndentation: All
+IndentCaseLabels: true
+AccessModifierOffset: -4
+PointerAlignment: Left
+ReferenceAlignment: Left
+SpaceBeforeParens: ControlStatements
+SpacesInContainerLiterals: true
+Cpp11BracedListStyle: false
+AlignConsecutiveDeclarations: Consecutive
+AlignConsecutiveAssignments: Consecutive
+AlignTrailingComments: true
+SpacesBeforeTrailingComments: 1
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: false
+AllowShortEnumsOnASingleLine: true
+AllowShortCaseLabelsOnASingleLine: true
+AllowShortBlocksOnASingleLine: Empty
+BinPackArguments: true
+BinPackParameters: true
+BreakTemplateDeclarations: Yes
+IncludeBlocks: Preserve
+# Never: include order matters in places (SDK headers, pre-includes), so no sorting.
+SortIncludes: Never
+ReflowComments: false
+# Whitespace-only formatting: never add namespace-end comments or split string literals.
+FixNamespaceComments: false
+BreakStringLiterals: false
+MaxEmptyLinesToKeep: 1
