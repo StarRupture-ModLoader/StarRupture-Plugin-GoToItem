@@ -195,7 +195,7 @@ namespace GoToItemState
 		void (*GetSources)(uint32_t kind, const std::string& key, std::vector<SourceData>& out) = nullptr;
 		/// The name to show for a target. An empty answer makes Tick show the key instead.
 		std::string (*DisplayName)(uint32_t kind, const std::string& key)                       = nullptr;
-		uint32_t (*IconId)(uint32_t kind, const std::string& key)                               = nullptr; ///< PluginImageId value, 0 = none
+		uint32_t (*IconId)(uint32_t kind, const std::string& key)                               = nullptr; ///< PluginImageId, 0 = none
 		/// Rows for the browse list (name, icon, nearest distance); State sets `tracked`
 		/// and rounds the distance to whole metres. Called on the game thread, at most
 		/// once a second, only while the window wants the list.
