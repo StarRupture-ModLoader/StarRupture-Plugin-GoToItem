@@ -4,8 +4,9 @@
 /// that have a locator arrow are drawn bigger (see GoToItemPins::MarkStyle): ticked ones with an extra ring, and
 /// the nearest one while nothing is ticked.
 /// Tick (game thread) samples the map transform; Render (render thread) draws.
-/// Ctrl+click on the open full map changes what is tracked (kClickCombo). On one of the marks it toggles that
-/// location's arrow; on a machine or a game map icon it tracks that spot as a place. Render notices the click, and
+/// A right click on the open full map changes what is tracked (kClickCombo). On one of the marks it toggles that
+/// location's arrow; on a machine or a game map icon it tracks that spot as a place. A drag or a held button does
+/// nothing. Render notices the click, and
 /// Tick decides and applies it with the map transform it has just sampled, writes one log line, and shows a few
 /// words at the spot when nothing could be done. The deciding and the wording are plain logic (GoToItemMapClick)
 /// with no game types, so they are unit-tested outside the game.
@@ -31,7 +32,56 @@ namespace SDK
 namespace GoToItemMapClick
 {
 	/// The click that acts on the map, in the loader's key name form.
-	constexpr const char* kClickCombo = "Ctrl+LeftMouseButton";
+	constexpr const char* kClickCombo = "RightMouseButton";
+
+	/// A click is a press and release no further apart than this, in time and in widget units.
+	constexpr double kMaxHoldSeconds = 0.35;
+	constexpr float  kMaxMovePx      = 6.0f;
+
+	/// The mouse button number of a key name: 0 left, 1 right, 2 middle, -1 for any other key.
+	inline int MouseButtonOf(const std::string& key)
+	{
+		if (key == "LeftMouseButton") return 0;
+		if (key == "RightMouseButton") return 1;
+		if (key == "MiddleMouseButton") return 2;
+		return -1;
+	}
+
+	/// Tells a click from a drag or a hold. Positions are viewport pixels, times seconds on any steady clock.
+	/// @note Not synchronized: Render alone owns it.
+	class ClickGesture
+	{
+	public:
+		/// The button went down. Only a press on the map, not over a loader window, can become a click.
+		void Press(float x, float y, double now, bool inside)
+		{
+			m_armed = inside;
+			m_x     = x;
+			m_y     = y;
+			m_at    = now;
+		}
+
+		/// The button came up.
+		/// @return True when it completes a click, which is at PressX, PressY.
+		bool Release(float x, float y, double now, float dpi)
+		{
+			const bool  armed = m_armed;
+			const float dx = x - m_x, dy = y - m_y, limit = kMaxMovePx * dpi;
+			m_armed = false;
+			return armed && now - m_at <= kMaxHoldSeconds && dx * dx + dy * dy <= limit * limit;
+		}
+
+		/// Forgets a press.
+		void Reset() { m_armed = false; }
+
+		float PressX() const { return m_x; }
+		float PressY() const { return m_y; }
+
+	private:
+		bool   m_armed = false;
+		float  m_x = 0.0f, m_y = 0.0f;
+		double m_at = 0.0;
+	};
 
 	constexpr float  kRadius        = 15.0f; ///< a mark's radius in widget units
 	constexpr float  kArrowFactor   = 1.3f;  ///< a mark with an arrow is this much bigger
@@ -66,7 +116,6 @@ namespace GoToItemMapClick
 	/// A spot a click can track: a game map icon the scan found, or a machine, with the category it belongs to.
 	struct Entry
 	{
-		std::string               categoryKey;
 		std::string               categoryName;
 		GoToItemState::SourceData source;
 		bool                      fogged = false; ///< hidden by the fog setting, so it cannot be clicked
@@ -344,7 +393,8 @@ namespace GoToItemMapMarks
 	/// @param world, deltaSeconds Not used.
 	/// @note Game thread only.
 	void Tick(SDK::UWorld* world, float deltaSeconds);
-	/// Draws the last sampled marks and a click's notice, and records a Ctrl+click on the map for the next Tick.
+	/// Draws the last sampled marks and a click's notice, and records a right click on the map for the next Tick.
+	/// Also draws the hint over the map when the key bar cannot show it.
 	/// Draws nothing while no map was sampled or every feature is off.
 	/// @note Render thread. Touches no UObject.
 	void Render(IModLoaderImGui* imgui);

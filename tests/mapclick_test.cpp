@@ -178,17 +178,14 @@ static void TestEntries()
 {
 	const View         v = MakeView();
 	std::vector<Entry> entries(3);
-	entries[0].categoryKey  = "poi.Cave";
 	entries[0].categoryName = "Cave";
 	entries[0].source.x     = 2000;
 	entries[0].source.y     = 0;
-	entries[1].categoryKey  = "building.BaseCore";
 	entries[1].categoryName = "Base core";
 	entries[1].source.name  = "Alpha base";
 	entries[1].source.x     = 2300;
 	entries[1].source.y     = 0;
 	entries[1].source.z     = 55;
-	entries[2].categoryKey  = "pin";
 	entries[2].categoryName = "Pin";
 	entries[2].source.x     = 90000;
 	int        asked        = 0;
@@ -346,6 +343,37 @@ static void TestApplyToState()
 	CHECK(ApplyToState(nearCap, pick) == GOTO_TRACKED_LIMIT);
 }
 
+static void TestClickGesture()
+{
+	CHECK(MouseButtonOf("LeftMouseButton") == 0);
+	CHECK(MouseButtonOf("RightMouseButton") == 1);
+	CHECK(MouseButtonOf("MiddleMouseButton") == 2);
+	CHECK(MouseButtonOf("F5") == -1);
+	CHECK(MouseButtonOf("") == -1);
+
+	ClickGesture g;
+	// A quick, still click counts, at the press point, once.
+	g.Press(100.0f, 200.0f, 10.0, true);
+	CHECK(g.Release(103.0f, 204.0f, 10.2, 1.0f));
+	CHECK(g.PressX() == 100.0f && g.PressY() == 200.0f);
+	CHECK(!g.Release(100.0f, 200.0f, 10.3, 1.0f));
+	// A drag, and a hold.
+	g.Press(100.0f, 200.0f, 10.0, true);
+	CHECK(!g.Release(107.0f, 200.0f, 10.1, 1.0f));
+	g.Press(100.0f, 200.0f, 10.0, true);
+	CHECK(!g.Release(100.0f, 200.0f, 10.4, 1.0f));
+	// The move limit grows with dpi.
+	g.Press(100.0f, 200.0f, 10.0, true);
+	CHECK(g.Release(111.0f, 200.0f, 10.1, 2.0f));
+	// No press, a forgotten press, and a press outside the map.
+	CHECK(!ClickGesture{}.Release(0.0f, 0.0f, 0.0, 1.0f));
+	g.Press(100.0f, 200.0f, 10.0, true);
+	g.Reset();
+	CHECK(!g.Release(100.0f, 200.0f, 10.1, 1.0f));
+	g.Press(100.0f, 200.0f, 10.0, false);
+	CHECK(!g.Release(100.0f, 200.0f, 10.1, 1.0f));
+}
+
 static void TestNotice()
 {
 	CHECK(!Notice{}.Visible(0.0));
@@ -366,6 +394,7 @@ int main()
 	TestMachinesAndMisses();
 	TestDescribe();
 	TestApplyToState();
+	TestClickGesture();
 	TestNotice();
 	if (g_fail == 0) std::printf("mapclick_test: all passed\n");
 	return g_fail == 0 ? 0 : 1;

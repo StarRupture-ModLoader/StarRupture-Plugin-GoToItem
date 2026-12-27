@@ -1,18 +1,16 @@
 /// @file
-/// The key hint for the map click, in the game's own hint bar on the full map: the modifier and the mouse key, then
-/// "Track / Untrack". The hint is one more of the game's own hint widgets, so it looks like them. It goes beside the
-/// map's other hints, in the first horizontal or vertical box above them, or at the bottom of the screen when there
-/// is no such box.
-/// The combo parsing and the once-per-menu bookkeeping carry no game types and are unit-tested outside the game.
-/// The widget work is in gotoitem_maphint.cpp.
-/// @note Client build only. Tick and Off run on the game thread. Shutdown may also run off it, and then only
-///   forgets its references.
+/// The key hint for the map click, on the full map: the mouse key, then "Track / Untrack". It is a row in the map's
+/// key bar, built like the game's own rows. When that row cannot be shown, the map marks draw the same words over
+/// the map instead (OverlayText). One log line per map open says which.
+/// The combo parsing and the wording carry no game types and are unit-tested outside the game. The widget work is in
+/// gotoitem_maphint.cpp.
+/// @note Client build only. Tick, Off and OverlayText run on the game thread. Shutdown may also run off it, and
+///   then only forgets its references.
 #pragma once
 
 #include <cctype>
 #include <cstring>
 #include <string>
-#include <vector>
 
 namespace GoToItemMapHint
 {
@@ -89,13 +87,10 @@ namespace GoToItemMapHint
 		return combo;
 	}
 
-	/// The text of the hint. When the widget cannot show the modifier beside the icon, the label names it ("Ctrl +
-	/// click: Track / Untrack") so it is not left out.
-	/// @param modifierShown True when the widget shows the modifier itself.
-	inline std::string Label(const Combo& combo, bool modifierShown)
+	/// The hint as one line of text, for drawing over the map: "Right-click: Track / Untrack", with any modifier
+	/// first ("Ctrl + click: Track / Untrack").
+	inline std::string Label(const Combo& combo)
 	{
-		if (modifierShown || combo.modifier.empty()) return kActionText;
-
 		std::string key = combo.key;
 		if (key == "LeftMouseButton")
 			key = "click";
@@ -103,68 +98,28 @@ namespace GoToItemMapHint
 			key = "right-click";
 		else if (key == "MiddleMouseButton")
 			key = "middle-click";
-		return combo.modifier + " + " + key + ": " + kActionText;
+		if (!combo.modifier.empty()) return combo.modifier + " + " + key + ": " + kActionText;
+		if (!key.empty()) key[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(key[0])));
+		return key + ": " + kActionText;
 	}
-
-	/// How far above a game hint the box for ours is looked for.
-	constexpr int kMaxHintLevels = 3;
-
-	/// Picks the panel our hint goes in.
-	/// @param chain Class names of a game hint's parent, that parent's parent, and so on.
-	/// @return The index of the first horizontal or vertical box within kMaxHintLevels, or -1 with none.
-	inline int PickHintPanel(const std::vector<std::string>& chain)
-	{
-		for (int i = 0; i < kMaxHintLevels && i < static_cast<int>(chain.size()); ++i)
-			if (chain[i] == "HorizontalBox" || chain[i] == "VerticalBox") return i;
-		return -1;
-	}
-
-	/// Tracks the map menu last given its hint, so that each menu gets it only once.
-	/// `Ref` is a weak menu reference, such as ObjectRef, that has == and a default value.
-	/// @note Game thread only.
-	template <class Ref>
-	class MenuOnce
-	{
-	public:
-		/// True when this menu still needs its hint: it is not the menu handled last, or the hint added to it is
-		/// gone (the old menu's slot was reused by a new one).
-		bool Due(const Ref& menu, bool hintAlive) const { return !m_has || !(m_menu == menu) || (m_added && !hintAlive); }
-
-		/// Records that the menu has been looked at.
-		/// @param added True when it now holds the hint.
-		void Handled(const Ref& menu, bool added)
-		{
-			m_menu  = menu;
-			m_has   = true;
-			m_added = added;
-		}
-
-		/// Forgets the menu, so the next one seen is due.
-		void Reset()
-		{
-			m_menu  = Ref();
-			m_has   = false;
-			m_added = false;
-		}
-
-	private:
-		Ref  m_menu{};
-		bool m_has   = false;
-		bool m_added = false;
-	};
 }
 
 namespace GoToItemMapHint
 {
-	/// While the full map is open: adds the hint to the map's hint bar, once per map menu. The caller calls it only
-	/// while map click is on.
+	/// While the full map is open: shows the hint, checking on each open that it is really on screen. With no map
+	/// open it notes that the map closed. The caller calls it only while map click is on.
 	/// @note Game thread only.
 	void Tick();
 
 	/// Map click is off or cannot work now: takes the hint out of its map menu and forgets it. With no map open it
-	/// does nothing and keeps what it knows.
+	/// only notes that the map closed.
 	/// @note Game thread only.
 	void Off();
+
+	/// Whether this open shows the hint as text over the map because the row in the key bar cannot be shown.
+	/// @param text Receives the words to draw when true.
+	/// @note Game thread only.
+	bool OverlayText(std::string* text);
 
 	/// Removes the hint when it safely can, and forgets the menu and the logging state.
 	/// @param onGameThread False at process exit or an off-thread unload, when no UObject may be touched.

@@ -1,8 +1,9 @@
 /// @file
-/// Adds the map click hint to the game's full map (see gotoitem_maphint.h). The hint is one of the game's own input
-/// hint widgets (the key icon and its text). Everything about the game's widgets is read by name through the loader
-/// (PluginLazyField). The one call into the game's own widget classes, the icon refresh, is found by name and
-/// called through ProcessEvent, so it needs no per-build row and no SDK wrapper code for those classes.
+/// Puts the map click hint in the full map's key bar (see gotoitem_maphint.h). The row is built the way the game
+/// builds its own: a button holding a box, with one of the game's input hint widgets (the key icon) and a text
+/// beside it. The style and layout are copied from a row of the game's that is on screen. The game's members are
+/// read by name through the loader (PluginLazyField), and widgets are made and changed through the engine's own
+/// functions, so nothing here needs a per-build row.
 /// @note Runs on the game thread, except Shutdown, which may also run off it.
 
 #include "gotoitem_maphint.h"
@@ -20,7 +21,6 @@
 #include "WBP_MapMenu_classes.hpp"
 
 #include <string>
-#include <vector>
 
 namespace GoToItemMapHint
 {
@@ -28,22 +28,49 @@ namespace GoToItemMapHint
 	{
 		using Widget = SDK::UWBP_CrInputActionWidget_C;
 
-		// On the map menu: the hints already in its bar. The first one that is there and
-		// has a parent is the model for where the new one goes and how it is laid out.
-		PluginLazyField<Widget*> g_placeMarker{ "PlaceMarkerActionWidget" };
-		PluginLazyField<Widget*> g_centerOnPlayer{ "CenterOnPlayerActionWidget" };
-		PluginLazyField<Widget*> g_zoomIn{ "ZoomInActionWidget" };
+		/// One of the key rows the game has in its map's bar: the button, the words and the key icon, by member name.
+		struct GameRowFields
+		{
+			PluginLazyField<SDK::UButton*>    button;
+			PluginLazyField<SDK::UTextBlock*> label;
+			PluginLazyField<Widget*>          hint;
+		};
 
-		// On a hint widget: its text, the modifier beside the icon, and the key the icon shows.
-		PluginLazyField<SDK::UTextBlock*> g_actionText{ "TxtAction" };
+		// The rows the game shows with a keyboard and mouse.
+		GameRowFields g_gameRows[] = {
+			{ { "CenterOnPlayerButton" }, { "CenterOnPlayerButtonName" }, { "CenterOnPlayerActionWidget" } },
+			{ { "ResetFiltersButton" }, { "ResetFiltersButtonName" }, { "ResetFiltersActionWidget" } },
+			{ { "CloseButton" }, { "CloseButtonName" }, { "BackActionWidget" } },
+		};
+
+		// On a game row's button and words: how they look. On our button: whether it can take focus.
+		PluginLazyField<SDK::FButtonStyle>         g_buttonStyle{ "WidgetStyle" };
+		PluginLazyField<bool>                      g_focusable{ "IsFocusable" };
+		PluginLazyField<SDK::FSlateFontInfo>       g_font{ "Font" };
+		PluginLazyField<SDK::FSlateColor>          g_color{ "ColorAndOpacity" };
+		PluginLazyField<SDK::FVector2D>            g_shadowOffset{ "ShadowOffset" };
+		PluginLazyField<SDK::FLinearColor>         g_shadowColor{ "ShadowColorAndOpacity" };
+		PluginLazyField<SDK::ETextTransformPolicy> g_transform{ "TextTransformPolicy" };
+
+		// On a key icon widget: the modifier beside the icon, and the key the icon shows.
 		PluginLazyField<SDK::UTextBlock*> g_modifierText{ "TxtMod" };
 		PluginLazyField<SDK::USizeBox*>   g_modifierBox{ "ModButton" };
 		PluginLazyField<bool>             g_overrideOn{ "OverrideKeyEnable" };
 		PluginLazyField<SDK::FKey>        g_overrideKey{ "OverrideKeyKbm" };
 
-		MenuOnce<ObjectRef<SDK::UCrUW_MapMenu>> g_once;
-		ObjectRef<SDK::UUserWidget>             g_row;
-		bool                                    g_logged = false; // one line per session
+		constexpr int kSettleTicks = 120; // how long a new open may take to show the row
+		constexpr int kMaxLevels   = 3;   // from a game row's key icon up to its button
+
+		// This open of the map. Game thread only.
+		ObjectRef<SDK::UCrUW_MapMenu> g_map;              // the menu last seen
+		bool                          g_open    = false;  // the map is open
+		bool                          g_logged  = false;  // this open has its log line
+		bool                          g_settled = false;  // the row or the overlay text is decided
+		bool                          g_overlay = false;  // the text is drawn over the map
+		int                           g_ticks   = 0;      // ticks of settling so far
+
+		ObjectRef<SDK::UWidget> g_row;    // our row in the bar
+		std::string             g_beside; // the game row it copies, for the log line
 
 		/// A box slot's layout, kept by value: the vertical and the horizontal box slot carry the same four
 		/// settings.
@@ -95,6 +122,17 @@ namespace GoToItemMapHint
 				ApplyTo(static_cast<SDK::UHorizontalBoxSlot*>(slot), layout);
 		}
 
+		/// Copies a button slot's padding and alignment to another. Does nothing unless both are button slots.
+		void CopyButtonSlot(const SDK::UPanelSlot* from, SDK::UPanelSlot* to)
+		{
+			if (!from || !to || !from->IsA(SDK::UButtonSlot::StaticClass()) || !to->IsA(SDK::UButtonSlot::StaticClass())) return;
+			const auto* theirs = static_cast<const SDK::UButtonSlot*>(from);
+			auto*       mine   = static_cast<SDK::UButtonSlot*>(to);
+			mine->SetPadding(theirs->Padding);
+			mine->SetHorizontalAlignment(theirs->HorizontalAlignment);
+			mine->SetVerticalAlignment(theirs->VerticalAlignment);
+		}
+
 		/// Makes game text from a string.
 		/// @pre The string is ASCII; both texts used here come from literals in this plugin.
 		SDK::FText TextOf(const std::string& text)
@@ -103,20 +141,7 @@ namespace GoToItemMapHint
 			return SDK::UKismetTextLibrary::Conv_StringToText(SDK::FString(wide.c_str()));
 		}
 
-		/// A hint already in the map's bar, to copy.
-		/// @return The first of the known hints that is there and in a panel, or null.
-		Widget* FindModel(const IPluginObjectProperties* properties, SDK::UCrUW_MapMenu* map)
-		{
-			PluginLazyField<Widget*>* const candidates[] = { &g_placeMarker, &g_centerOnPlayer, &g_zoomIn };
-			for (PluginLazyField<Widget*>* field : candidates)
-			{
-				Widget** found = field->In(properties, map);
-				if (found && *found && (*found)->GetParent()) return *found;
-			}
-			return nullptr;
-		}
-
-		/// The function that makes a hint widget draw its icon from the key set on it. Found by name.
+		/// The function that makes a key icon widget draw its icon from the key set on it. Found by name.
 		/// @return Null when the class is null or the game has no such function.
 		SDK::UFunction* RefreshFunction(SDK::UClass* hintClass)
 		{
@@ -130,165 +155,285 @@ namespace GoToItemMapHint
 			widget->ProcessEvent(func, nullptr);
 		}
 
-		/// Where the new hint goes: a panel, and the layout of the slot to copy.
-		struct Place
+		/// A row of the game's that is on screen, as the model for ours. Valid for the current tick only.
+		struct ModelRow
 		{
-			SDK::UPanelWidget* panel = nullptr; ///< null: no box above the model
-			SlotLayout         layout;
+			const char*           name   = nullptr; ///< the button's member name; null: no row found
+			SDK::UPanelWidget*    bar    = nullptr; ///< the box holding the rows
+			SDK::UButton*         button = nullptr;
+			SDK::UTextBlock*      label  = nullptr;
+			SDK::UWidget*         inner  = nullptr; ///< the button's content
+			SDK::UWidget*         icon   = nullptr; ///< the content's child that holds the key icon
 		};
 
-		/// The first box above the model hint, with the layout of its child that holds the model.
+		/// The first of the game's rows that is shown, sits in a horizontal box and has its parts where expected.
 		/// @note Game thread only.
-		Place FindPlace(Widget* model)
+		ModelRow FindModelRow(const IPluginObjectProperties* properties, SDK::UCrUW_MapMenu* map)
 		{
-			std::vector<SDK::UPanelWidget*> panels;
-			std::vector<std::string>        chain;
-			for (SDK::UPanelWidget* at = model->GetParent(); at && static_cast<int>(panels.size()) < kMaxHintLevels; at = at->GetParent())
+			for (GameRowFields& fields : g_gameRows)
 			{
-				panels.push_back(at);
-				chain.push_back(at->Class ? at->Class->GetName() : std::string());
+				SDK::UButton**    button = fields.button.In(properties, map);
+				SDK::UTextBlock** label  = fields.label.In(properties, map);
+				Widget**          hint   = fields.hint.In(properties, map);
+				if (!button || !*button || !label || !*label || !hint || !*hint || !(*button)->IsVisible()) continue;
+				SDK::UPanelWidget* bar = (*button)->GetParent();
+				if (!bar || !bar->IsA(SDK::UHorizontalBox::StaticClass())) continue;
+
+				SDK::UWidget* icon  = nullptr;
+				SDK::UWidget* inner = *hint;
+				for (int level = 1; level <= kMaxLevels && inner; ++level)
+				{
+					SDK::UWidget* up = inner->GetParent();
+					if (up == *button)
+					{
+						if (icon) return { fields.button.member, bar, *button, *label, inner, icon };
+						break;
+					}
+					icon  = inner;
+					inner = up;
+				}
 			}
-
-			Place     place;
-			const int index = PickHintPanel(chain);
-			if (index < 0) return place;
-			const SDK::UWidget* wrapper = index == 0 ? static_cast<SDK::UWidget*>(model) : panels[index - 1];
-			place.panel                 = panels[index];
-			place.layout                = LayoutOf(wrapper->Slot);
-			return place;
+			return {};
 		}
 
-		/// The menu's root canvas, where the hint goes when the map's hints are in no box.
-		/// @return Null when the menu's root is not a canvas.
+		/// A new plain widget, owned by the same tree as the game's rows.
+		/// @return Null when the engine would not make one.
 		/// @note Game thread only.
-		SDK::UCanvasPanel* RootCanvas(SDK::UCrUW_MapMenu* map)
+		template <class T>
+		T* Spawn(SDK::UObject* outer)
 		{
-			SDK::UWidget* root = map->WidgetTree ? map->WidgetTree->RootWidget : nullptr;
-			return root && root->IsA(SDK::UCanvasPanel::StaticClass()) ? static_cast<SDK::UCanvasPanel*>(root) : nullptr;
+			SDK::UObject* made = SDK::UGameplayStatics::SpawnObject(T::StaticClass(), outer);
+			return made && made->IsA(T::StaticClass()) ? static_cast<T*>(made) : nullptr;
 		}
 
-		/// Puts a canvas slot at the bottom centre, below the map, sized to its content.
+		/// Makes our label look like the game's. A look that cannot be read keeps the engine's default.
 		/// @note Game thread only.
-		void PinToBottom(SDK::UCanvasPanelSlot* slot)
+		void StyleLabel(const IPluginObjectProperties* properties, SDK::UTextBlock* model, SDK::UTextBlock* mine)
 		{
-			SDK::FAnchors anchors{};
-			anchors.Minimum.X = anchors.Maximum.X = 0.5;
-			anchors.Minimum.Y = anchors.Maximum.Y = 1.0;
-			SDK::FVector2D alignment{};
-			alignment.X = 0.5;
-			alignment.Y = 1.0;
-			slot->SetAnchors(anchors);
-			slot->SetAlignment(alignment);
-			slot->SetPosition(SDK::FVector2D{});
-			slot->SetAutoSize(true);
+			if (const auto* font = g_font.In(properties, model)) mine->SetFont(*font);
+			if (const auto* color = g_color.In(properties, model)) mine->SetColorAndOpacity(*color);
+			if (const auto* offset = g_shadowOffset.In(properties, model)) mine->SetShadowOffset(*offset);
+			if (const auto* shadow = g_shadowColor.In(properties, model)) mine->SetShadowColorAndOpacity(*shadow);
+			if (const auto* transform = g_transform.In(properties, model)) mine->SetTextTransformPolicy(*transform);
 		}
 
-		/// Adds the hint to the menu's bar. The checks that need no widget come before one is created, and the rest
-		/// before it is attached, so a widget that fails them is never shown and nothing keeps it alive.
-		/// @return An empty string on success, else why not; the map then simply has no hint.
-		std::string AddHint(SDK::UCrUW_MapMenu* map)
+		/// Puts our box in the bar, inside a button styled and laid out like the model's so it is spaced like the
+		/// game's rows. Without such a button the box goes into the bar on its own.
+		/// @return The widget added to the bar, or null when the bar would take neither.
+		/// @note Game thread only.
+		SDK::UWidget* AddToBar(const IPluginObjectProperties* properties, const ModelRow& model, SDK::UHorizontalBox* box)
 		{
-			IPluginHooks*                  hooks      = GetHooks();
-			const IPluginObjectProperties* properties = hooks ? hooks->ObjectProperties : nullptr;
-			if (!properties) return "this loader cannot read the game's widgets by name";
+			const SlotLayout    layout = LayoutOf(model.button->Slot);
+			SDK::UButton*       button = Spawn<SDK::UButton>(model.bar->Outer);
+			const auto*         style  = g_buttonStyle.In(properties, model.button);
+			bool*               focus  = g_focusable.In(properties, button);
+			if (button && style && focus)
+			{
+				// Before it is attached: the on-screen button takes these when it is built.
+				*focus = false;
+				button->SetStyle(*style);
+				button->SetVisibility(SDK::ESlateVisibility::HitTestInvisible);
+				if (SDK::UPanelSlot* slot = model.bar->AddChild(button))
+				{
+					Apply(slot, layout);
+					if (SDK::UPanelSlot* content = button->AddChild(box))
+					{
+						CopyButtonSlot(model.inner->Slot, content);
+						return button;
+					}
+					button->RemoveFromParent();
+				}
+			}
+			box->SetVisibility(SDK::ESlateVisibility::HitTestInvisible);
+			SDK::UPanelSlot* slot = model.bar->AddChild(box);
+			if (!slot) return nullptr;
+			Apply(slot, layout);
+			return box;
+		}
 
-			Widget* model = FindModel(properties, map);
-			if (!model) return "the map has none of the game's hints to copy";
+		/// Builds our row in the model's bar and keeps it in g_row. The checks that need no widget come before one is
+		/// created, and the key icon's before anything is attached, so a row that fails them is never shown.
+		/// @return An empty string on success, else why not.
+		/// @note Game thread only.
+		std::string BuildRow(const IPluginObjectProperties* properties, SDK::UCrUW_MapMenu* map, const ModelRow& model)
+		{
 			const Combo combo = ParseCombo(GoToItemMapClick::kClickCombo);
 			if (!combo.valid) return "the map click key is not one the hint can show";
-
 			SDK::UClass* hintClass = Widget::StaticClass();
-			if (!hintClass) return "the game's hint widget is not loaded";
+			if (!hintClass) return "the game's key icon widget is not loaded";
 			SDK::UFunction* refresh = RefreshFunction(hintClass);
-			if (!refresh) return "the game's hint has no icon refresh";
+			if (!refresh) return "the game's key icon has no refresh";
 			SDK::APlayerController* owner = map->GetOwningPlayer();
-			if (!owner) return "the map has no player to create a hint for";
+			if (!owner) return "the map has no player to create a key icon for";
 			SDK::UUserWidget* made = SDK::UWidgetBlueprintLibrary::Create(map, hintClass, owner);
-			if (!made) return "the game would not create a hint";
-			Widget* row = static_cast<Widget*>(made);
+			if (!made) return "the game would not create a key icon";
+			Widget* icon = static_cast<Widget*>(made);
 
-			SDK::UTextBlock** text = g_actionText.In(properties, row);
-			if (!text || !*text) return "the game's hint has no text to set";
-			bool*      overrideOn  = g_overrideOn.In(properties, row);
-			SDK::FKey* overrideKey = g_overrideKey.In(properties, row);
-			if (!overrideOn || !overrideKey) return "the game's hint cannot be given a key";
-
+			bool*      overrideOn  = g_overrideOn.In(properties, icon);
+			SDK::FKey* overrideKey = g_overrideKey.In(properties, icon);
+			if (!overrideOn || !overrideKey) return "the game's key icon cannot be given a key";
 			// A key that already looks up its details (anything but the unset key) is not
 			// ours to rename: that cache would still describe the old key.
 			const uint8_t* pad = overrideKey->Pad_8;
 			for (size_t i = 0; i < sizeof(overrideKey->Pad_8); ++i)
-				if (pad[i]) return "the game's hint already holds a key";
+				if (pad[i]) return "the game's key icon already holds a key";
+			SDK::UTextBlock** modText = g_modifierText.In(properties, icon);
+			SDK::USizeBox**   modBox  = g_modifierBox.In(properties, icon);
+			if (!combo.modifier.empty() && !(modText && *modText && modBox && *modBox))
+				return "the game's key icon cannot show the modifier";
 
-			SDK::UTextBlock** modText       = g_modifierText.In(properties, row);
-			SDK::USizeBox**   modBox        = g_modifierBox.In(properties, row);
-			const bool        modifierShown = modText && *modText && modBox && *modBox;
+			SDK::UHorizontalBox* box   = Spawn<SDK::UHorizontalBox>(model.bar->Outer);
+			SDK::UTextBlock*     words = Spawn<SDK::UTextBlock>(model.bar->Outer);
+			if (!box || !words) return "the engine would not create the row";
+			icon->SetVisibility(SDK::ESlateVisibility::HitTestInvisible);
+			SDK::UPanelSlot* iconSlot  = box->AddChild(icon);
+			SDK::UPanelSlot* wordsSlot = box->AddChild(words);
+			if (!iconSlot || !wordsSlot) return "the row would not take its parts";
+			Apply(iconSlot, LayoutOf(model.icon->Slot));
+			if (model.label->GetParent() == model.inner) Apply(wordsSlot, LayoutOf(model.label->Slot));
+			StyleLabel(properties, model.label, words);
+			words->SetText(TextOf(kActionText));
 
-			// Attached first: the widget's own construct code runs on attach, and the key
-			// and text are set after it.
-			row->SetVisibility(SDK::ESlateVisibility::HitTestInvisible);
-			const Place        place  = FindPlace(model);
-			SDK::UCanvasPanel* canvas = place.panel ? nullptr : RootCanvas(map);
-			SDK::UPanelWidget* panel  = place.panel ? place.panel : canvas;
-			if (!panel) return "the map has no panel for another hint";
-			SDK::UPanelSlot* slot = panel->AddChild(row);
-			if (!slot) return "the map's hint panel would not take another hint";
-			if (canvas)
-				PinToBottom(static_cast<SDK::UCanvasPanelSlot*>(slot));
-			else
-				Apply(slot, place.layout);
+			// Attached before the key is set: the icon's own construct code runs on attach.
+			SDK::UWidget* row = AddToBar(properties, model, box);
+			if (!row) return "the map's key bar would not take another row";
 			g_row.Set(row);
 
 			const std::wstring keyName(combo.key.begin(), combo.key.end());
 			overrideKey->KeyName = SDK::UKismetStringLibrary::Conv_StringToName(SDK::FString(keyName.c_str()));
 			*overrideOn          = true;
-			Refresh(row, refresh);
-
-			// After the refresh, which sets the icon and may touch the texts.
-			(*text)->SetText(TextOf(Label(combo, modifierShown)));
-			if (modifierShown && !combo.modifier.empty())
+			Refresh(icon, refresh);
+			// After the refresh, which may touch the modifier.
+			if (!combo.modifier.empty())
 			{
 				(*modText)->SetText(TextOf(combo.modifier));
 				(*modBox)->SetVisibility(SDK::ESlateVisibility::SelfHitTestInvisible);
 			}
-
-			if (!g_logged)
-				LOG_INFO("Map hint added ('%s', %s, %s)", GoToItemMapClick::kClickCombo,
-				         modifierShown ? "modifier beside the icon" : "modifier in the text",
-				         canvas ? "at the bottom of the screen: the map's hints are in no box" : "in the map's hint bar");
+			else if (modBox && *modBox)
+				(*modBox)->SetVisibility(SDK::ESlateVisibility::Collapsed);
 			return {};
+		}
+
+		/// Takes our row out of its bar, if it is still alive.
+		/// @note Game thread only, with the map open.
+		void RemoveRow()
+		{
+			if (SDK::UWidget* row = g_row.Get()) row->RemoveFromParent();
+			g_row.Reset();
+		}
+
+		/// Writes this open's one "Map hint:" line, if it has none yet.
+		void LogOnce(const std::string& line)
+		{
+			if (!g_logged) LOG_INFO("Map hint: %s", line.c_str());
+			g_logged = true;
+		}
+
+		/// Gives up on the row for this open: the words are drawn over the map instead.
+		/// @note Game thread only, with the map open.
+		void UseOverlay(const std::string& why)
+		{
+			RemoveRow();
+			g_overlay = true;
+			g_settled = true;
+			LogOnce("overlay text, because " + why);
+		}
+
+		/// The map is no longer open: the next one seen is a new open. Our row stays with its menu.
+		void Closed()
+		{
+			if (!g_open) return;
+			LogOnce("not checked, the map closed first");
+			g_open    = false;
+			g_logged  = false;
+			g_settled = false;
+			g_overlay = false;
+		}
+
+		/// One tick of showing the row: builds it once a game row can be copied, then waits until it is on screen.
+		/// @note Game thread only.
+		void Settle(SDK::UCrUW_MapMenu* map)
+		{
+			++g_ticks;
+			IPluginHooks*                  hooks      = GetHooks();
+			const IPluginObjectProperties* properties = hooks ? hooks->ObjectProperties : nullptr;
+			if (!properties) return UseOverlay("this loader cannot read the game's widgets by name");
+			if (!map->IsA(SDK::UWBP_MapMenu_C::StaticClass())) return UseOverlay("the open map is not the game's full map");
+
+			if (!g_row.Get())
+			{
+				const ModelRow model = FindModelRow(properties, map);
+				if (!model.name)
+				{
+					if (g_ticks >= kSettleTicks) UseOverlay("the map shows none of the game's key rows");
+					return;
+				}
+				g_beside               = model.name;
+				const std::string why = BuildRow(properties, map, model);
+				if (!why.empty()) UseOverlay(why);
+				return; // a new row is laid out on a later frame
+			}
+
+			GoToItemMapOverlay::Geo geo;
+			SDK::UWidget*           row = g_row.Get();
+			if (GoToItemMapOverlay::SampleGeo(row, map->GetOwningPlayer(), &geo) && geo.visible && geo.absSize[0] > 0.0 &&
+			    geo.absSize[1] > 0.0)
+			{
+				char at[96];
+				std::snprintf(at, sizeof(at), "), at (%.0f, %.0f) size %.0f x %.0f, visible", geo.topLeft[0], geo.topLeft[1],
+				              geo.absSize[0], geo.absSize[1]);
+				g_settled = true;
+				LogOnce("game bar (beside " + g_beside + at);
+			}
+			else if (g_ticks >= kSettleTicks)
+				UseOverlay("the row in the key bar never showed");
 		}
 	}
 
-	/// Looks up the open map and adds its hint if due. A failure is recorded for that menu, so it is not retried
-	/// every tick. Only the first attempt since load is logged.
+	/// Notices a new open (or a new menu), keeps the row from last time only while it is still in this map's bar,
+	/// and settles it. Once settled, nothing is touched until the next open.
 	void Tick()
 	{
 		SDK::UCrUW_MapMenu* map = GoToItemMapOverlay::ActiveLocalMap();
-		if (!map) return; // a menu that stays open keeps its hint, so nothing is forgotten here
+		if (!map) return Closed();
 
 		const ObjectRef<SDK::UCrUW_MapMenu> ref(map);
-		if (!g_once.Due(ref, g_row.Get() != nullptr)) return;
+		if (g_open && !(g_map == ref)) Closed();
+		if (!g_open)
+		{
+			g_open  = true;
+			g_map   = ref;
+			g_ticks = 0;
 
-		std::string why;
-		if (!map->IsA(SDK::UWBP_MapMenu_C::StaticClass()))
-			why = "the open map is not the game's full map";
-		else
-			why = AddHint(map);
-
-		g_once.Handled(ref, why.empty());
-		if (!why.empty() && !g_logged) LOG_WARN("Map hint not added: %s", why.c_str());
-		g_logged = true;
+			IPluginHooks*                  hooks      = GetHooks();
+			const IPluginObjectProperties* properties = hooks ? hooks->ObjectProperties : nullptr;
+			SDK::UWidget*                  row        = g_row.Get();
+			const ModelRow                 model      = row && properties ? FindModelRow(properties, map) : ModelRow{};
+			if (model.name && row->GetParent() == model.bar)
+				g_beside = model.name;
+			else
+				RemoveRow();
+		}
+		if (!g_settled) Settle(map);
 	}
 
 	/// The row is taken out only while a map is open: a closed menu may already be in the garbage collector's
-	/// purge, where a call on it is fatal. With no map open the state is kept, so the same menu opened again is not
-	/// given a second row.
+	/// purge, where a call on it is fatal. This open's log line is not written twice.
 	void Off()
 	{
-		if (!GoToItemMapOverlay::ActiveLocalMap()) return;
-		if (SDK::UUserWidget* row = g_row.Get()) row->RemoveFromParent();
-		g_row.Reset();
-		g_once.Reset();
+		if (!GoToItemMapOverlay::ActiveLocalMap()) return Closed();
+		RemoveRow();
+		g_settled = false;
+		g_overlay = false;
+		g_ticks   = 0;
+	}
+
+	/// See gotoitem_maphint.h.
+	bool OverlayText(std::string* text)
+	{
+		if (!g_overlay) return false;
+		*text = Label(ParseCombo(GoToItemMapClick::kClickCombo));
+		return true;
 	}
 
 	/// Off the game thread it only forgets the weak references.
@@ -296,8 +441,11 @@ namespace GoToItemMapHint
 	{
 		if (onGameThread) Off();
 		g_row.Reset();
-		g_once.Reset();
-		g_logged = false;
+		g_map.Reset();
+		g_open    = false;
+		g_logged  = false;
+		g_settled = false;
+		g_overlay = false;
 	}
 }
 

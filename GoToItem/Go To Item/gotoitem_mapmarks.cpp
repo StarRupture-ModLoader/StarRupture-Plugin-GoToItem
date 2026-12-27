@@ -47,9 +47,11 @@ namespace GoToItemMapMarks
 			GoToItemMapOverlay::Snapshot map{}; // map.valid false = draw nothing
 			std::vector<Mark>            marks;
 			GoToItemMapClick::Notice     notice; // the words at a click that did nothing
+			bool                         hintText = false; // draw hintLabel over the map
+			std::string                  hintLabel;
 		};
 
-		/// A Ctrl+click Render saw on the map, waiting for the next Tick to act on it.
+		/// A click Render saw on the map, waiting for the next Tick to act on it.
 		struct Click
 		{
 			bool  pending = false;
@@ -60,6 +62,7 @@ namespace GoToItemMapMarks
 		std::mutex        g_lock;
 		Shared            g_shared;
 		Click             g_click;           // under g_lock
+		GoToItemMapClick::ClickGesture g_gesture; // Render only
 		std::vector<Mark> g_scratch;         // Tick only: keeps its storage between ticks
 		Shared            g_frame;           // Render only: keeps its storage between frames
 		bool              g_faulted = false; // game thread only; hides the marks until RELOAD
@@ -137,7 +140,7 @@ namespace GoToItemMapMarks
 		}
 
 		/// Carries out a click's action, through the places module or the state.
-		/// @return A GoToResult; the cap notice is shown from it.
+		/// @return A GoToResult; the click's notice and log line are made from it.
 		/// @note Game thread only.
 		int32_t Execute(const GoToItemMapClick::Action& action)
 		{
@@ -167,23 +170,48 @@ namespace GoToItemMapMarks
 			}
 		}
 
-		/// Hands a Ctrl+click on the map canvas, not on one of the loader's windows, to the next Tick.
+		/// Hands a click on the map canvas, not on one of the loader's windows, to the next Tick. A press that moves
+		/// or is held is not a click. The mouse is only read, so the game still gets the button.
 		/// @note Render thread.
 		void DetectClick(IModLoaderImGui* ui, const GoToItemMapOverlay::Snapshot& map)
 		{
-			if (!ui->IsMouseClicked(0, false)) return;
-			IPluginSelf*  self  = g_self;
-			IPluginHooks* hooks = self ? self->hooks : nullptr;
-			if (!hooks || !hooks->Input || !hooks->Input->IsKeyHeld || !hooks->Input->IsKeyHeld(GoToItemMapClick::kClickCombo)) return;
+			static const GoToItemMapHint::Combo combo  = GoToItemMapHint::ParseCombo(GoToItemMapClick::kClickCombo);
+			static const int                    button = GoToItemMapClick::MouseButtonOf(combo.key);
+			if (button < 0) return;
+
 			float x = 0.0f, y = 0.0f;
 			ui->GetMousePos(&x, &y);
-			if (x < map.clip[0] || x > map.clip[2] || y < map.clip[1] || y > map.clip[3]) return;
-			if (ui->IsWindowHovered(1 << 2)) // ImGuiHoveredFlags_AnyWindow
-				return;
+			if (ui->IsMouseClicked(button, false))
+			{
+				bool inside = x >= map.clip[0] && x <= map.clip[2] && y >= map.clip[1] && y <= map.clip[3] &&
+				              !ui->IsWindowHovered(1 << 2); // ImGuiHoveredFlags_AnyWindow
+				if (inside && !combo.modifier.empty())
+				{
+					IPluginSelf*  self  = g_self;
+					IPluginHooks* hooks = self ? self->hooks : nullptr;
+					inside = hooks && hooks->Input && hooks->Input->IsKeyHeld && hooks->Input->IsKeyHeld(GoToItemMapClick::kClickCombo);
+				}
+				g_gesture.Press(x, y, NowSeconds(), inside);
+			}
+			if (!ui->IsMouseReleased(button) || !g_gesture.Release(x, y, NowSeconds(), map.dpi)) return;
 			std::lock_guard<std::mutex> guard(g_lock);
 			g_click.pending = true;
-			g_click.x       = x;
-			g_click.y       = y;
+			g_click.x       = g_gesture.PressX();
+			g_click.y       = g_gesture.PressY();
+		}
+
+		/// Draws the hint in the map's bottom left corner, with the notice's shadow.
+		/// @note Render thread.
+		void DrawHintText(IModLoaderImGui* ui, const std::string& text, const GoToItemMapOverlay::Snapshot& map)
+		{
+			const PluginDrawList dl = ui->GetForegroundDrawList();
+			if (!dl) return;
+			float width = 0.0f, height = 0.0f;
+			ui->CalcTextSize(text.c_str(), &width, &height, false, -1.0f);
+			const float x = map.clip[0] + 8.0f * map.dpi;
+			const float y = map.clip[3] - 8.0f * map.dpi - height;
+			ui->DL_AddText(dl, x + map.dpi, y + map.dpi, 0xC0000000, text.c_str());
+			ui->DL_AddText(dl, x, y, 0xFFFFFFFF, text.c_str());
 		}
 
 		/// Acts on the click Render left, with the map as just sampled: one log line per click, and a notice at the
@@ -280,12 +308,17 @@ namespace GoToItemMapMarks
 				g_logged = true;
 				LOG_WARN("Map marks hidden: the game's own markers are not where the map transform puts them");
 			}
-			if (result.status != GoToItemMapOverlay::Status::NoMap) GoToItemMapHint::Off();
+			if (result.status == GoToItemMapOverlay::Status::NoMap)
+				GoToItemMapHint::Tick(); // it sees the map close
+			else
+				GoToItemMapHint::Off();
 			Clear();
 			return;
 		}
 		g_logged = false;
 		GoToItemMapHint::Tick();
+		std::string hintLabel;
+		const bool  hintText = GoToItemMapHint::OverlayText(&hintLabel);
 
 		const auto snapshot = GoToItemState::Instance().GetSnapshot();
 		HandleClick(map, snapshot.get());
@@ -314,7 +347,9 @@ namespace GoToItemMapMarks
 		}
 
 		std::lock_guard<std::mutex> guard(g_lock);
-		g_shared.map = map;
+		g_shared.map      = map;
+		g_shared.hintText = hintText;
+		g_shared.hintLabel.swap(hintLabel);
 		g_shared.marks.swap(marks);
 	}
 
@@ -355,17 +390,26 @@ namespace GoToItemMapMarks
 	void Render(IModLoaderImGui* ui)
 	{
 		// Off (a host denied it, or nothing resolved): draw nothing, even a last frame.
-		if (!ui || !GoToItemFields::AnyFeatureOn()) return;
+		if (!ui || !GoToItemFields::AnyFeatureOn())
+		{
+			g_gesture.Reset();
+			return;
+		}
 
 		Shared& data = g_frame;
 		{
 			std::lock_guard<std::mutex> guard(g_lock);
-			if (!g_shared.map.valid) return;
+			if (!g_shared.map.valid)
+			{
+				g_gesture.Reset(); // a press never pairs with a release after the map was gone
+				return;
+			}
 			data = g_shared;
 		}
 
 		DetectClick(ui, data.map);
 		if (!data.marks.empty()) DrawMarks(ui, data);
+		if (data.hintText) DrawHintText(ui, data.hintLabel, data.map);
 		DrawNotice(ui, data.notice, data.map.dpi);
 	}
 }

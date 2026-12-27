@@ -59,66 +59,23 @@ static void TestParse()
 
 static void TestLabel()
 {
-	// The widget shows the modifier beside the icon: the text is only the action.
-	CHECK(Label(ParseCombo("Ctrl+LeftMouseButton"), true) == "Track / Untrack");
+	// The click as it is: no modifier.
+	const Combo right = ParseCombo("RightMouseButton");
+	CHECK(right.valid && right.modifier.empty() && right.key == "RightMouseButton");
+	CHECK(Label(right) == "Right-click: Track / Untrack");
 
-	// It cannot: the text names the modifier and the click.
-	CHECK(Label(ParseCombo("Ctrl+LeftMouseButton"), false) == "Ctrl + click: Track / Untrack");
-	CHECK(Label(ParseCombo("Alt+RightMouseButton"), false) == "Alt + right-click: Track / Untrack");
-	CHECK(Label(ParseCombo("Shift+MiddleMouseButton"), false) == "Shift + middle-click: Track / Untrack");
-	CHECK(Label(ParseCombo("Ctrl+Shift+F5"), false) == "Ctrl+Shift + F5: Track / Untrack");
-
-	// Nothing to name without a modifier.
-	CHECK(Label(ParseCombo("LeftMouseButton"), false) == "Track / Untrack");
-}
-
-static void TestPickHintPanel()
-{
-	CHECK(PickHintPanel({ "HorizontalBox" }) == 0);
-	CHECK(PickHintPanel({ "Overlay", "VerticalBox", "HorizontalBox" }) == 1);
-	CHECK(PickHintPanel({ "Overlay", "SizeBox", "HorizontalBox" }) == 2);
-	// Too far up, or none.
-	CHECK(PickHintPanel({ "Overlay", "SizeBox", "Border", "HorizontalBox" }) == -1);
-	CHECK(PickHintPanel({ "Overlay", "CanvasPanel" }) == -1);
-	CHECK(PickHintPanel({}) == -1);
-}
-
-static void TestMenuOnce()
-{
-	MenuOnce<int> once;
-
-	// Nothing handled yet: due.
-	CHECK(once.Due(1, false));
-	once.Handled(1, true);
-
-	// The same menu with its hint still there: not due again.
-	CHECK(!once.Due(1, true));
-	CHECK(!once.Due(1, true));
-
-	// A new menu: due. A closed and reopened map is a new menu.
-	CHECK(once.Due(2, true));
-
-	// The hint was added to menu 1 and is gone while the menu stays: due.
-	CHECK(once.Due(1, false));
-
-	// A menu that could not take the hint is not retried every tick.
-	once.Handled(2, false);
-	CHECK(!once.Due(2, false));
-	CHECK(once.Due(3, false));
-
-	// Reset forgets the menu.
-	once.Handled(3, true);
-	CHECK(!once.Due(3, true));
-	once.Reset();
-	CHECK(once.Due(3, true));
+	// A modifier comes first, and a mouse button is named as the click.
+	CHECK(Label(ParseCombo("Ctrl+LeftMouseButton")) == "Ctrl + click: Track / Untrack");
+	CHECK(Label(ParseCombo("Alt+RightMouseButton")) == "Alt + right-click: Track / Untrack");
+	CHECK(Label(ParseCombo("Shift+MiddleMouseButton")) == "Shift + middle-click: Track / Untrack");
+	CHECK(Label(ParseCombo("Ctrl+Shift+F5")) == "Ctrl+Shift + F5: Track / Untrack");
+	CHECK(Label(ParseCombo("LeftMouseButton")) == "Click: Track / Untrack");
 }
 
 int main()
 {
 	TestParse();
 	TestLabel();
-	TestPickHintPanel();
-	TestMenuOnce();
 	if (g_fail == 0) std::printf("maphint_test: all passed\n");
 	return g_fail == 0 ? 0 : 1;
 }
