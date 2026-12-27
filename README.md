@@ -20,7 +20,13 @@ A StarRupture plugin built on the StarRupture ModLoader. Search for an item, a b
 
    ![Two locators on screen: each tracked item's icon, its distance and an arrow. The one at the right edge points the way to turn.](images/gti-locators.png)
 
-4. Look at the full map: every location of a tracked target has a mark, the icon on a big colored circle. The locations that have a locator are drawn bigger, and the ones you ticked get an extra ring in the target's color. You can also click on the map: **Ctrl+click** a mark or a game icon to track or untrack it. On a Go to Item mark it turns that location's locator on or off (the last one untracks the target). On a building, point of interest, dead body, drone, map pin or player icon it tracks that spot, and a second Ctrl+click untracks it. At 64, the text "You're tracking 64 already. Untrack one first." shows next to the mouse for a moment. With **Hide locations in fog** on, icons in fog cannot be clicked. The map's hint bar shows **Ctrl + click: Track / Untrack** next to the game's own hints, so you can see it is there.
+4. Look at the full map: every location of a tracked target has a mark, the icon on a big colored circle. The locations that have a locator are drawn bigger, and the ones you ticked get an extra ring in the target's color. You can also click on the map, and the map shows **Ctrl + click: Track / Untrack** below it as a reminder.
+
+   **Ctrl+left click** a mark, a machine or a map icon to track or untrack it. On a Go to Item mark it turns that location's locator on or off (the last one untracks the target). On a machine or a map icon (building, point of interest, dead body, drone, map pin or player) it tracks that spot, and a second Ctrl+left click untracks it. A machine can be clicked when it is set to make an item or holds it in its output, and so can a Cargo Receiver set to receive one. Click near its middle. When you join someone's server, only the machines and Cargo Receivers of items you already track can be clicked.
+
+   You can't click conveyors, rails, pipes, foundations or walls, or power and storage buildings that have no map icon. With **Hide locations in fog** on, you can't click anything in fog either.
+
+   A click that finds nothing shows "Nothing to track here" or "In fog" at the spot for a moment. At 64, it shows "You're tracking 64 already. Untrack one first." Every click also writes one line to `ModLoader.log`.
 
    ![The full map with tracked targets: each location's mark is the item's icon on a circle in its color](images/gti-map.jpg)
 
