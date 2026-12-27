@@ -63,12 +63,12 @@ namespace GoToItemMapHint
 		constexpr int kMaxLevels   = 3;   // from a game row's key icon up to its button
 
 		// This open of the map. Game thread only.
-		ObjectRef<SDK::UCrUW_MapMenu> g_map;              // the menu last seen
-		bool                          g_open    = false;  // the map is open
-		bool                          g_logged  = false;  // this open has its log line
-		bool                          g_settled = false;  // the row or the overlay text is decided
-		bool                          g_overlay = false;  // the text is drawn over the map
-		int                           g_ticks   = 0;      // ticks of settling so far
+		ObjectRef<SDK::UCrUW_MapMenu> g_map;             // the menu last seen
+		bool                          g_open    = false; // the map is open
+		bool                          g_logged  = false; // this open has its log line
+		bool                          g_settled = false; // the row or the overlay text is decided
+		bool                          g_overlay = false; // the text is drawn over the map
+		int                           g_ticks   = 0;     // ticks of settling so far
 
 		ObjectRef<SDK::UWidget> g_row;    // our row in the bar
 		std::string             g_beside; // the game row it copies, for the log line
@@ -159,12 +159,12 @@ namespace GoToItemMapHint
 		/// A row of the game's that is on screen, as the model for ours. Valid for the current tick only.
 		struct ModelRow
 		{
-			const char*           name   = nullptr; ///< the button's member name; null: no row found
-			SDK::UPanelWidget*    bar    = nullptr; ///< the box holding the rows
-			SDK::UButton*         button = nullptr;
-			SDK::UTextBlock*      label  = nullptr;
-			SDK::UWidget*         inner  = nullptr; ///< the button's content
-			SDK::UWidget*         icon   = nullptr; ///< the content's child that holds the key icon
+			const char*        name   = nullptr; ///< the button's member name; null: no row found
+			SDK::UPanelWidget* bar    = nullptr; ///< the box holding the rows
+			SDK::UButton*      button = nullptr;
+			SDK::UTextBlock*   label  = nullptr;
+			SDK::UWidget*      inner  = nullptr; ///< the button's content
+			SDK::UWidget*      icon   = nullptr; ///< the content's child that holds the key icon
 		};
 
 		/// The first of the game's rows that is shown, sits in a horizontal box and has its parts where expected.
@@ -224,10 +224,10 @@ namespace GoToItemMapHint
 		/// @note Game thread only.
 		SDK::UWidget* AddToBar(const IPluginObjectProperties* properties, const ModelRow& model, SDK::UHorizontalBox* box)
 		{
-			const SlotLayout    layout = LayoutOf(model.button->Slot);
-			SDK::UButton*       button = Spawn<SDK::UButton>(model.bar->Outer);
-			const auto*         style  = g_buttonStyle.In(properties, model.button);
-			bool*               focus  = g_focusable.In(properties, button);
+			const SlotLayout layout = LayoutOf(model.button->Slot);
+			SDK::UButton*    button = Spawn<SDK::UButton>(model.bar->Outer);
+			const auto*      style  = g_buttonStyle.In(properties, model.button);
+			bool*            focus  = g_focusable.In(properties, button);
 			if (button && style && focus)
 			{
 				// Before it is attached: the on-screen button takes these when it is built.
@@ -369,7 +369,7 @@ namespace GoToItemMapHint
 					if (g_ticks >= kSettleTicks) UseOverlay("the map shows none of the game's key rows");
 					return;
 				}
-				g_beside               = model.name;
+				g_beside              = model.name;
 				const std::string why = BuildRow(properties, map, model);
 				if (!why.empty()) UseOverlay(why);
 				return; // a new row is laid out on a later frame

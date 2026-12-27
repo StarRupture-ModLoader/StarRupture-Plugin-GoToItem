@@ -46,7 +46,7 @@ namespace GoToItemMapMarks
 		{
 			GoToItemMapOverlay::Snapshot map{}; // map.valid false = draw nothing
 			std::vector<Mark>            marks;
-			GoToItemMapClick::Notice     notice; // the words at a click that did nothing
+			GoToItemMapClick::Notice     notice;           // the words at a click that did nothing
 			bool                         hintText = false; // draw hintLabel over the map
 			std::string                  hintLabel;
 		};
@@ -58,15 +58,15 @@ namespace GoToItemMapMarks
 			float x = 0.0f, y = 0.0f;
 		};
 
-		IPluginSelf*      g_self = nullptr;
-		std::mutex        g_lock;
-		Shared            g_shared;
-		Click             g_click;           // under g_lock
-		GoToItemMapClick::ClickGesture g_gesture; // Render only
-		std::vector<Mark> g_scratch;         // Tick only: keeps its storage between ticks
-		Shared            g_frame;           // Render only: keeps its storage between frames
-		bool              g_faulted = false; // game thread only; hides the marks until RELOAD
-		bool              g_logged  = false; // the mismatch warning has been logged
+		IPluginSelf*                   g_self = nullptr;
+		std::mutex                     g_lock;
+		Shared                         g_shared;
+		Click                          g_click;           // under g_lock
+		GoToItemMapClick::ClickGesture g_gesture;         // Render only
+		std::vector<Mark>              g_scratch;         // Tick only: keeps its storage between ticks
+		Shared                         g_frame;           // Render only: keeps its storage between frames
+		bool                           g_faulted = false; // game thread only; hides the marks until RELOAD
+		bool                           g_logged  = false; // the mismatch warning has been logged
 
 		using GoToItemMapClick::kRadius;
 		using GoToItemMapClick::kArrowFactor;

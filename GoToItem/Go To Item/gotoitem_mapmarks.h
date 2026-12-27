@@ -74,7 +74,10 @@ namespace GoToItemMapClick
 		/// Forgets a press.
 		void Reset() { m_armed = false; }
 
+		/// @return Where the button last went down, across.
 		float PressX() const { return m_x; }
+
+		/// @return Where the button last went down, down the screen.
 		float PressY() const { return m_y; }
 
 	private:
