@@ -1,7 +1,8 @@
 /// @file
 /// The key hint for the map click, in the game's own hint bar on the full map: the modifier and the mouse key, then
-/// "Track / Untrack". The hint is one more of the game's own hint widgets, in the panel the map's other hints sit
-/// in, so it looks like them.
+/// "Track / Untrack". The hint is one more of the game's own hint widgets, so it looks like them. It goes beside the
+/// map's other hints, in the first horizontal or vertical box above them, or at the bottom of the screen when there
+/// is no such box.
 /// The combo parsing and the once-per-menu bookkeeping carry no game types and are unit-tested outside the game.
 /// The widget work is in gotoitem_maphint.cpp.
 /// @note Client build only. Tick and Off run on the game thread. Shutdown may also run off it, and then only
@@ -11,6 +12,7 @@
 #include <cctype>
 #include <cstring>
 #include <string>
+#include <vector>
 
 namespace GoToItemMapHint
 {
@@ -102,6 +104,19 @@ namespace GoToItemMapHint
 		else if (key == "MiddleMouseButton")
 			key = "middle-click";
 		return combo.modifier + " + " + key + ": " + kActionText;
+	}
+
+	/// How far above a game hint the box for ours is looked for.
+	constexpr int kMaxHintLevels = 3;
+
+	/// Picks the panel our hint goes in.
+	/// @param chain Class names of a game hint's parent, that parent's parent, and so on.
+	/// @return The index of the first horizontal or vertical box within kMaxHintLevels, or -1 with none.
+	inline int PickHintPanel(const std::vector<std::string>& chain)
+	{
+		for (int i = 0; i < kMaxHintLevels && i < static_cast<int>(chain.size()); ++i)
+			if (chain[i] == "HorizontalBox" || chain[i] == "VerticalBox") return i;
+		return -1;
 	}
 
 	/// Tracks the map menu last given its hint, so that each menu gets it only once.

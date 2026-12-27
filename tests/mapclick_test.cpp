@@ -82,7 +82,7 @@ static Action ClickAt(const View& v, double wx, double wy, const std::vector<Ite
 {
 	float px, py;
 	Forward(v, wx, wy, &px, &py);
-	return Decide(v, px, py, items, entries);
+	return Decide(v, px, py, items, entries).action;
 }
 
 static void TestToWorld()
@@ -216,6 +216,73 @@ static void TestEntries()
 	CHECK(asked == 1);
 }
 
+static void TestMachinesAndMisses()
+{
+	const View         v = MakeView(); // reach 750 world units
+	std::vector<Entry> entries(2);
+	entries[0].categoryName = "Machine";
+	entries[0].source.name  = "Smelter";
+	entries[0].source.x     = 4000;
+	entries[1].categoryName = "Cave";
+	entries[1].source.x     = 20000;
+	entries[1].fogged       = true;
+	const auto get          = [&](std::vector<Entry>& out) { out = entries; };
+	const auto at           = [&](double wx, const std::vector<ItemView>& items)
+	{
+		float px, py;
+		Forward(v, wx, 0, &px, &py);
+		return Decide(v, px, py, items, get);
+	};
+
+	Hit hit = at(4100, {});
+	CHECK(hit.miss == Miss::None && hit.action.op == Op::TrackPlace && hit.action.name == "Smelter");
+	// A mark wins over the machine under it.
+	hit = at(4000, { Item("poi.Cave", { Src(1, 4000, 0) }) });
+	CHECK(hit.action.op == Op::Untrack && hit.action.name == "poi.Cave");
+	hit = at(8000, {});
+	CHECK(hit.miss == Miss::NothingNear && hit.action.op == Op::None && hit.nearName == "Smelter");
+	CHECK(Near(hit.nearMeters, 40.0, 0.5) && Near(hit.reachMeters, 7.5));
+	hit = at(20000, {});
+	CHECK(hit.miss == Miss::Fogged && hit.nearName == "Cave");
+	CHECK(Decide(MakeView(0.0), 1.0f, 1.0f, {}, get).miss == Miss::NoView);
+}
+
+static void TestDescribe()
+{
+	Hit hit;
+	hit.action.name = "Furnace";
+	const auto say  = [&](Op op, int32_t result)
+	{
+		hit.action.op = op;
+		return Describe(10.0f, 20.0f, hit, result, "Full.");
+	};
+	CHECK(say(Op::TrackPlace, GOTO_OK).log == "Map click at (10, 20): tracked \"Furnace\"");
+	CHECK(say(Op::TrackPlace, GOTO_OK).screen.empty());
+	CHECK(say(Op::AddPick, GOTO_OK).log == "Map click at (10, 20): picked a location of \"Furnace\"");
+	CHECK(say(Op::RemovePick, GOTO_OK).log == "Map click at (10, 20): unpicked a location of \"Furnace\"");
+	CHECK(say(Op::Untrack, GOTO_OK).log == "Map click at (10, 20): untracked \"Furnace\"");
+	CHECK(say(Op::UntrackPlace, GOTO_OK).log == "Map click at (10, 20): untracked \"Furnace\"");
+	CHECK(say(Op::TrackPlace, GOTO_TRACKED_LIMIT).screen == "Full.");
+	CHECK(say(Op::TrackPlace, GOTO_TRACKED_LIMIT).log == "Map click at (10, 20): tracker limit, nothing changed for \"Furnace\"");
+	CHECK(say(Op::Untrack, GOTO_NOT_TRACKED).log.find("could not change \"Furnace\"") != std::string::npos);
+
+	Hit miss;
+	miss.miss        = Miss::NothingNear;
+	miss.reachMeters = 12.0;
+	Report report    = Describe(1.0f, 2.0f, miss, GOTO_OK, "Full.");
+	CHECK(report.log == "Map click at (1, 2): nothing within 12 m" && report.screen == "Nothing to track here");
+	miss.nearName   = "Smelter";
+	miss.nearMeters = 40.0;
+	CHECK(Describe(1.0f, 2.0f, miss, GOTO_OK, "Full.").log == "Map click at (1, 2): nothing within 12 m (nearest \"Smelter\" 40 m)");
+	miss.miss     = Miss::Fogged;
+	miss.nearName = "Cave";
+	report        = Describe(1.0f, 2.0f, miss, GOTO_OK, "Full.");
+	CHECK(report.log == "Map click at (1, 2): \"Cave\" is in fog" && report.screen == "In fog");
+	miss.miss = Miss::NoView;
+	report    = Describe(1.0f, 2.0f, miss, GOTO_OK, "Full.");
+	CHECK(report.log == "Map click at (1, 2): the map view could not be read" && report.screen.empty());
+}
+
 static void TestApplyToState()
 {
 	GoToItemState::State   state;
@@ -279,25 +346,15 @@ static void TestApplyToState()
 	CHECK(ApplyToState(nearCap, pick) == GOTO_TRACKED_LIMIT);
 }
 
-static void TestCapNotice()
+static void TestNotice()
 {
-	CapNotice notice;
-	CHECK(!notice.Visible(10.0));
-	// The first refusal is logged and shown; the next ones only refresh the text.
-	CHECK(notice.OnResult(GOTO_TRACKED_LIMIT, 10.0));
+	CHECK(!Notice{}.Visible(0.0));
+	const Notice notice{ "In fog", 1.0f, 2.0f, 10.0 };
 	CHECK(notice.Visible(10.0) && notice.Visible(11.9));
-	CHECK(!notice.Visible(12.0) && !notice.Visible(30.0));
-	CHECK(!notice.OnResult(GOTO_TRACKED_LIMIT, 20.0));
-	CHECK(notice.Visible(21.5) && !notice.Visible(22.5));
-	// A click that works re-arms the log line; other refusals do not.
-	CHECK(!notice.OnResult(GOTO_NOT_TRACKED, 25.0));
-	CHECK(!notice.OnResult(GOTO_OK, 25.0));
-	CHECK(notice.OnResult(GOTO_TRACKED_LIMIT, 26.0));
-	// A clock that went backwards shows nothing.
+	CHECK(!notice.Visible(12.0));
+	// A clock that went backwards shows nothing, and neither do no words.
 	CHECK(!notice.Visible(5.0));
-	notice.Reset();
-	CHECK(!notice.Visible(26.5));
-	CHECK(notice.OnResult(GOTO_TRACKED_LIMIT, 40.0));
+	CHECK(!(Notice{ "", 1.0f, 2.0f, 10.0 }.Visible(10.0)));
 }
 
 int main()
@@ -306,8 +363,10 @@ int main()
 	TestHitMark();
 	TestOverlap();
 	TestEntries();
+	TestMachinesAndMisses();
+	TestDescribe();
 	TestApplyToState();
-	TestCapNotice();
+	TestNotice();
 	if (g_fail == 0) std::printf("mapclick_test: all passed\n");
 	return g_fail == 0 ? 0 : 1;
 }

@@ -72,6 +72,17 @@ static void TestLabel()
 	CHECK(Label(ParseCombo("LeftMouseButton"), false) == "Track / Untrack");
 }
 
+static void TestPickHintPanel()
+{
+	CHECK(PickHintPanel({ "HorizontalBox" }) == 0);
+	CHECK(PickHintPanel({ "Overlay", "VerticalBox", "HorizontalBox" }) == 1);
+	CHECK(PickHintPanel({ "Overlay", "SizeBox", "HorizontalBox" }) == 2);
+	// Too far up, or none.
+	CHECK(PickHintPanel({ "Overlay", "SizeBox", "Border", "HorizontalBox" }) == -1);
+	CHECK(PickHintPanel({ "Overlay", "CanvasPanel" }) == -1);
+	CHECK(PickHintPanel({}) == -1);
+}
+
 static void TestMenuOnce()
 {
 	MenuOnce<int> once;
@@ -106,6 +117,7 @@ int main()
 {
 	TestParse();
 	TestLabel();
+	TestPickHintPanel();
 	TestMenuOnce();
 	if (g_fail == 0) std::printf("maphint_test: all passed\n");
 	return g_fail == 0 ? 0 : 1;

@@ -20,6 +20,7 @@
 #include "WBP_MapMenu_classes.hpp"
 
 #include <string>
+#include <vector>
 
 namespace GoToItemMapHint
 {
@@ -129,6 +130,59 @@ namespace GoToItemMapHint
 			widget->ProcessEvent(func, nullptr);
 		}
 
+		/// Where the new hint goes: a panel, and the layout of the slot to copy.
+		struct Place
+		{
+			SDK::UPanelWidget* panel = nullptr; ///< null: no box above the model
+			SlotLayout         layout;
+		};
+
+		/// The first box above the model hint, with the layout of its child that holds the model.
+		/// @note Game thread only.
+		Place FindPlace(Widget* model)
+		{
+			std::vector<SDK::UPanelWidget*> panels;
+			std::vector<std::string>        chain;
+			for (SDK::UPanelWidget* at = model->GetParent(); at && static_cast<int>(panels.size()) < kMaxHintLevels; at = at->GetParent())
+			{
+				panels.push_back(at);
+				chain.push_back(at->Class ? at->Class->GetName() : std::string());
+			}
+
+			Place     place;
+			const int index = PickHintPanel(chain);
+			if (index < 0) return place;
+			const SDK::UWidget* wrapper = index == 0 ? static_cast<SDK::UWidget*>(model) : panels[index - 1];
+			place.panel                 = panels[index];
+			place.layout                = LayoutOf(wrapper->Slot);
+			return place;
+		}
+
+		/// The menu's root canvas, where the hint goes when the map's hints are in no box.
+		/// @return Null when the menu's root is not a canvas.
+		/// @note Game thread only.
+		SDK::UCanvasPanel* RootCanvas(SDK::UCrUW_MapMenu* map)
+		{
+			SDK::UWidget* root = map->WidgetTree ? map->WidgetTree->RootWidget : nullptr;
+			return root && root->IsA(SDK::UCanvasPanel::StaticClass()) ? static_cast<SDK::UCanvasPanel*>(root) : nullptr;
+		}
+
+		/// Puts a canvas slot at the bottom centre, below the map, sized to its content.
+		/// @note Game thread only.
+		void PinToBottom(SDK::UCanvasPanelSlot* slot)
+		{
+			SDK::FAnchors anchors{};
+			anchors.Minimum.X = anchors.Maximum.X = 0.5;
+			anchors.Minimum.Y = anchors.Maximum.Y = 1.0;
+			SDK::FVector2D alignment{};
+			alignment.X = 0.5;
+			alignment.Y = 1.0;
+			slot->SetAnchors(anchors);
+			slot->SetAlignment(alignment);
+			slot->SetPosition(SDK::FVector2D{});
+			slot->SetAutoSize(true);
+		}
+
 		/// Adds the hint to the menu's bar. The checks that need no widget come before one is created, and the rest
 		/// before it is attached, so a widget that fails them is never shown and nothing keeps it alive.
 		/// @return An empty string on success, else why not; the map then simply has no hint.
@@ -140,8 +194,6 @@ namespace GoToItemMapHint
 
 			Widget* model = FindModel(properties, map);
 			if (!model) return "the map has none of the game's hints to copy";
-			SDK::UPanelWidget* panel = model->GetParent();
-
 			const Combo combo = ParseCombo(GoToItemMapClick::kClickCombo);
 			if (!combo.valid) return "the map click key is not one the hint can show";
 
@@ -174,16 +226,16 @@ namespace GoToItemMapHint
 			// Attached first: the widget's own construct code runs on attach, and the key
 			// and text are set after it.
 			row->SetVisibility(SDK::ESlateVisibility::HitTestInvisible);
-			const SlotLayout layout = LayoutOf(model->Slot);
-			SDK::UPanelSlot* slot   = panel->AddChild(row);
+			const Place        place  = FindPlace(model);
+			SDK::UCanvasPanel* canvas = place.panel ? nullptr : RootCanvas(map);
+			SDK::UPanelWidget* panel  = place.panel ? place.panel : canvas;
+			if (!panel) return "the map has no panel for another hint";
+			SDK::UPanelSlot* slot = panel->AddChild(row);
 			if (!slot) return "the map's hint panel would not take another hint";
-			if (!layout.valid)
-			{
-				if (!g_logged)
-					LOG_INFO("Map hint: the game's hints sit in a '%s', so the new one takes that slot's defaults",
-					         model->Slot && model->Slot->Class ? model->Slot->Class->GetName().c_str() : "?");
-			}
-			Apply(slot, layout);
+			if (canvas)
+				PinToBottom(static_cast<SDK::UCanvasPanelSlot*>(slot));
+			else
+				Apply(slot, place.layout);
 			g_row.Set(row);
 
 			const std::wstring keyName(combo.key.begin(), combo.key.end());
@@ -200,8 +252,9 @@ namespace GoToItemMapHint
 			}
 
 			if (!g_logged)
-				LOG_INFO("Map hint added ('%s', %s)", GoToItemMapClick::kClickCombo,
-				         modifierShown ? "modifier beside the icon" : "modifier in the text");
+				LOG_INFO("Map hint added ('%s', %s, %s)", GoToItemMapClick::kClickCombo,
+				         modifierShown ? "modifier beside the icon" : "modifier in the text",
+				         canvas ? "at the bottom of the screen: the map's hints are in no box" : "in the map's hint bar");
 			return {};
 		}
 	}

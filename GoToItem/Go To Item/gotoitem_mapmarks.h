@@ -5,17 +5,18 @@
 /// the nearest one while nothing is ticked.
 /// Tick (game thread) samples the map transform; Render (render thread) draws.
 /// Ctrl+click on the open full map changes what is tracked (kClickCombo). On one of the marks it toggles that
-/// location's arrow; on a game icon it tracks that spot as a place. Render notices the click, and Tick decides and
-/// applies it with the map transform it has just sampled. The deciding is plain logic (GoToItemMapClick) with no
-/// game types, so it is unit-tested outside the game.
+/// location's arrow; on a machine or a game map icon it tracks that spot as a place. Render notices the click, and
+/// Tick decides and applies it with the map transform it has just sampled, writes one log line, and shows a few
+/// words at the spot when nothing could be done. The deciding and the wording are plain logic (GoToItemMapClick)
+/// with no game types, so they are unit-tested outside the game.
 /// @note Client build only.
 #pragma once
 
 #include "gotoitem_pins_plan.h"
 #include "gotoitem_state.h"
 
-#include <atomic>
 #include <cmath>
+#include <cstdio>
 #include <functional>
 #include <string>
 #include <vector>
@@ -34,7 +35,7 @@ namespace GoToItemMapClick
 
 	constexpr float  kRadius        = 15.0f; ///< a mark's radius in widget units
 	constexpr float  kArrowFactor   = 1.3f;  ///< a mark with an arrow is this much bigger
-	constexpr double kNoticeSeconds = 2.0;   ///< how long the cap text stays beside the cursor
+	constexpr double kNoticeSeconds = 2.0;   ///< how long the words stay at a click that did nothing
 
 	/// The map as the sampled snapshot has it: pixel = origin + world * scale.
 	struct View
@@ -62,12 +63,13 @@ namespace GoToItemMapClick
 		return static_cast<double>(kRadius) * view.dpi * (arrow ? kArrowFactor : 1.0f) / view.scale;
 	}
 
-	/// A game map icon the scan found, with the category it belongs to.
+	/// A spot a click can track: a game map icon the scan found, or a machine, with the category it belongs to.
 	struct Entry
 	{
 		std::string               categoryKey;
 		std::string               categoryName;
 		GoToItemState::SourceData source;
+		bool                      fogged = false; ///< hidden by the fog setting, so it cannot be clicked
 	};
 
 	/// What a click on the map asks for.
@@ -87,8 +89,27 @@ namespace GoToItemMapClick
 		uint32_t    kind = GOTO_KIND_ITEM; ///< the target's kind (AddPick, RemovePick, Untrack)
 		std::string itemKey;               ///< the target key; for UntrackPlace the decimal place key
 		uint64_t    sourceKey = 0;         ///< AddPick, RemovePick: the location
-		std::string name;                  ///< TrackPlace: the new place's name
+		std::string name;                  ///< what was hit, for the log; TrackPlace also names the new place with it
 		double      x = 0.0, y = 0.0, z = 0.0;
+	};
+
+	/// Why a click hit nothing.
+	enum class Miss
+	{
+		None,       ///< it hit something
+		NoView,     ///< the map's transform is unusable
+		Fogged,     ///< what is there is hidden by the fog setting
+		NothingNear ///< no mark, machine or icon in reach
+	};
+
+	/// The outcome of a click's hit test.
+	struct Hit
+	{
+		Action      action; ///< Op::None on a miss
+		Miss        miss = Miss::None;
+		std::string nearName;           ///< Fogged: what is hidden there; NothingNear: the nearest spot, if any
+		double      reachMeters = 0.0;  ///< NothingNear: how far a click reaches
+		double      nearMeters  = -1.0; ///< NothingNear: distance to the nearest spot; < 0 with none
 	};
 
 	/// The action for the mark under a world point. The mark drawn on top wins: picked over nearest over plain,
@@ -118,6 +139,7 @@ namespace GoToItemMapClick
 												 a.kind      = item.kind;
 												 a.itemKey   = item.itemKey;
 												 a.sourceKey = key;
+												 a.name      = item.displayName.empty() ? item.itemKey : item.displayName;
 												 if (item.kind == GOTO_KIND_PLACE)
 													 a.op = Action::Op::UntrackPlace;
 												 else if (style == GoToItemPins::MarkStyle::Plain)
@@ -134,50 +156,146 @@ namespace GoToItemMapClick
 		return best;
 	}
 
-	/// The action for the game icon nearest the point, within a plain mark's radius: track that spot.
-	/// @return TrackPlace named after the icon, or after its category when the icon has no name; Op::None when no
-	///   icon is near.
-	/// @pre view.scale is positive.
-	inline Action HitEntry(const View& view, double wx, double wy, const std::vector<Entry>& entries)
+	/// The name an entry goes by: its own, or its category's when it has none.
+	inline const std::string& EntryName(const Entry& entry)
 	{
-		const double reach    = MarkRadiusWorld(view, false);
-		const Entry* best     = nullptr;
-		double       bestDist = 0.0;
+		return entry.source.name.empty() ? entry.categoryName : entry.source.name;
+	}
+
+	/// The hit for the entry nearest the point, within a plain mark's radius: track that spot.
+	/// @return TrackPlace named after the entry. On a miss, Fogged when a hidden entry is in reach, else
+	///   NothingNear with the nearest visible entry.
+	/// @pre view.scale is positive.
+	inline Hit HitEntry(const View& view, double wx, double wy, const std::vector<Entry>& entries)
+	{
+		const double reach      = MarkRadiusWorld(view, false);
+		const Entry* best       = nullptr;
+		const Entry* hidden     = nullptr;
+		double       bestDist   = 0.0;
+		double       hiddenDist = 0.0;
 		for (const Entry& entry : entries)
 		{
 			const double dx = entry.source.x - wx, dy = entry.source.y - wy;
 			const double dist = std::sqrt(dx * dx + dy * dy);
-			if (dist <= reach && (!best || dist < bestDist))
+			if (entry.fogged)
+			{
+				if (dist <= reach && (!hidden || dist < hiddenDist))
+				{
+					hidden     = &entry;
+					hiddenDist = dist;
+				}
+			}
+			else if (!best || dist < bestDist)
 			{
 				best     = &entry;
 				bestDist = dist;
 			}
 		}
 
-		Action a;
-		if (!best) return a;
-		a.op   = Action::Op::TrackPlace;
-		a.name = best->source.name.empty() ? best->categoryName : best->source.name;
-		a.x    = best->source.x;
-		a.y    = best->source.y;
-		a.z    = best->source.z;
-		return a;
+		Hit hit;
+		if (best && bestDist <= reach)
+		{
+			hit.action.op   = Action::Op::TrackPlace;
+			hit.action.name = EntryName(*best);
+			hit.action.x    = best->source.x;
+			hit.action.y    = best->source.y;
+			hit.action.z    = best->source.z;
+		}
+		else if (hidden)
+		{
+			hit.miss     = Miss::Fogged;
+			hit.nearName = EntryName(*hidden);
+		}
+		else
+		{
+			hit.miss        = Miss::NothingNear;
+			hit.reachMeters = reach / 100.0;
+			if (best)
+			{
+				hit.nearName   = EntryName(*best);
+				hit.nearMeters = bestDist / 100.0;
+			}
+		}
+		return hit;
 	}
 
-	/// What a click at a pixel does. The tracker's marks come first; the game's icons are looked at only when no
-	/// mark is under the point.
-	/// @param getEntries Fills the vector with the game's icons. It is called only when needed, and may be empty.
-	/// @return Op::None for a miss or an unusable view.
-	inline Action Decide(const View& view, float px, float py, const std::vector<GoToItemState::ItemView>& items,
-	                     const std::function<void(std::vector<Entry>&)>& getEntries)
+	/// What a click at a pixel does. The tracker's marks come first; the machines and icons are looked at only when
+	/// no mark is under the point.
+	/// @param getEntries Fills the vector with the machines and icons. It is called only when needed, and may be empty.
+	inline Hit Decide(const View& view, float px, float py, const std::vector<GoToItemState::ItemView>& items,
+	                  const std::function<void(std::vector<Entry>&)>& getEntries)
 	{
+		Hit    hit;
 		double wx, wy;
-		if (!ToWorld(view, px, py, &wx, &wy)) return Action();
-		Action a = HitMark(view, wx, wy, items);
-		if (a.op != Action::Op::None || !getEntries) return a;
+		if (!ToWorld(view, px, py, &wx, &wy))
+		{
+			hit.miss = Miss::NoView;
+			return hit;
+		}
+		hit.action = HitMark(view, wx, wy, items);
+		if (hit.action.op != Action::Op::None) return hit;
 		std::vector<Entry> entries;
-		getEntries(entries);
+		if (getEntries) getEntries(entries);
 		return HitEntry(view, wx, wy, entries);
+	}
+
+	/// What one click did, in words.
+	struct Report
+	{
+		std::string log;    ///< the click's one log line
+		std::string screen; ///< the few words to show at the spot; empty when the click worked
+	};
+
+	/// Puts a click's outcome into words.
+	/// @param result The GoToResult of carrying out the action; ignored on a miss.
+	/// @param limitText What to show when the tracker is full.
+	inline Report Describe(float px, float py, const Hit& hit, int32_t result, const char* limitText)
+	{
+		char at[64];
+		std::snprintf(at, sizeof(at), "Map click at (%.0f, %.0f): ", px, py);
+		const std::string name = "\"" + hit.action.name + "\"";
+		Report            report;
+		std::string       what;
+		switch (hit.miss)
+		{
+			case Miss::NoView: what = "the map view could not be read"; break;
+			case Miss::Fogged:
+				what          = "\"" + hit.nearName + "\" is in fog";
+				report.screen = "In fog";
+				break;
+			case Miss::NothingNear:
+			{
+				char text[64];
+				std::snprintf(text, sizeof(text), "nothing within %.0f m", hit.reachMeters);
+				what = text;
+				if (hit.nearMeters >= 0.0)
+				{
+					std::snprintf(text, sizeof(text), "\" %.0f m)", hit.nearMeters);
+					what += " (nearest \"" + hit.nearName + text;
+				}
+				report.screen = "Nothing to track here";
+				break;
+			}
+			case Miss::None:
+				if (result == GOTO_TRACKED_LIMIT)
+				{
+					what          = "tracker limit, nothing changed for " + name;
+					report.screen = limitText;
+				}
+				else if (result < 0)
+					what = "could not change " + name + " (error " + std::to_string(result) + ")";
+				else if (hit.action.op == Action::Op::TrackPlace)
+					what = "tracked " + name;
+				else if (hit.action.op == Action::Op::AddPick)
+					what = "picked a location of " + name;
+				else if (hit.action.op == Action::Op::RemovePick)
+					what = "unpicked a location of " + name;
+				else
+					what = "untracked " + name;
+				break;
+		}
+		report.log = at + what;
+		return report;
 	}
 
 	/// Submits the part of an action the state can do: adding or removing a pick, and untracking. The places module
@@ -199,40 +317,16 @@ namespace GoToItemMapClick
 		return state.Submit(command);
 	}
 
-	/// The notice for a click the tracked limit refused: shown beside the cursor for kNoticeSeconds, and logged
-	/// once until a click works again. `now` is seconds on any steady clock.
-	/// @note OnResult runs on the game thread, Visible on the render thread.
-	class CapNotice
+	/// The words shown at a click that could do nothing, for kNoticeSeconds. `now` is seconds on any steady clock.
+	/// @note Not synchronized: the owner's lock guards it between the game and render threads.
+	struct Notice
 	{
-	public:
-		/// Takes the result of a click.
-		/// @return True when the caller should write the log line: the first refusal since a click worked.
-		bool OnResult(int32_t result, double now)
-		{
-			if (result == GOTO_TRACKED_LIMIT)
-			{
-				m_shownAt.store(now);
-				return !m_logged.exchange(true);
-			}
-			if (result >= 0) m_logged.store(false);
-			return false;
-		}
-		/// True while the notice should be drawn.
-		bool Visible(double now) const
-		{
-			const double at = m_shownAt.load();
-			return at >= 0.0 && now >= at && now - at < kNoticeSeconds;
-		}
-		/// Hides the notice and lets the next refusal be logged.
-		void Reset()
-		{
-			m_shownAt.store(-1.0);
-			m_logged.store(false);
-		}
+		std::string text;
+		float       x = 0.0f, y = 0.0f; ///< the click, in viewport pixels
+		double      shownAt = 0.0;
 
-	private:
-		std::atomic<double> m_shownAt{ -1.0 };
-		std::atomic<bool>   m_logged{ false };
+		/// True while the words should be drawn.
+		bool Visible(double now) const { return !text.empty() && now >= shownAt && now - shownAt < kNoticeSeconds; }
 	};
 }
 
@@ -250,7 +344,7 @@ namespace GoToItemMapMarks
 	/// @param world, deltaSeconds Not used.
 	/// @note Game thread only.
 	void Tick(SDK::UWorld* world, float deltaSeconds);
-	/// Draws the last sampled marks and the cap notice, and records a Ctrl+click on the map for the next Tick.
+	/// Draws the last sampled marks and a click's notice, and records a Ctrl+click on the map for the next Tick.
 	/// Draws nothing while no map was sampled or every feature is off.
 	/// @note Render thread. Touches no UObject.
 	void Render(IModLoaderImGui* imgui);

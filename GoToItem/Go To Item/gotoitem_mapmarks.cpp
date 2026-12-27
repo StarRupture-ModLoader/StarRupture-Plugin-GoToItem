@@ -18,6 +18,7 @@
 #include "gotoitem_pins.h"
 #include "gotoitem_pins_plan.h"
 #include "gotoitem_places.h"
+#include "gotoitem_sources.h"
 #include "gotoitem_state.h"
 
 #include <algorithm>
@@ -45,6 +46,7 @@ namespace GoToItemMapMarks
 		{
 			GoToItemMapOverlay::Snapshot map{}; // map.valid false = draw nothing
 			std::vector<Mark>            marks;
+			GoToItemMapClick::Notice     notice; // the words at a click that did nothing
 		};
 
 		/// A Ctrl+click Render saw on the map, waiting for the next Tick to act on it.
@@ -54,21 +56,20 @@ namespace GoToItemMapMarks
 			float x = 0.0f, y = 0.0f;
 		};
 
-		IPluginSelf*                g_self = nullptr;
-		std::mutex                  g_lock;
-		Shared                      g_shared;
-		Click                       g_click; // under g_lock
-		GoToItemMapClick::CapNotice g_capNotice;
-		std::vector<Mark>           g_scratch;         // Tick only: keeps its storage between ticks
-		Shared                      g_frame;           // Render only: keeps its storage between frames
-		bool                        g_faulted = false; // game thread only; hides the marks until RELOAD
-		bool                        g_logged  = false; // the mismatch warning has been logged
+		IPluginSelf*      g_self = nullptr;
+		std::mutex        g_lock;
+		Shared            g_shared;
+		Click             g_click;           // under g_lock
+		std::vector<Mark> g_scratch;         // Tick only: keeps its storage between ticks
+		Shared            g_frame;           // Render only: keeps its storage between frames
+		bool              g_faulted = false; // game thread only; hides the marks until RELOAD
+		bool              g_logged  = false; // the mismatch warning has been logged
 
 		using GoToItemMapClick::kRadius;
 		using GoToItemMapClick::kArrowFactor;
 		constexpr unsigned kRingColor = 0xFFF2F2F2;
 
-		/// Seconds on the steady clock, for the cap notice.
+		/// Seconds on the steady clock, for the click's notice.
 		double NowSeconds()
 		{
 			return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -83,25 +84,36 @@ namespace GoToItemMapMarks
 			return hooks ? hooks->Images : nullptr;
 		}
 
-		/// Drops the marks, any waiting click and the cap notice, so Render draws nothing.
+		/// Drops the marks, any waiting click and the click's notice, so Render draws nothing.
 		void Clear()
 		{
 			std::lock_guard<std::mutex> guard(g_lock);
 			g_shared.map = GoToItemMapOverlay::Snapshot{};
 			g_shared.marks.clear();
 			g_click.pending = false;
-			g_capNotice.Reset();
+			g_shared.notice = GoToItemMapClick::Notice{};
 		}
 
-		/// Whether a click may act on an icon there: with "Hide locations in fog" on, an icon the player has not
-		/// uncovered is not clickable.
+		/// Whether a spot may be clicked: with "Hide locations in fog" on, one the player has not uncovered may not.
 		/// @note Game thread only.
-		bool EntryClickable(double x, double y)
+		bool IsHidden(double x, double y)
 		{
-			return !(GoToItemState::Instance().HideFogged() && GoToItemFog::Readable() && GoToItemFog::IsFogged(x, y));
+			return GoToItemState::Instance().HideFogged() && GoToItemFog::Readable() && GoToItemFog::IsFogged(x, y);
 		}
 
-		/// Appends every clickable game map icon the scan has, for the click's hit test.
+		/// Adds one spot to the click's hit test.
+		/// @note Game thread only.
+		void AddEntry(std::vector<GoToItemMapClick::Entry>& out, const std::string& categoryName, GoToItemState::SourceData&& source)
+		{
+			GoToItemMapClick::Entry entry;
+			entry.categoryName = categoryName;
+			entry.fogged       = IsHidden(source.x, source.y);
+			entry.source       = std::move(source);
+			out.push_back(std::move(entry));
+		}
+
+		/// Appends every game map icon the scan has, then every machine that makes or receives an item, for the
+		/// click's hit test.
 		/// @note Game thread only.
 		void GatherEntries(std::vector<GoToItemMapClick::Entry>& out)
 		{
@@ -113,15 +125,15 @@ namespace GoToItemMapMarks
 				if (category.kind != GOTO_KIND_MAP) continue;
 				GoToItemMapScan::CopySources(category.kind, category.key, sources);
 				for (GoToItemState::SourceData& source : sources)
-				{
-					if (!EntryClickable(source.x, source.y)) continue;
-					GoToItemMapClick::Entry entry;
-					entry.categoryKey  = category.key;
-					entry.categoryName = category.name;
-					entry.source       = std::move(source);
-					out.push_back(std::move(entry));
-				}
+					AddEntry(out, category.name, std::move(source));
 			}
+
+			// A machine listed under several items is added once per item: the same spot and name.
+			std::vector<GoToItemSources::LocalItemSources> machines;
+			GoToItemSources::CopyAllSources(machines);
+			for (GoToItemSources::LocalItemSources& item : machines)
+				for (GoToItemState::SourceData& source : item.sources)
+					AddEntry(out, "Machine", std::move(source));
 		}
 
 		/// Carries out a click's action, through the places module or the state.
@@ -174,8 +186,8 @@ namespace GoToItemMapMarks
 			g_click.y       = y;
 		}
 
-		/// Acts on the click Render left, with the map as just sampled. The click is consumed even when there is no
-		/// state snapshot.
+		/// Acts on the click Render left, with the map as just sampled: one log line per click, and a notice at the
+		/// spot when nothing could be done.
 		/// @note Game thread only.
 		void HandleClick(const GoToItemMapOverlay::Snapshot& map, const GoToItemState::Snapshot* snapshot)
 		{
@@ -185,41 +197,41 @@ namespace GoToItemMapMarks
 				click           = g_click;
 				g_click.pending = false;
 			}
-			if (!click.pending || !snapshot) return;
+			if (!click.pending) return;
 
 			GoToItemMapClick::View view;
 			view.originX = map.originX;
 			view.originY = map.originY;
 			view.scale   = map.scale;
 			view.dpi     = map.dpi;
+			const std::vector<GoToItemState::ItemView> none;
 			GoToItemFog::BeginTick();
-			const GoToItemMapClick::Action action = GoToItemMapClick::Decide(view, click.x, click.y, snapshot->tracked, &GatherEntries);
+			const GoToItemMapClick::Hit hit =
+				GoToItemMapClick::Decide(view, click.x, click.y, snapshot ? snapshot->tracked : none, &GatherEntries);
 			GoToItemFog::EndTick();
-			if (action.op == GoToItemMapClick::Action::Op::None) return;
 
-			const int32_t result = Execute(action);
-			if (g_capNotice.OnResult(result, NowSeconds()))
-			{
-				const GoToItemApi* api = GoToItem::Get();
-				LOG_INFO("%s", api && api->ResultToString ? api->ResultToString(result) : "Tracker limit reached");
-			}
+			const int32_t      result = hit.miss == GoToItemMapClick::Miss::None ? Execute(hit.action) : GOTO_OK;
+			const GoToItemApi* api    = GoToItem::Get();
+			const char*        limit  = api && api->ResultToString ? api->ResultToString(GOTO_TRACKED_LIMIT) : "Tracker limit reached";
+
+			const GoToItemMapClick::Report report = GoToItemMapClick::Describe(click.x, click.y, hit, result, limit);
+			LOG_INFO("%s", report.log.c_str());
+
+			std::lock_guard<std::mutex> guard(g_lock);
+			g_shared.notice = GoToItemMapClick::Notice{ report.screen, click.x, click.y, NowSeconds() };
 		}
 
-		/// Draws the cap text beside the cursor while it is due, with a shadow like the locator labels.
+		/// Draws a click's notice beside the spot while it is due, with a shadow like the locator labels.
 		/// @note Render thread.
-		void DrawCapNotice(IModLoaderImGui* ui, float dpi)
+		void DrawNotice(IModLoaderImGui* ui, const GoToItemMapClick::Notice& notice, float dpi)
 		{
-			if (!g_capNotice.Visible(NowSeconds())) return;
-			const GoToItemApi*   api  = GoToItem::Get();
-			const char*          text = api && api->ResultToString ? api->ResultToString(GOTO_TRACKED_LIMIT) : nullptr;
-			const PluginDrawList dl   = ui->GetForegroundDrawList();
-			if (!text || !dl) return;
-			float x = 0.0f, y = 0.0f;
-			ui->GetMousePos(&x, &y);
-			x += kRadius * dpi;
-			y += kRadius * dpi;
-			ui->DL_AddText(dl, x + dpi, y + dpi, 0xC0000000, text);
-			ui->DL_AddText(dl, x, y, 0xFFFFFFFF, text);
+			if (!notice.Visible(NowSeconds())) return;
+			const PluginDrawList dl = ui->GetForegroundDrawList();
+			if (!dl) return;
+			const float x = notice.x + kRadius * dpi;
+			const float y = notice.y + kRadius * dpi;
+			ui->DL_AddText(dl, x + dpi, y + dpi, 0xC0000000, notice.text.c_str());
+			ui->DL_AddText(dl, x, y, 0xFFFFFFFF, notice.text.c_str());
 		}
 	}
 
@@ -306,7 +318,7 @@ namespace GoToItemMapMarks
 		g_shared.marks.swap(marks);
 	}
 
-	/// Draws every mark, clipped to the map canvas. Render draws the cap text after it, so no mark covers the text.
+	/// Draws every mark, clipped to the map canvas. Render draws the click's notice after it, so no mark covers the text.
 	/// @note Render thread.
 	static void DrawMarks(IModLoaderImGui* ui, const Shared& data)
 	{
@@ -354,7 +366,7 @@ namespace GoToItemMapMarks
 
 		DetectClick(ui, data.map);
 		if (!data.marks.empty()) DrawMarks(ui, data);
-		DrawCapNotice(ui, data.map.dpi);
+		DrawNotice(ui, data.notice, data.map.dpi);
 	}
 }
 
