@@ -12,7 +12,6 @@
 #include <Engine_classes.hpp>
 
 #include "Plugin Core/Helpers/plugin_helpers.h"
-#include "gotoitem_hintprobe.h"
 #include "gotoitem_map_overlay.h"
 #include "gotoitem_mapmarks.h"
 #include "object_ref.h"
@@ -266,7 +265,6 @@ namespace GoToItemMapHint
 	{
 		SDK::UCrUW_MapMenu* map = GoToItemMapOverlay::ActiveLocalMap();
 		if (!map) return; // a menu that stays open keeps its hint, so nothing is forgotten here
-		GoToItemHintProbe::Run(map);
 
 		const ObjectRef<SDK::UCrUW_MapMenu> ref(map);
 		if (!g_once.Due(ref, g_row.Get() != nullptr)) return;
