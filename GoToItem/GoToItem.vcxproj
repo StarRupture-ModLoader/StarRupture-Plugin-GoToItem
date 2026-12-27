@@ -189,6 +189,7 @@
     <ClCompile Include="Go To Item\gotoitem_pins.cpp" />
     <ClCompile Include="Go To Item\gotoitem_mapmarks.cpp" />
     <ClCompile Include="Go To Item\gotoitem_maphint.cpp" />
+    <ClCompile Include="Go To Item\gotoitem_hintprobe.cpp" />
     <ClCompile Include="Go To Item\gotoitem_mapscan.cpp" />
     <ClCompile Include="Go To Item\gotoitem_places.cpp" />
     <ClCompile Include="Go To Item\gotoitem_window.cpp" />
