@@ -20,6 +20,7 @@
 #include "WBP_CrInputActionWidget_classes.hpp"
 #include "WBP_MapMenu_classes.hpp"
 
+#include <cstdio>
 #include <string>
 
 namespace GoToItemMapHint
