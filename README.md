@@ -20,9 +20,9 @@ A StarRupture plugin built on the StarRupture ModLoader. Search for an item, a b
 
    ![Two locators on screen: each tracked item's icon, its distance and an arrow. The one at the right edge points the way to turn.](images/gti-locators.png)
 
-4. Look at the full map: every location of a tracked target has a mark, the icon on a big colored circle. The locations that have a locator are drawn bigger, and the ones you ticked get an extra ring in the target's color. You can also click on the map, and the map shows **Ctrl + click: Track / Untrack** below it as a reminder.
+4. Look at the full map: every location of a tracked target has a mark, the icon on a big colored circle. The locations that have a locator are drawn bigger, and the ones you ticked get an extra ring in the target's color. You can also right click on the map, and a **Track / Untrack** hint below the map reminds you.
 
-   **Ctrl+left click** a mark, a machine or a map icon to track or untrack it. On a Go to Item mark it turns that location's locator on or off (the last one untracks the target). On a machine or a map icon (building, point of interest, dead body, drone, map pin or player) it tracks that spot, and a second Ctrl+left click untracks it. A machine can be clicked when it is set to make an item or holds it in its output, and so can a Cargo Receiver set to receive one. Click near its middle. When you join someone's server, only the machines and Cargo Receivers of items you already track can be clicked.
+   **Right click** a mark, a machine or a map icon to track or untrack it. On a Go to Item mark it turns that location's locator on or off (the last one untracks the target). On a machine or a map icon (building, point of interest, dead body, drone, map pin or player) it tracks that spot, and a second right click untracks it. A machine can be clicked when it is set to make an item or holds it in its output, and so can a Cargo Receiver set to receive one. Click near its middle. Dragging or holding the button does nothing. When you join someone's server, only the machines and Cargo Receivers of items you already track can be clicked.
 
    You can't click conveyors, rails, pipes, foundations or walls, or power and storage buildings that have no map icon. With **Hide locations in fog** on, you can't click anything in fog either.
 
