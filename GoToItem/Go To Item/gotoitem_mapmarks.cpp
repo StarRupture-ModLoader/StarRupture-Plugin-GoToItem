@@ -214,10 +214,8 @@ namespace GoToItemMapMarks
 				              !ui->IsWindowHovered(1 << 2); // ImGuiHoveredFlags_AnyWindow
 				// The button may already be up again on a quick tap, so only the modifiers are asked about.
 				if (inside && button >= 0 && !g_clickKey.combo.modifier.empty())
-					inside = GoToItemMapClick::ModifiersMatch(g_clickKey.combo.modifier,
-					                                          held("LeftControl") || held("RightControl"),
-					                                          held("LeftShift") || held("RightShift"),
-					                                          held("LeftAlt") || held("RightAlt"));
+					inside = GoToItemMapClick::ModifiersMatch(g_clickKey.combo.modifier, held("LeftControl") || held("RightControl"),
+					                                          held("LeftShift") || held("RightShift"), held("LeftAlt") || held("RightAlt"));
 				g_gesture.Press(x, y, now, inside);
 			}
 			if (!released || !g_gesture.Release(x, y, now, map.dpi)) return;
