@@ -1,3 +1,7 @@
+Next
+Go to item Next:
+- Full map: right click is now only the default for tracking a machine or map icon; change it with the Map click key setting or on the loader's Keys page.
+
 0.1.2
 Go to item 0.1.2:
 - Full map: right click a machine or a map icon to track or untrack it. This replaces Ctrl+left click. Conveyors, rails, pipes, foundations, walls, and power or storage with no map icon can't be clicked, and neither can anything in fog while "Hide locations in fog" is on.
