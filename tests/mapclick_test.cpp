@@ -397,6 +397,16 @@ static void TestHeldEdge()
 	CHECK(!edge.Update(true, 11.04).pressed);
 }
 
+static void TestModifiersMatch()
+{
+	CHECK(ModifiersMatch("Ctrl", true, false, false));
+	CHECK(!ModifiersMatch("Ctrl", false, false, false));
+	CHECK(!ModifiersMatch("Ctrl", true, true, false));
+	CHECK(ModifiersMatch("Ctrl+Shift", true, true, false));
+	CHECK(!ModifiersMatch("Ctrl+Shift", false, true, false));
+	CHECK(ModifiersMatch("Alt", false, false, true));
+}
+
 static void TestNotice()
 {
 	CHECK(!Notice{}.Visible(0.0));
@@ -419,6 +429,7 @@ int main()
 	TestApplyToState();
 	TestClickGesture();
 	TestHeldEdge();
+	TestModifiersMatch();
 	TestNotice();
 	if (g_fail == 0) std::printf("mapclick_test: all passed\n");
 	return g_fail == 0 ? 0 : 1;

@@ -15,7 +15,6 @@
 #include "Plugin Core/Helpers/plugin_helpers.h"
 #include "gotoitem_config.h"
 #include "gotoitem_map_overlay.h"
-#include "gotoitem_mapmarks.h"
 #include "object_ref.h"
 
 #include "WBP_CrInputActionWidget_classes.hpp"

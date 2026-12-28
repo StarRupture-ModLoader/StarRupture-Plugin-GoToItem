@@ -183,11 +183,11 @@ namespace GoToItemMapMarks
 				g_gesture.Reset();
 				g_edge.Reset();
 			}
-			const auto held = []()
+			const auto held = [](const char* name)
 			{
 				IPluginSelf*  self  = g_self;
 				IPluginHooks* hooks = self ? self->hooks : nullptr;
-				return hooks && hooks->Input && hooks->Input->IsKeyHeld && hooks->Input->IsKeyHeld(g_clickKey.name.c_str());
+				return hooks && hooks->Input && hooks->Input->IsKeyHeld && hooks->Input->IsKeyHeld(name);
 			};
 
 			// ImGui has the left, right and middle buttons. Any other key is read through the loader.
@@ -201,7 +201,7 @@ namespace GoToItemMapMarks
 			}
 			else
 			{
-				const GoToItemMapClick::HeldEdge::Edge edge = g_edge.Update(held(), now);
+				const GoToItemMapClick::HeldEdge::Edge edge = g_edge.Update(held(g_clickKey.name.c_str()), now);
 				pressed                                     = edge.pressed;
 				released                                    = edge.released;
 			}
@@ -212,7 +212,12 @@ namespace GoToItemMapMarks
 			{
 				bool inside = x >= map.clip[0] && x <= map.clip[2] && y >= map.clip[1] && y <= map.clip[3] &&
 				              !ui->IsWindowHovered(1 << 2); // ImGuiHoveredFlags_AnyWindow
-				if (inside && button >= 0 && !g_clickKey.combo.modifier.empty()) inside = held();
+				// The button may already be up again on a quick tap, so only the modifiers are asked about.
+				if (inside && button >= 0 && !g_clickKey.combo.modifier.empty())
+					inside = GoToItemMapClick::ModifiersMatch(g_clickKey.combo.modifier,
+					                                          held("LeftControl") || held("RightControl"),
+					                                          held("LeftShift") || held("RightShift"),
+					                                          held("LeftAlt") || held("RightAlt"));
 				g_gesture.Press(x, y, now, inside);
 			}
 			if (!released || !g_gesture.Release(x, y, now, map.dpi)) return;

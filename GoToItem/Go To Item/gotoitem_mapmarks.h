@@ -44,6 +44,14 @@ namespace GoToItemMapClick
 		return -1;
 	}
 
+	/// Whether the modifiers held are exactly those a combo's modifier text names ("Ctrl+Shift"), as the
+	/// loader's IsKeyHeld rules for a whole combo.
+	inline bool ModifiersMatch(const std::string& modifier, bool ctrl, bool shift, bool alt)
+	{
+		const auto names = [&modifier](const char* word) { return modifier.find(word) != std::string::npos; };
+		return ctrl == names("Ctrl") && shift == names("Shift") && alt == names("Alt");
+	}
+
 	/// Finds the press and the release of a key that can only be asked whether it is down.
 	/// @note Not synchronized: Render alone owns it.
 	class HeldEdge
