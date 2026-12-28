@@ -13,6 +13,7 @@
 #include <Engine_classes.hpp>
 
 #include "Plugin Core/Helpers/plugin_helpers.h"
+#include "gotoitem_config.h"
 #include "gotoitem_map_overlay.h"
 #include "gotoitem_mapmarks.h"
 #include "object_ref.h"
@@ -69,6 +70,8 @@ namespace GoToItemMapHint
 		bool                          g_settled = false; // the row or the overlay text is decided
 		bool                          g_overlay = false; // the text is drawn over the map
 		int                           g_ticks   = 0;     // ticks of settling so far
+
+		ClickKey g_clickKey; // the key the row and the overlay text show
 
 		ObjectRef<SDK::UWidget> g_row;    // our row in the bar
 		std::string             g_beside; // the game row it copies, for the log line
@@ -258,8 +261,7 @@ namespace GoToItemMapHint
 		/// @note Game thread only.
 		std::string BuildRow(const IPluginObjectProperties* properties, SDK::UCrUW_MapMenu* map, const ModelRow& model)
 		{
-			const Combo combo = ParseCombo(GoToItemMapClick::kClickCombo);
-			if (!combo.valid) return "the map click key is not one the hint can show";
+			const Combo& combo     = g_clickKey.combo;
 			SDK::UClass* hintClass = Widget::StaticClass();
 			if (!hintClass) return "the game's key icon widget is not loaded";
 			SDK::UFunction* refresh = RefreshFunction(hintClass);
@@ -398,6 +400,15 @@ namespace GoToItemMapHint
 		SDK::UCrUW_MapMenu* map = GoToItemMapOverlay::ActiveLocalMap();
 		if (!map) return Closed();
 
+		if (GoToItemConfig::RefreshMapClickKey(g_clickKey))
+		{
+			// The row shows the old key.
+			RemoveRow();
+			g_settled = false;
+			g_overlay = false;
+			g_ticks   = 0;
+		}
+
 		const ObjectRef<SDK::UCrUW_MapMenu> ref(map);
 		if (g_open && !(g_map == ref)) Closed();
 		if (!g_open)
@@ -433,7 +444,7 @@ namespace GoToItemMapHint
 	bool OverlayText(std::string* text)
 	{
 		if (!g_overlay) return false;
-		*text = Label(ParseCombo(GoToItemMapClick::kClickCombo));
+		*text = Label(g_clickKey.combo);
 		return true;
 	}
 

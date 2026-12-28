@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 
 namespace GoToItemConfig
 {
@@ -35,6 +36,41 @@ namespace GoToItemConfig
 
 	// Window.AutoHeight, set at start and by the settings page, read by the window each frame.
 	static std::atomic<bool> s_autoHeight{ true };
+
+	// The map click key, set at start and by the settings page, read by the game and render threads.
+	static std::mutex                s_clickLock;
+	static GoToItemMapHint::ClickKey s_clickKey;          // under s_clickLock
+	static std::string               s_clickText;         // under s_clickLock: the setting s_clickKey came from
+	static std::atomic<unsigned>     s_clickChanges{ 0 }; // s_clickKey.generation, readable without the lock
+
+	/// Takes a new value of Menu.MapClickKey, and logs one warning when it is not usable. The same text again
+	/// does nothing.
+	static void SetMapClickKey(const char* text)
+	{
+		bool        fellBack = false;
+		std::string name;
+		{
+			std::lock_guard<std::mutex> guard(s_clickLock);
+			if (s_clickKey.generation != 0 && s_clickText == text) return;
+			GoToItemMapHint::ClickKey key = GoToItemMapHint::ResolveClickKey(text, &fellBack);
+			key.generation                = s_clickKey.generation + 1;
+			name                          = key.name;
+			s_clickKey                    = std::move(key);
+			s_clickText                   = text;
+			s_clickChanges                = s_clickKey.generation;
+		}
+		if (fellBack) LOG_WARN("Map click key \"%s\" is not a key the loader knows; using %s", text, name.c_str());
+	}
+
+	/// See gotoitem_config.h.
+	bool RefreshMapClickKey(GoToItemMapHint::ClickKey& key)
+	{
+		if (key.generation != 0 && key.generation == s_clickChanges) return false;
+		std::lock_guard<std::mutex> guard(s_clickLock);
+		if (s_clickKey.generation == 0) return false;
+		key = s_clickKey;
+		return true;
+	}
 
 	/// @return True for "true" or "yes" in any case, or "1".
 	static bool ParseBool(const char* text)
@@ -61,8 +97,8 @@ namespace GoToItemConfig
 		return !key.empty() && key.find_first_of("=;") == std::string::npos;
 	}
 
-	/// Applies the visible settings from the config: fog hiding to `state`, the locator size and the
-	/// window's auto height. A few lookups, so never call it per frame. Nothing happens before
+	/// Applies the visible settings from the config: fog hiding to `state`, the locator size, the
+	/// window's auto height and the map click key. A few lookups, so never call it per frame. Nothing happens before
 	/// Initialize().
 	static void ApplySettings(GoToItemState::State& state)
 	{
@@ -71,6 +107,11 @@ namespace GoToItemConfig
 		GoToItemPins::SetTrackerPercent(
 			s_self->config->ReadInt(s_self, "General", "TrackerSize", GoToItemPinsMath::kTrackerPercentDefault));
 		s_autoHeight = s_self->config->ReadBool(s_self, "Window", "AutoHeight", true);
+
+		char clickKey[64] = "";
+		if (!s_self->config->ReadString(s_self, "Menu", "MapClickKey", clickKey, sizeof(clickKey), GoToItemMapHint::kDefaultClickKey))
+			clickKey[0] = '\0';
+		SetMapClickKey(clickKey);
 	}
 
 	/// The loader's callback for a settings page change. It takes the value from the callback's text, not
@@ -81,6 +122,11 @@ namespace GoToItemConfig
 		if (_stricmp(section, "Window") == 0)
 		{
 			if (_stricmp(key, "AutoHeight") == 0) s_autoHeight = ParseBool(newValue);
+			return;
+		}
+		if (_stricmp(section, "Menu") == 0)
+		{
+			if (_stricmp(key, "MapClickKey") == 0) SetMapClickKey(newValue);
 			return;
 		}
 		if (_stricmp(section, "General") != 0) return;

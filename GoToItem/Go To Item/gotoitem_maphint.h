@@ -1,5 +1,5 @@
 /// @file
-/// The key hint for the map click, on the full map: the mouse key, then "Track / Untrack". It is a row in the map's
+/// The key hint for the map click, on the full map: the click key, then "Track / Untrack". It is a row in the map's
 /// key bar, built like the game's own rows. When that row cannot be shown, the map marks draw the same words over
 /// the map instead (OverlayText). One log line per map open says which.
 /// The combo parsing and the wording carry no game types and are unit-tested outside the game. The widget work is in
@@ -9,6 +9,7 @@
 #pragma once
 
 #include <cctype>
+#include <cstddef>
 #include <cstring>
 #include <string>
 
@@ -87,6 +88,78 @@ namespace GoToItemMapHint
 		return combo;
 	}
 
+	/// The map click key when the setting is not usable, and the setting's default.
+	constexpr const char* kDefaultClickKey = "RightMouseButton";
+
+	/// The map click key in use.
+	struct ClickKey
+	{
+		unsigned    generation = 0; ///< counts changes of the setting, so a cached copy knows it is old
+		Combo       combo;          ///< the key and its modifiers, in the game's casing
+		std::string name;           ///< the same as one combo string, as the loader's input calls take it
+	};
+
+	namespace Detail
+	{
+		/// The key names the loader takes, one for each EModKey.
+		// clang-format off
+		constexpr const char* kKeyNames[] = {
+			"F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
+			"A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
+			"N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
+			"Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+			"Escape", "Tab", "CapsLock", "SpaceBar", "Enter", "BackSpace", "Delete", "Insert",
+			"LeftShift", "RightShift", "LeftControl", "RightControl", "LeftAlt", "RightAlt",
+			"Up", "Down", "Left", "Right", "Home", "End", "PageUp", "PageDown",
+			"Tilde", "Hyphen", "Equals", "LeftBracket", "RightBracket", "Backslash",
+			"Semicolon", "Apostrophe", "Comma", "Period", "Slash",
+			"NumPadZero", "NumPadOne", "NumPadTwo", "NumPadThree", "NumPadFour",
+			"NumPadFive", "NumPadSix", "NumPadSeven", "NumPadEight", "NumPadNine",
+			"Add", "Subtract", "Multiply", "Divide", "Decimal",
+			"LeftMouseButton", "RightMouseButton", "MiddleMouseButton",
+			"ThumbMouseButton", "ThumbMouseButton2",
+		};
+		// clang-format on
+
+		/// True when every "+" separated word is Ctrl, Shift or Alt.
+		inline bool KnownModifiers(const std::string& modifier)
+		{
+			for (size_t start = 0; start < modifier.size();)
+			{
+				size_t plus = modifier.find('+', start);
+				if (plus == std::string::npos) plus = modifier.size();
+				const std::string word = modifier.substr(start, plus - start);
+				if (word != "Ctrl" && word != "Shift" && word != "Alt") return false;
+				start = plus + 1;
+			}
+			return true;
+		}
+	}
+
+	/// Turns the setting's text into a key the loader knows, in any case. Text that is empty, does not parse, or
+	/// names a key or a modifier the loader does not have gives kDefaultClickKey.
+	/// @param fellBack Set to true when the default was used instead of the text.
+	inline ClickKey ResolveClickKey(const char* text, bool* fellBack)
+	{
+		ClickKey key;
+		key.combo = ParseCombo(text);
+		if (key.combo.valid && Detail::KnownModifiers(key.combo.modifier))
+		{
+			for (const char* name : Detail::kKeyNames)
+			{
+				if (!Detail::EqualsNoCase(key.combo.key, name)) continue;
+				key.combo.key = name;
+				key.name      = key.combo.modifier.empty() ? key.combo.key : key.combo.modifier + "+" + key.combo.key;
+				*fellBack     = false;
+				return key;
+			}
+		}
+		key.combo = ParseCombo(kDefaultClickKey);
+		key.name  = kDefaultClickKey;
+		*fellBack = true;
+		return key;
+	}
+
 	/// The hint as one line of text, for drawing over the map: "Right-click: Track / Untrack", with any modifier
 	/// first ("Ctrl + click: Track / Untrack").
 	inline std::string Label(const Combo& combo)
@@ -98,6 +171,10 @@ namespace GoToItemMapHint
 			key = "right-click";
 		else if (key == "MiddleMouseButton")
 			key = "middle-click";
+		else if (key == "ThumbMouseButton")
+			key = "mouse 4";
+		else if (key == "ThumbMouseButton2")
+			key = "mouse 5";
 		if (!combo.modifier.empty()) return combo.modifier + " + " + key + ": " + kActionText;
 		if (!key.empty()) key[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(key[0])));
 		return key + ": " + kActionText;

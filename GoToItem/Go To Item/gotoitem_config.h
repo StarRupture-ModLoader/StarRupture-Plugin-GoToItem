@@ -22,6 +22,7 @@
 #pragma once
 
 #include "plugin_interface.h"
+#include "gotoitem_maphint.h"
 #include "gotoitem_state.h"
 
 namespace GoToItemConfig
@@ -36,6 +37,8 @@ namespace GoToItemConfig
 		{ "Window", "AutoHeight", ConfigValueType::Boolean, "true",
 		  "Auto height: the window's height follows its content. Turn it off to drag the bottom edge and keep the height you set" },
 		{ "Menu", "WindowKey", ConfigValueType::Keybind, "Shift+T", "Key to open (or close) the Go to Item window" },
+		{ "Menu", "MapClickKey", ConfigValueType::Keybind, GoToItemMapHint::kDefaultClickKey,
+		  "Key to track or untrack a machine or map icon on the full map" },
 		{ "Tracked", "Items", ConfigValueType::Hidden, "",
 		  "The items tracked, as item keys separated by semicolons, tracked again at the next start (empty = none)" },
 		{ "Tracked", "Item1", ConfigValueType::Hidden, "", "The item tracked in slot 1, tracked again at the next start (empty = none)" },
@@ -72,6 +75,13 @@ namespace GoToItemConfig
 	/// @param out  Receives the text. It gets "Shift+T" when the setting cannot be read or is empty.
 	/// @param size Size of `out` in bytes. Nothing happens when `out` is null or `size` is not positive.
 	void GetWindowKey(char* out, int size);
+
+	/// Brings a cached copy of the map click key (Menu.MapClickKey) up to date. It reads no file and takes a lock
+	/// only after a change, so it is safe to call every frame, on any thread.
+	///
+	/// @param key The caller's copy. A default one is out of date.
+	/// @return True when `key` was replaced.
+	bool RefreshMapClickKey(GoToItemMapHint::ClickKey& key);
 
 	/// @return The saved window width in pixels at the baseline font size, or 0 when there is none.
 	int GetWindowWidth();

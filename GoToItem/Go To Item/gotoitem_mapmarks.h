@@ -4,8 +4,8 @@
 /// that have a locator arrow are drawn bigger (see GoToItemPins::MarkStyle): ticked ones with an extra ring, and
 /// the nearest one while nothing is ticked.
 /// Tick (game thread) samples the map transform; Render (render thread) draws.
-/// A right click on the open full map changes what is tracked (kClickCombo). On one of the marks it toggles that
-/// location's arrow; on a machine or a game map icon it tracks that spot as a place. A drag or a held button does
+/// A click on the open full map with the map click key (Menu.MapClickKey, the right mouse button by default)
+/// changes what is tracked. On one of the marks it toggles that location's arrow; on a machine or a game map icon it tracks that spot as a place. A drag or a held button does
 /// nothing. Render notices the click, and
 /// Tick decides and applies it with the map transform it has just sampled, writes one log line, and shows a few
 /// words at the spot when nothing could be done. The deciding and the wording are plain logic (GoToItemMapClick)
@@ -31,9 +31,6 @@ namespace SDK
 
 namespace GoToItemMapClick
 {
-	/// The click that acts on the map, in the loader's key name form.
-	constexpr const char* kClickCombo = "RightMouseButton";
-
 	/// A click is a press and release no further apart than this, in time and in widget units.
 	constexpr double kMaxHoldSeconds = 0.35;
 	constexpr float  kMaxMovePx      = 6.0f;
@@ -46,6 +43,42 @@ namespace GoToItemMapClick
 		if (key == "MiddleMouseButton") return 2;
 		return -1;
 	}
+
+	/// Finds the press and the release of a key that can only be asked whether it is down.
+	/// @note Not synchronized: Render alone owns it.
+	class HeldEdge
+	{
+	public:
+		/// A wait between two calls longer than this starts over, as after Reset().
+		static constexpr double kStaleSeconds = 0.25;
+
+		/// What changed since the last call.
+		struct Edge
+		{
+			bool pressed  = false;
+			bool released = false;
+		};
+
+		/// Takes the key's state now, in seconds on any steady clock. A key already down on the first call, or
+		/// after a wait, was not pressed here.
+		Edge Update(bool held, double now)
+		{
+			Edge edge;
+			if (m_seen && now - m_at <= kStaleSeconds) edge = { held && !m_held, !held && m_held };
+			m_seen = true;
+			m_held = held;
+			m_at   = now;
+			return edge;
+		}
+
+		/// Forgets the key's state.
+		void Reset() { m_seen = false; }
+
+	private:
+		bool   m_seen = false;
+		bool   m_held = false;
+		double m_at   = 0.0;
+	};
 
 	/// Tells a click from a drag or a hold. Positions are viewport pixels, times seconds on any steady clock.
 	/// @note Not synchronized: Render alone owns it.
@@ -396,7 +429,7 @@ namespace GoToItemMapMarks
 	/// @param world, deltaSeconds Not used.
 	/// @note Game thread only.
 	void Tick(SDK::UWorld* world, float deltaSeconds);
-	/// Draws the last sampled marks and a click's notice, and records a right click on the map for the next Tick.
+	/// Draws the last sampled marks and a click's notice, and records a click on the map for the next Tick.
 	/// Also draws the hint over the map when the key bar cannot show it.
 	/// Draws nothing while no map was sampled or every feature is off.
 	/// @note Render thread. Touches no UObject.

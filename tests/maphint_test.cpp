@@ -72,10 +72,47 @@ static void TestLabel()
 	CHECK(Label(ParseCombo("LeftMouseButton")) == "Click: Track / Untrack");
 }
 
+static void TestClickKey()
+{
+	bool     fellBack = true;
+	ClickKey key      = ResolveClickKey(kDefaultClickKey, &fellBack);
+	CHECK(!fellBack && key.name == "RightMouseButton" && key.combo.key == "RightMouseButton" && key.combo.modifier.empty());
+	CHECK(Label(key.combo) == "Right-click: Track / Untrack");
+
+	key = ResolveClickKey("MiddleMouseButton", &fellBack);
+	CHECK(!fellBack && key.name == "MiddleMouseButton");
+	CHECK(Label(key.combo) == "Middle-click: Track / Untrack");
+
+	// The names come out in the game's casing, whatever the setting holds.
+	key = ResolveClickKey(" control + rightmousebutton ", &fellBack);
+	CHECK(!fellBack && key.name == "Ctrl+RightMouseButton" && key.combo.modifier == "Ctrl");
+	CHECK(Label(key.combo) == "Ctrl + right-click: Track / Untrack");
+
+	key = ResolveClickKey("t", &fellBack);
+	CHECK(!fellBack && key.name == "T" && key.combo.key == "T");
+	CHECK(Label(key.combo) == "T: Track / Untrack");
+
+	key = ResolveClickKey("ThumbMouseButton", &fellBack);
+	CHECK(!fellBack && Label(key.combo) == "Mouse 4: Track / Untrack");
+	key = ResolveClickKey("Shift+ThumbMouseButton2", &fellBack);
+	CHECK(!fellBack && Label(key.combo) == "Shift + mouse 5: Track / Untrack");
+
+	// Empty, not a combo, an unknown key or an unknown modifier: the right mouse button.
+	const char* bad[] = { "", "Ctrl+", "Banana", "Win+RightMouseButton", "Unknown", nullptr };
+	for (const char* text : bad)
+	{
+		fellBack = false;
+		key      = ResolveClickKey(text, &fellBack);
+		CHECK(fellBack && key.name == "RightMouseButton" && key.combo.valid && key.combo.modifier.empty());
+		CHECK(Label(key.combo) == "Right-click: Track / Untrack");
+	}
+}
+
 int main()
 {
 	TestParse();
 	TestLabel();
+	TestClickKey();
 	if (g_fail == 0) std::printf("maphint_test: all passed\n");
 	return g_fail == 0 ? 0 : 1;
 }

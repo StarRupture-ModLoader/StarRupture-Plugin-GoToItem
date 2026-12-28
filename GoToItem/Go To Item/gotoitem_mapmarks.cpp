@@ -11,6 +11,7 @@
 #if !defined(MODLOADER_SERVER_BUILD)
 
 #include "Plugin Core/Helpers/plugin_helpers.h"
+#include "gotoitem_config.h"
 #include "gotoitem_fields.h"
 #include "gotoitem_fog.h"
 #include "gotoitem_maphint.h"
@@ -63,6 +64,8 @@ namespace GoToItemMapMarks
 		Shared                         g_shared;
 		Click                          g_click;           // under g_lock
 		GoToItemMapClick::ClickGesture g_gesture;         // Render only
+		GoToItemMapClick::HeldEdge     g_edge;            // Render only
+		GoToItemMapHint::ClickKey      g_clickKey;        // Render only
 		std::vector<Mark>              g_scratch;         // Tick only: keeps its storage between ticks
 		Shared                         g_frame;           // Render only: keeps its storage between frames
 		bool                           g_faulted = false; // game thread only; hides the marks until RELOAD
@@ -171,29 +174,48 @@ namespace GoToItemMapMarks
 		}
 
 		/// Hands a click on the map canvas, not on one of the loader's windows, to the next Tick. A press that moves
-		/// or is held is not a click. The mouse is only read, so the game still gets the button.
+		/// or is held is not a click. The key is only read, so the game still gets it.
 		/// @note Render thread.
 		void DetectClick(IModLoaderImGui* ui, const GoToItemMapOverlay::Snapshot& map)
 		{
-			static const GoToItemMapHint::Combo combo  = GoToItemMapHint::ParseCombo(GoToItemMapClick::kClickCombo);
-			static const int                    button = GoToItemMapClick::MouseButtonOf(combo.key);
-			if (button < 0) return;
+			if (GoToItemConfig::RefreshMapClickKey(g_clickKey))
+			{
+				g_gesture.Reset();
+				g_edge.Reset();
+			}
+			const auto held = []()
+			{
+				IPluginSelf*  self  = g_self;
+				IPluginHooks* hooks = self ? self->hooks : nullptr;
+				return hooks && hooks->Input && hooks->Input->IsKeyHeld && hooks->Input->IsKeyHeld(g_clickKey.name.c_str());
+			};
+
+			// ImGui has the left, right and middle buttons. Any other key is read through the loader.
+			const int    button = GoToItemMapClick::MouseButtonOf(g_clickKey.combo.key);
+			const double now    = NowSeconds();
+			bool         pressed, released;
+			if (button >= 0)
+			{
+				pressed  = ui->IsMouseClicked(button, false);
+				released = ui->IsMouseReleased(button);
+			}
+			else
+			{
+				const GoToItemMapClick::HeldEdge::Edge edge = g_edge.Update(held(), now);
+				pressed                                     = edge.pressed;
+				released                                    = edge.released;
+			}
 
 			float x = 0.0f, y = 0.0f;
 			ui->GetMousePos(&x, &y);
-			if (ui->IsMouseClicked(button, false))
+			if (pressed)
 			{
 				bool inside = x >= map.clip[0] && x <= map.clip[2] && y >= map.clip[1] && y <= map.clip[3] &&
 				              !ui->IsWindowHovered(1 << 2); // ImGuiHoveredFlags_AnyWindow
-				if (inside && !combo.modifier.empty())
-				{
-					IPluginSelf*  self  = g_self;
-					IPluginHooks* hooks = self ? self->hooks : nullptr;
-					inside = hooks && hooks->Input && hooks->Input->IsKeyHeld && hooks->Input->IsKeyHeld(GoToItemMapClick::kClickCombo);
-				}
-				g_gesture.Press(x, y, NowSeconds(), inside);
+				if (inside && button >= 0 && !g_clickKey.combo.modifier.empty()) inside = held();
+				g_gesture.Press(x, y, now, inside);
 			}
-			if (!ui->IsMouseReleased(button) || !g_gesture.Release(x, y, NowSeconds(), map.dpi)) return;
+			if (!released || !g_gesture.Release(x, y, now, map.dpi)) return;
 			std::lock_guard<std::mutex> guard(g_lock);
 			g_click.pending = true;
 			g_click.x       = g_gesture.PressX();

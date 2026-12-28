@@ -374,6 +374,29 @@ static void TestClickGesture()
 	CHECK(!g.Release(100.0f, 200.0f, 10.1, 1.0f));
 }
 
+static void TestHeldEdge()
+{
+	HeldEdge       edge;
+	HeldEdge::Edge e = edge.Update(false, 10.0);
+	CHECK(!e.pressed && !e.released);
+	e = edge.Update(true, 10.02);
+	CHECK(e.pressed && !e.released);
+	e = edge.Update(true, 10.04);
+	CHECK(!e.pressed && !e.released);
+	e = edge.Update(false, 10.06);
+	CHECK(!e.pressed && e.released);
+
+	// Already down on the first call, or after a wait: not a press.
+	HeldEdge first;
+	CHECK(!first.Update(true, 0.0).pressed);
+	CHECK(!edge.Update(true, 11.0).pressed);
+	CHECK(edge.Update(false, 11.02).released);
+
+	// After a reset the state is forgotten.
+	edge.Reset();
+	CHECK(!edge.Update(true, 11.04).pressed);
+}
+
 static void TestNotice()
 {
 	CHECK(!Notice{}.Visible(0.0));
@@ -395,6 +418,7 @@ int main()
 	TestDescribe();
 	TestApplyToState();
 	TestClickGesture();
+	TestHeldEdge();
 	TestNotice();
 	if (g_fail == 0) std::printf("mapclick_test: all passed\n");
 	return g_fail == 0 ? 0 : 1;
