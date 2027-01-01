@@ -1,9 +1,11 @@
-Next
-Go to item Next:
-- Full map: right click a machine to track the item it makes, not just that building. There is one entry per item, with its icon and color, and each machine you click is ticked on it. Click a ticked machine to untick it. An item tracked only by clicks goes away when its last machine is unticked; one you tracked in the window goes back to Nearest.
+0.1.3
+Go to item 0.1.3:
+- Full map: right click a machine to track the item it makes, not just that building. The machine joins that item's entry and color: one entry per item, and each machine you click is ticked on it. Click a ticked machine to untick it. An item tracked only by clicks goes away when its last machine is unticked; one you tracked in the window goes back to Nearest.
 - WAILA's middle click on a machine tracks its item the same way. To untick, use the map or the window. On a Cargo Receiver, or on a joined server for an item you aren't tracking, it marks just that building.
-- Full map: the hint now shows your click key, with the mouse button picture instead of "E", and says Track or Untrack for the machine under the cursor.
+- Full map: the hint now shows your click key, as the mouse button picture instead of "E", and says Track or Untrack for the machine under the cursor.
 - Full map: right click is now only the default for tracking a machine or map icon; change it with the Map click key setting or on the loader's Keys page.
+- Known limit: big machines need a click near their center.
+- Known limit: machines without a recipe stay one entry each.
 
 0.1.2
 Go to item 0.1.2:
