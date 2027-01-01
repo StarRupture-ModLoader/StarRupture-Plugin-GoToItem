@@ -586,10 +586,11 @@ namespace GoToItemSources
 		/// inventory query returned, which has it.
 		/// @param[out] itemKeys appended to; may repeat a key.
 		/// @param[out] recipeId the recipe's full name, set only when the recipe gives an item.
+		/// @param[out] noRecipe set when the machine has neither a current nor a selected recipe.
 		/// @return false when the crafting fragment could not be read.
 		/// @pre Game thread, with a valid entity and the fragment functions found.
 		bool ReadStandingItems(void* entityManager, MassEntityHandle crafter, bool readOutput, std::vector<std::string>& itemKeys,
-		                       std::string& recipeId)
+		                       std::string& recipeId, bool& noRecipe)
 		{
 			static SDK::UScriptStruct* s_inventory = nullptr;
 			if (!s_inventory) s_inventory = SDK::UObject::FindObjectFast<SDK::UScriptStruct>("CrInventoryFragment");
@@ -601,6 +602,7 @@ namespace GoToItemSources
 			SDK::UCrItemRecipeData* recipe =
 				GoToItemFields::ValueOr<SDK::UCrItemRecipeData*>(Rows::CraftingCurrentRecipe, crafting, nullptr);
 			if (!recipe) recipe = GoToItemFields::ValueOr<SDK::UCrItemRecipeData*>(Rows::CraftingSelectedRecipe, crafting, nullptr);
+			noRecipe = !recipe;
 			if (recipe && LooksLikeValidPointer(recipe) && SDK::UKismetSystemLibrary::IsValid(recipe))
 			{
 				SDK::UAuItemDataBase* output = GoToItemRecipes::OutputItemOf(recipe);
@@ -709,8 +711,13 @@ namespace GoToItemSources
 				if (!g_isEntityValid(entityManager, crafter)) continue;
 				std::vector<std::string> itemKeys;
 				std::string              recipeId;
+				bool                     noRecipe   = false;
 				const bool               readOutput = std::binary_search(g_standingWithOutput.begin(), g_standingWithOutput.end(), key);
-				if (!ReadStandingItems(entityManager, crafter, readOutput, itemKeys, recipeId)) continue;
+				if (!ReadStandingItems(entityManager, crafter, readOutput, itemKeys, recipeId, noRecipe)) continue;
+				{
+					std::lock_guard<std::mutex> lock(g_mutex);
+					g_store.NoteRecipe(key, noRecipe);
+				}
 				if (itemKeys.empty())
 				{
 					// Nothing to add: no base or location is needed to drop its old list.

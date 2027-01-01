@@ -16,6 +16,7 @@
 #include <set>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace GoToItemSources
@@ -291,6 +292,16 @@ namespace GoToItemSources
 			return true;
 		}
 
+		/// Records whether the machine's recipe was read and is empty. Such a machine has no product, whatever it
+		/// crafted before.
+		void NoteRecipe(uint64_t machineKey, bool empty)
+		{
+			if (empty)
+				m_noRecipe.insert(machineKey);
+			else
+				m_noRecipe.erase(machineKey);
+		}
+
 		/// The machine makes and holds nothing now: its standing list goes, the items it
 		/// got from a finished craft stay. Needs no base core.
 		void DropStanding(uint64_t machineKey)
@@ -310,6 +321,7 @@ namespace GoToItemSources
 				RemoveStanding(key);
 				if (!HasCraft(key)) m_machines.erase(key);
 			}
+			m_noRecipe.clear();
 		}
 
 		/// The base core was renamed.
@@ -345,6 +357,7 @@ namespace GoToItemSources
 		void DropMachine(uint64_t machineKey)
 		{
 			m_machines.erase(machineKey);
+			m_noRecipe.erase(machineKey);
 			RemoveStanding(machineKey);
 			for (auto it = m_itemMachines.begin(); it != m_itemMachines.end();)
 			{
@@ -434,8 +447,9 @@ namespace GoToItemSources
 		{
 			auto standing = m_standing.find(key);
 			if (standing != m_standing.end() && !standing->second.recipeId.empty()) return standing->second.items.front();
-			for (const auto& item : m_itemMachines)
-				if (item.second.count(key)) return item.first;
+			if (!m_noRecipe.count(key))
+				for (const auto& item : m_itemMachines)
+					if (item.second.count(key)) return item.first;
 			for (const auto& item : m_receivers)
 				if (item.second.count(key)) return item.first;
 			return std::string();
@@ -506,6 +520,7 @@ namespace GoToItemSources
 			m_itemMachines.clear();
 			m_standing.clear();
 			m_standingItems.clear();
+			m_noRecipe.clear();
 			m_receivers.clear();
 			m_remote.clear();
 		}
@@ -518,6 +533,7 @@ namespace GoToItemSources
 			m_itemMachines.clear();
 			m_standing.clear();
 			m_standingItems.clear();
+			m_noRecipe.clear();
 			m_receivers.clear();
 		}
 
@@ -670,6 +686,7 @@ namespace GoToItemSources
 		std::map<std::string, std::map<uint64_t, std::string>, GoToItem::NameLess> m_itemMachines;
 		// Per machine, what it makes or holds now; per item, the machines that do.
 		std::unordered_map<uint64_t, Standing>                        m_standing;
+		std::unordered_set<uint64_t>                                  m_noRecipe; ///< see NoteRecipe
 		std::map<std::string, std::set<uint64_t>, GoToItem::NameLess> m_standingItems;
 		// Per item, the Cargo Receivers the game lists as set to receive it.
 		std::map<std::string, std::map<uint64_t, Receiver>, GoToItem::NameLess>           m_receivers;

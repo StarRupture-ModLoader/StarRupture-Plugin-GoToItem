@@ -749,6 +749,11 @@ int main()
 		// An output the machine only holds is not its product.
 		store.SetStanding(PackHandle(30, 1), 0.0, 0.0, 0.0, "", { "Gold" }, inA);
 		CHECK(store.ProductOf(PackHandle(30, 1)).empty());
+		// A cleared recipe leaves no product, whatever the machine crafted before.
+		store.NoteRecipe(machine2, true);
+		CHECK(store.ProductOf(machine2).empty());
+		store.NoteRecipe(machine2, false);
+		CHECK(store.ProductOf(machine2) == "Copper");
 
 		// The source near a point: within reach, of that product only, the nearer of two.
 		CHECK(store.SourceNear("Iron", 300.0, 0.0, 0.0, 300.0) == machine1);
