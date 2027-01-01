@@ -51,7 +51,7 @@ A machine shows up when it is set to make the item or holds it in its output, wh
 
 The host or dedicated server needs Go to Item too. If the server does not have Go to Item, or has it turned off, your tracked items show "Server needs Go to Item" in place of their location (only tracked items; the search list and map and ore entries are unchanged). Items come from the server: your client sends the items you track, and the server answers with where they are. When an item is in more than 16 places, you get the 16 nearest to you, plus the one you picked. Because the server answers only for tracked items, an item you have not ticked shows no distance in the search list. Map entries and ore deposits are found on your own game, with no help from the server. A joined client lists the ore its own game has loaded, which is the area around it. On a dedicated server, use the server download from the release page (`GoToItem-Server.dll`, saved as `GoToItem.dll` in the server's `Plugins\` folder). It has no window of its own.
 
-0.1.1 and 0.1.2 work together when the player's side and the server both run ModLoader 1.27.0 or newer. Otherwise, update Go to Item on both.
+0.1.1, 0.1.2 and 0.1.3 work together when the player's side and the server both run ModLoader 1.27.0 or newer. Otherwise, update Go to Item on both.
 
 ---
 
