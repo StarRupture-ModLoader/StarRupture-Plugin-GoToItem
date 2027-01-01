@@ -388,7 +388,7 @@ namespace GoToItemMapClick
 				what = text;
 				if (hit.nearMeters >= 0.0)
 				{
-					std::snprintf(text, sizeof(text), "\" %.0f m)", hit.nearMeters);
+					std::snprintf(text, sizeof(text), "\" %.0f m, size unknown)", hit.nearMeters);
 					what += " (nearest \"" + hit.nearName + text;
 				}
 				report.screen = "Nothing to track here";

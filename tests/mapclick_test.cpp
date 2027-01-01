@@ -270,7 +270,8 @@ static void TestDescribe()
 	CHECK(report.log == "Map click at (1, 2): nothing within 12 m" && report.screen == "Nothing to track here");
 	miss.nearName   = "Smelter";
 	miss.nearMeters = 40.0;
-	CHECK(Describe(1.0f, 2.0f, miss, GOTO_OK, "Full.").log == "Map click at (1, 2): nothing within 12 m (nearest \"Smelter\" 40 m)");
+	CHECK(Describe(1.0f, 2.0f, miss, GOTO_OK, "Full.").log ==
+	      "Map click at (1, 2): nothing within 12 m (nearest \"Smelter\" 40 m, size unknown)");
 	miss.miss     = Miss::Fogged;
 	miss.nearName = "Cave";
 	report        = Describe(1.0f, 2.0f, miss, GOTO_OK, "Full.");
