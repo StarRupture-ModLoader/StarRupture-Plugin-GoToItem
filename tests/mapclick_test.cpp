@@ -382,6 +382,13 @@ static void TestClickMachine()
 	CHECK(ApplyToState(window, hit.action, &hit.action.effect) == GOTO_OK);
 	CHECK(hit.action.effect == GoToItemState::ClickEffect::Tick && window.IsTracked(GOTO_KIND_ITEM, "Iron"));
 
+	// An item's mark unticks that item where it is ticked, even when the machine now makes another.
+	entries[0].itemKey = "Copper";
+	hit                = at({ Item("Iron", { Src(7, 4000, 0) }, { Pick(7, 4000, 0) }, GOTO_KIND_ITEM) });
+	CHECK(hit.action.op == Op::ClickMachine && hit.action.itemKey == "Iron");
+	hit = at({ Item("Iron", { Src(7, 4000, 0) }, {}, GOTO_KIND_ITEM) });
+	CHECK(hit.action.op == Op::ClickMachine && hit.action.itemKey == "Copper");
+
 	// A machine that makes nothing known is a place, as before.
 	entries[0].itemKey.clear();
 	CHECK(at({}).action.op == Op::TrackPlace);

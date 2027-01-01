@@ -348,7 +348,7 @@ namespace GoToItemMapMarks
 			const GoToItemState::ItemView* item = nullptr;
 			if (g_hover.overMachine && snapshot)
 				for (const GoToItemState::ItemView& tracked : snapshot->tracked)
-					if (tracked.kind == GOTO_KIND_ITEM && tracked.itemKey == g_hover.itemKey) item = &tracked;
+					if (tracked.kind == GOTO_KIND_ITEM && GoToItem::SameName(tracked.itemKey, g_hover.itemKey)) item = &tracked;
 			return GoToItemMapHint::HoverText(g_hover.overMachine, GoToItemState::ClickEffectOn(item, g_hover.machineKey));
 		}
 

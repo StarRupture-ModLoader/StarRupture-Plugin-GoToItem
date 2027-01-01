@@ -349,7 +349,13 @@ namespace GoToItemMapClick
 		for (const Entry& entry : entries)
 		{
 			if (!entry.machine || entry.source.key != mark.sourceKey) continue;
-			if (!entry.itemKey.empty()) mark.itemKey = entry.itemKey;
+			// A mark whose item is ticked here unticks that item, whatever the machine makes now.
+			bool ticked = false;
+			for (const GoToItemState::ItemView& item : items)
+				if (item.kind == GOTO_KIND_ITEM && GoToItem::SameName(item.itemKey, mark.itemKey))
+					for (const GoToItemState::PickView& pick : item.picks)
+						ticked = ticked || pick.key == mark.sourceKey;
+			if (!ticked && !entry.itemKey.empty()) mark.itemKey = entry.itemKey;
 			mark.op   = Action::Op::ClickMachine;
 			mark.name = EntryName(entry);
 			break;
