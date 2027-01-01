@@ -10,7 +10,6 @@
 
 #if !defined(MODLOADER_SERVER_BUILD)
 
-#include <CommonInput_classes.hpp>
 #include <Engine_classes.hpp>
 
 #include "Plugin Core/Helpers/plugin_helpers.h"
@@ -65,9 +64,6 @@ namespace GoToItemMapHint
 		PluginLazyField<SDK::UWidgetSwitcher*> g_iconSwitcher{ "IconSwitcher" };
 		PluginLazyField<SDK::UImage*>          g_iconImage{ "IcnAction" };
 		PluginLazyField<SDK::UTextBlock*>      g_iconText{ "TxtAction" };
-
-		// The input pictures the game keeps on its controller data: key, brush.
-		PluginLazyField<SDK::TArray<SDK::FCommonInputKeyBrushConfiguration>> g_brushMap{ "InputBrushDataMap" };
 
 		constexpr int kSettleTicks = 120; // how long a new open may take to show the row
 		constexpr int kMaxLevels   = 3;   // from a game row's key icon up to its button
@@ -271,19 +267,18 @@ namespace GoToItemMapHint
 			return box;
 		}
 
-		/// The game's picture of a mouse button: the texture by its name, else that button's entry of the controller
-		/// data the game's own key icons come from. Kept weakly, so the object table is walked only when it is gone.
-		/// @return Null when neither has it.
+		/// The game's picture of a mouse button, by the texture's name. Kept weakly, so the object table is walked only
+		/// when it is not held.
+		/// @return Null when it is not found.
 		/// @note Game thread only.
-		SDK::UTexture2D* MouseTexture(IconKind kind, const std::string& keyName)
+		SDK::UTexture2D* MouseTexture(IconKind kind)
 		{
 			ObjectRef<SDK::UTexture2D>& kept = g_mouseTexture[static_cast<int>(kind)];
 			if (SDK::UTexture2D* texture = kept.Get()) return texture;
 
-			IPluginHooks*                  hooks      = GetHooks();
-			IPluginObjectWalker*           walker     = hooks ? hooks->ObjectWalker : nullptr;
-			const IPluginObjectProperties* properties = hooks ? hooks->ObjectProperties : nullptr;
-			if (!walker || !walker->IsReady() || !properties) return nullptr;
+			IPluginHooks*        hooks  = GetHooks();
+			IPluginObjectWalker* walker = hooks ? hooks->ObjectWalker : nullptr;
+			if (!walker || !walker->IsReady()) return nullptr;
 
 			constexpr const char* kTextureNames[] = { "SR_HUD_mouseLeftButton", "SR_HUD_mouseRightButton", "SR_HUD_mouseMiddleButton" };
 			constexpr int         kMaxFound       = 32;
@@ -295,25 +290,6 @@ namespace GoToItemMapHint
 			for (int i = 0; i < total && i < kMaxFound && !texture; ++i)
 				if (std::strcmp(found[i].className, "Texture2D") == 0) texture = static_cast<SDK::UTexture2D*>(found[i].object);
 
-			if (!texture)
-			{
-				/// Largest key-brush map taken as real; a bigger count means the read hit the wrong object.
-				constexpr int kMaxBrushes = 4096;
-				total = walker->FindObjectsByClassNameInto("CommonInputBaseControllerData", PluginObjectLookup_Both, found, kMaxFound);
-				for (int k = 0; k < total && k < kMaxFound && !texture; ++k)
-				{
-					auto* data = static_cast<SDK::UCommonInputBaseControllerData*>(found[k].object);
-					auto* map  = data ? g_brushMap.In(properties, data) : nullptr;
-					if (!map || map->Num() <= 0 || map->Num() > kMaxBrushes) continue;
-					for (int i = 0; i < map->Num() && !texture; ++i)
-					{
-						const SDK::FCommonInputKeyBrushConfiguration& entry    = (*map)[i];
-						SDK::UObject*                                 resource = entry.KeyBrush.ResourceObject;
-						if (resource && resource->IsA(SDK::UTexture2D::StaticClass()) && entry.Key.KeyName.ToString() == keyName)
-							texture = static_cast<SDK::UTexture2D*>(resource);
-					}
-				}
-			}
 			kept.Set(texture);
 			return texture;
 		}
@@ -343,7 +319,7 @@ namespace GoToItemMapHint
 			if (kind != IconKind::Text)
 			{
 				SDK::UImage**    image   = g_iconImage.In(properties, icon);
-				SDK::UTexture2D* texture = image && *image ? MouseTexture(kind, key) : nullptr;
+				SDK::UTexture2D* texture = image && *image ? MouseTexture(kind) : nullptr;
 				if (texture)
 				{
 					// This, unlike writing the brush's field, drops the brush's cached draw handle.
@@ -567,7 +543,10 @@ namespace GoToItemMapHint
 			const IPluginObjectProperties* properties = hooks ? hooks->ObjectProperties : nullptr;
 			SDK::UWidget*                  row        = g_row.Get();
 			const ModelRow                 model      = row && properties ? FindModelRow(properties, map) : ModelRow{};
-			if (model.name && row->GetParent() == model.bar)
+			// A row that fell back to text for a mouse button is built again, to look for the picture again.
+			const IconKind kind    = IconKindOf(g_clickKey.combo.key);
+			const bool     missing = kind != IconKind::Text && !g_mouseTexture[static_cast<int>(kind)].Get();
+			if (model.name && row->GetParent() == model.bar && !missing)
 				g_beside = model.name;
 			else
 				RemoveRow();
