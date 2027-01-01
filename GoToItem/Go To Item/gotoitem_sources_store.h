@@ -428,6 +428,44 @@ namespace GoToItemSources
 			                   [&](const auto& entry) { return m_machines.find(entry.first) != m_machines.end(); });
 		}
 
+		/// What the machine or receiver makes: its recipe's first item, else the item of a finished craft, else the
+		/// item a receiver is set to. Empty for a machine with no recipe that only holds items, and for an unknown key.
+		std::string ProductOf(uint64_t key) const
+		{
+			auto standing = m_standing.find(key);
+			if (standing != m_standing.end() && !standing->second.recipeId.empty()) return standing->second.items.front();
+			for (const auto& item : m_itemMachines)
+				if (item.second.count(key)) return item.first;
+			for (const auto& item : m_receivers)
+				if (item.second.count(key)) return item.first;
+			return std::string();
+		}
+
+		/// The source of the item nearest the point whose product is that item. A server's source counts when this
+		/// process does not know what it makes.
+		///
+		/// @param maxCm how far the source may be, in world units.
+		/// @return its key, or 0 when there is none.
+		uint64_t SourceNear(const std::string& itemKey, double x, double y, double z, double maxCm) const
+		{
+			std::vector<GoToItemState::SourceData> sources;
+			CopySources(itemKey, sources);
+			uint64_t best        = 0;
+			double   bestSquared = maxCm * maxCm;
+			for (const GoToItemState::SourceData& source : sources)
+			{
+				const std::string product = ProductOf(source.key);
+				const bool        remote  = product.empty() && source.remote;
+				if (!remote && !GoToItem::SameName(product, itemKey)) continue;
+				const double dx = source.x - x, dy = source.y - y, dz = source.z - z;
+				const double squared = dx * dx + dy * dy + dz * dz;
+				if (squared > bestSquared) continue;
+				best        = source.key;
+				bestSquared = squared;
+			}
+			return best;
+		}
+
 		/// Gives every item this process found a source for itself, with those sources.
 		///
 		/// @param[out] out replaced, sorted by item key.

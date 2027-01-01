@@ -97,6 +97,7 @@ namespace GoToItemState
 		uint64_t              selectedSourceKey = 0; ///< the nearest pick that is in the source list; 0 with none
 		std::vector<PickView> picks;                 ///< every pick: nearest first, those with no distance last
 		float                 nearestMeters = -1.0f;
+		bool                  fromClick     = false; ///< a click on a machine made the target, not the window
 		/// Nearest first, at most GOTOITEM_MAX_SOURCES_PER_ITEM; every listed pick is in it (up to the cap), flagged
 		/// GOTO_SOURCE_SELECTED.
 		std::vector<SourceView> sources;
@@ -251,7 +252,42 @@ namespace GoToItemState
 		uint32_t    colorRgba = 0;
 		bool        quiet     = false; ///< restored from the config: not written back
 		std::string world;             ///< Track, quiet: the tag saved with the target
+		bool        fromClick = false; ///< Track: made by a click on a machine
 	};
+
+	/// What a click on a machine does to the item the machine makes.
+	enum class ClickEffect
+	{
+		Track,  ///< the item is not tracked: track it with only this machine ticked
+		Tick,   ///< tracked, this machine not ticked: tick it
+		Untick, ///< this machine ticked: untick it; with none left the item goes back to the nearest
+		Remove  ///< the last tick of a target a click made: untrack it
+	};
+
+	/// The rule behind a click on a machine.
+	///
+	/// @param tracked whether the item is tracked.
+	/// @param ticked whether the clicked machine is one of its picks.
+	/// @param pickCount how many picks the item has.
+	/// @param fromClick whether a click made the target.
+	inline ClickEffect DecideClick(bool tracked, bool ticked, size_t pickCount, bool fromClick)
+	{
+		if (!tracked) return ClickEffect::Track;
+		if (!ticked) return ClickEffect::Tick;
+		return fromClick && pickCount <= 1 ? ClickEffect::Remove : ClickEffect::Untick;
+	}
+
+	/// What a click on the machine would do now, for a label shown before the click.
+	///
+	/// @param item the machine's item in the snapshot, null when it is not tracked.
+	inline ClickEffect ClickEffectOn(const ItemView* item, uint64_t machineKey)
+	{
+		if (!item) return DecideClick(false, false, 0, false);
+		bool ticked = false;
+		for (const PickView& pick : item->picks)
+			ticked = ticked || pick.key == machineKey;
+		return DecideClick(true, ticked, item->picks.size(), item->fromClick);
+	}
 
 	/// What the config keeps: the tracked items in order, the MAP and ORE targets in
 	/// order (PLACE is never kept), and every colour override.
@@ -291,6 +327,15 @@ namespace GoToItemState
 		/// @return what the API gives back: GOTO_OK, or GOTO_UNKNOWN_TARGET, GOTO_BAD_ARGUMENT, GOTO_ALREADY_TRACKED, GOTO_NOT_TRACKED or
 		///         GOTO_TRACKED_LIMIT.
 		int32_t Submit(const Command& command);
+
+		/// What a click on the machine would do to the item, by the set as it will be once the queue is applied. Any thread.
+		ClickEffect PeekClick(const std::string& itemKey, uint64_t machineKey) const;
+
+		/// A click on a machine that makes the item: tracks, ticks, unticks or removes it as DecideClick says. Any thread.
+		///
+		/// @param[out] done optional, what the click did.
+		/// @return GOTO_OK, or what Submit gave for the change that failed.
+		int32_t ClickMachine(const std::string& itemKey, uint64_t machineKey, ClickEffect* done = nullptr);
 
 		/// Game thread: apply the queued commands, rebuild the snapshot. The browse list
 		/// is rebuilt while it is wanted, at most once a second (`now` is for tests; the
@@ -384,7 +429,8 @@ namespace GoToItemState
 			std::string       world;   ///< MAP only: WorldTag of the world it was tracked in; empty = none
 			int               slot = 0;
 			std::vector<Pick> picks;          ///< in pick order; empty = nearest mode
-			uint64_t          nearestKey = 0; ///< live copy only: the nearest location as of the last tick
+			uint64_t          nearestKey = 0;    ///< live copy only: the nearest location as of the last tick
+			bool              fromClick  = false; ///< see ItemView::fromClick; not kept in the config
 			double            nearestX = 0.0, nearestY = 0.0, nearestZ = 0.0;
 		};
 		using EntryList = std::vector<Entry>;

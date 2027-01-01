@@ -1154,6 +1154,22 @@ namespace GoToItemSources
 		g_store.CopyAll(out);
 	}
 
+	/// See gotoitem_sources.h.
+	std::string ProductOf(uint64_t key)
+	{
+		if (!FeatureOn()) return std::string();
+		std::lock_guard<std::mutex> lock(g_mutex);
+		return g_store.ProductOf(key);
+	}
+
+	/// See gotoitem_sources.h.
+	uint64_t SourceNear(const std::string& itemKey, double x, double y, double z, double maxCm)
+	{
+		if (!FeatureOn()) return 0;
+		std::lock_guard<std::mutex> lock(g_mutex);
+		return g_store.SourceNear(itemKey, x, y, z, maxCm);
+	}
+
 	void SetRemoteSources(const std::string& itemKey, const std::vector<GoToItemState::SourceData>& sources)
 	{
 		std::lock_guard<std::mutex> lock(g_mutex);

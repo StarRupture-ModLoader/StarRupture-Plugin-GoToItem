@@ -327,6 +327,7 @@ namespace GoToItemState
 				entry.kind    = command.kind;
 				entry.itemKey = command.itemKey;
 				entry.slot    = FreeSlot(entries, command.itemKey);
+				entry.fromClick = command.fromClick;
 				if (command.kind == GOTO_KIND_MAP) entry.world = command.quiet ? command.world : model.world;
 				entries.push_back(std::move(entry));
 				changed = true;
@@ -439,6 +440,7 @@ namespace GoToItemState
 				{
 					changed = changed || !e.picks.empty();
 					e.picks.clear();
+					e.fromClick = false;
 				}
 				return GOTO_OK;
 			case CommandType::SetWorld:
@@ -480,6 +482,47 @@ namespace GoToItemState
 		return result;
 	}
 
+	ClickEffect State::PeekClick(const std::string& itemKey, uint64_t machineKey) const
+	{
+		std::lock_guard<std::mutex> lock(m_queueMutex);
+		for (const Entry& e : m_projected.entries)
+		{
+			if (e.kind != GOTO_KIND_ITEM || !GoToItem::SameName(e.itemKey, itemKey)) continue;
+			const bool ticked = std::any_of(e.picks.begin(), e.picks.end(), [&](const Pick& p) { return p.key == machineKey; });
+			return DecideClick(true, ticked, e.picks.size(), e.fromClick);
+		}
+		return DecideClick(false, false, 0, false);
+	}
+
+	int32_t State::ClickMachine(const std::string& itemKey, uint64_t machineKey, ClickEffect* done)
+	{
+		if (itemKey.empty() || machineKey == 0) return GOTO_BAD_ARGUMENT;
+		const ClickEffect effect = PeekClick(itemKey, machineKey);
+		if (done) *done = effect;
+
+		Command command;
+		command.kind      = GOTO_KIND_ITEM;
+		command.itemKey   = itemKey;
+		command.sourceKey = machineKey;
+		switch (effect)
+		{
+			case ClickEffect::Track:
+			{
+				command.type      = CommandType::Track;
+				command.fromClick = true;
+				const int32_t result = Submit(command);
+				if (result < 0) return result;
+				// Select, not AddPick: only the clicked machine is ticked, not the nearest with it.
+				command.type = CommandType::Select;
+				break;
+			}
+			case ClickEffect::Tick: command.type = CommandType::AddPick; break;
+			case ClickEffect::Untick: command.type = CommandType::RemovePick; break;
+			case ClickEffect::Remove: command.type = CommandType::Untrack; break;
+		}
+		return Submit(command);
+	}
+
 	bool State::IsTracked(uint32_t kind, const std::string& key) const
 	{
 		std::lock_guard<std::mutex> lock(m_queueMutex);
@@ -503,7 +546,7 @@ namespace GoToItemState
 			const ItemView& x = a[i];
 			const ItemView& y = b[i];
 			if (x.kind != y.kind || x.iconId != y.iconId || x.itemKey != y.itemKey || x.displayName != y.displayName ||
-			    x.colorRgba != y.colorRgba || x.selectedSourceKey != y.selectedSourceKey || x.sources.size() != y.sources.size() ||
+			    x.colorRgba != y.colorRgba || x.fromClick != y.fromClick || x.selectedSourceKey != y.selectedSourceKey || x.sources.size() != y.sources.size() ||
 			    x.picks.size() != y.picks.size())
 				return false;
 			for (size_t k = 0; k < x.picks.size(); ++k)
@@ -605,6 +648,7 @@ namespace GoToItemState
 			if (provider.DisplayName) view.displayName = provider.DisplayName(view.kind, entry.itemKey);
 			if (view.displayName.empty()) view.displayName = entry.itemKey;
 			view.colorRgba = PaletteColor(entry.slot);
+			view.fromClick = entry.fromClick;
 			for (const ColorOverride& o : m_live.overrides)
 			{
 				if (GoToItem::SameName(o.itemKey, entry.itemKey))

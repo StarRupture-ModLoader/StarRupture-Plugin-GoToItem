@@ -101,6 +101,16 @@ namespace GoToItemSources
 	/// @note Any thread.
 	void CopyAllSources(std::vector<LocalItemSources>& out);
 
+	/// @return what the machine or receiver with this key makes (see SourceStore::ProductOf); empty when not known
+	/// or the feature is off.
+	/// @note Any thread.
+	std::string ProductOf(uint64_t key);
+
+	/// @return the key of the source of the item within maxCm of the point (see SourceStore::SourceNear), 0 when
+	/// there is none or the feature is off.
+	/// @note Any thread.
+	uint64_t SourceNear(const std::string& itemKey, double x, double y, double z, double maxCm);
+
 	/// For the multiplayer layer. On a client: stores the sources the server
 	/// reported for one item, replacing the last report. They are flagged remote.
 	/// Stored whether or not the feature is on.
