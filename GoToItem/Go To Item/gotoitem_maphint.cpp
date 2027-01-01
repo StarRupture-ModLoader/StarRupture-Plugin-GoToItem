@@ -290,8 +290,8 @@ namespace GoToItemMapHint
 			PluginObjectInfo      found[kMaxFound];
 			SDK::UTexture2D*      texture = nullptr;
 
-			int total = walker->FindObjectsByNameInto(kTextureNames[static_cast<int>(kind)], PluginObjectLookup_InstanceOnly, found,
-			                                          kMaxFound);
+			int total =
+				walker->FindObjectsByNameInto(kTextureNames[static_cast<int>(kind)], PluginObjectLookup_InstanceOnly, found, kMaxFound);
 			for (int i = 0; i < total && i < kMaxFound && !texture; ++i)
 				if (std::strcmp(found[i].className, "Texture2D") == 0) texture = static_cast<SDK::UTexture2D*>(found[i].object);
 
@@ -376,7 +376,7 @@ namespace GoToItemMapHint
 			{
 				SDK::UWidget* part = box->GetChildAt(i);
 				if (!part || !part->IsA(SDK::UTextBlock::StaticClass())) continue;
-				const SDK::FText text = static_cast<SDK::UTextBlock*>(part)->GetText();
+				const SDK::FText  text  = static_cast<SDK::UTextBlock*>(part)->GetText();
 				const std::string words = SDK::UKismetTextLibrary::Conv_TextToString(text).ToString();
 				if (words == kActionText || words == kTrackText || words == kUntrackText) return true;
 			}

@@ -328,9 +328,9 @@ namespace GoToItemMapMarks
 
 			const GoToItemMapClick::View view  = ViewOf(map);
 			const bool                   moved = !g_hover.valid || std::fabs(cursor.x - g_hover.x) > kHoverMovePx ||
-			                   std::fabs(cursor.y - g_hover.y) > kHoverMovePx || view.originX != g_hover.view.originX ||
-			                   view.originY != g_hover.view.originY || view.scale != g_hover.view.scale;
-			const double now = NowSeconds();
+			                                     std::fabs(cursor.y - g_hover.y) > kHoverMovePx || view.originX != g_hover.view.originX ||
+			                                     view.originY != g_hover.view.originY || view.scale != g_hover.view.scale;
+			const double                 now   = NowSeconds();
 			if (moved && (!g_hover.valid || now - g_hover.at >= kHoverEverySeconds))
 			{
 				const GoToItemMapClick::Hit hit = HitAt(view, cursor.x, cursor.y, snapshot);
@@ -339,8 +339,8 @@ namespace GoToItemMapMarks
 				g_hover.x                       = cursor.x;
 				g_hover.y                       = cursor.y;
 				g_hover.at                      = now;
-				g_hover.overMachine             = hit.miss == GoToItemMapClick::Miss::None &&
-				                      hit.action.op == GoToItemMapClick::Action::Op::ClickMachine;
+				g_hover.overMachine =
+					hit.miss == GoToItemMapClick::Miss::None && hit.action.op == GoToItemMapClick::Action::Op::ClickMachine;
 				g_hover.itemKey    = hit.action.itemKey;
 				g_hover.machineKey = hit.action.sourceKey;
 			}
