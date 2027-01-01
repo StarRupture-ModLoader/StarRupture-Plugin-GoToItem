@@ -10,6 +10,7 @@
 
 #if !defined(MODLOADER_SERVER_BUILD)
 
+#include <CommonInput_classes.hpp>
 #include <Engine_classes.hpp>
 
 #include "Plugin Core/Helpers/plugin_helpers.h"
@@ -21,6 +22,7 @@
 #include "WBP_MapMenu_classes.hpp"
 
 #include <cstdio>
+#include <cstring>
 #include <string>
 
 namespace GoToItemMapHint
@@ -59,6 +61,14 @@ namespace GoToItemMapHint
 		PluginLazyField<bool>             g_overrideOn{ "OverrideKeyEnable" };
 		PluginLazyField<SDK::FKey>        g_overrideKey{ "OverrideKeyKbm" };
 
+		// On a key icon widget: the two pages of its switcher, the key's picture and the key's name.
+		PluginLazyField<SDK::UWidgetSwitcher*> g_iconSwitcher{ "IconSwitcher" };
+		PluginLazyField<SDK::UImage*>          g_iconImage{ "IcnAction" };
+		PluginLazyField<SDK::UTextBlock*>      g_iconText{ "TxtAction" };
+
+		// The input pictures the game keeps on its controller data: key, brush.
+		PluginLazyField<SDK::TArray<SDK::FCommonInputKeyBrushConfiguration>> g_brushMap{ "InputBrushDataMap" };
+
 		constexpr int kSettleTicks = 120; // how long a new open may take to show the row
 		constexpr int kMaxLevels   = 3;   // from a game row's key icon up to its button
 
@@ -71,6 +81,13 @@ namespace GoToItemMapHint
 		int                           g_ticks   = 0;     // ticks of settling so far
 
 		ClickKey g_clickKey; // the key the row and the overlay text show
+
+		ObjectRef<SDK::UTexture2D> g_mouseTexture[3]; // left, right, middle (IconKind's order)
+		std::string                g_keyIcon;         // what the row's key cap shows, for the log line
+
+		const char*                g_action = kActionText; // the words the hint should show
+		const char*                g_shown  = nullptr;     // the words last written to the row
+		ObjectRef<SDK::UTextBlock> g_words;                // the row's words
 
 		ObjectRef<SDK::UWidget> g_row;    // our row in the bar
 		std::string             g_beside; // the game row it copies, for the log line
@@ -254,11 +271,105 @@ namespace GoToItemMapHint
 			return box;
 		}
 
+		/// The game's picture of a mouse button: the texture by its name, else that button's entry of the controller
+		/// data the game's own key icons come from. Kept weakly, so the object table is walked only when it is gone.
+		/// @return Null when neither has it.
+		/// @note Game thread only.
+		SDK::UTexture2D* MouseTexture(IconKind kind, const std::string& keyName)
+		{
+			ObjectRef<SDK::UTexture2D>& kept = g_mouseTexture[static_cast<int>(kind)];
+			if (SDK::UTexture2D* texture = kept.Get()) return texture;
+
+			IPluginHooks*                  hooks      = GetHooks();
+			IPluginObjectWalker*           walker     = hooks ? hooks->ObjectWalker : nullptr;
+			const IPluginObjectProperties* properties = hooks ? hooks->ObjectProperties : nullptr;
+			if (!walker || !walker->IsReady() || !properties) return nullptr;
+
+			constexpr const char* kTextureNames[] = { "SR_HUD_mouseLeftButton", "SR_HUD_mouseRightButton", "SR_HUD_mouseMiddleButton" };
+			constexpr int         kMaxFound       = 32;
+			PluginObjectInfo      found[kMaxFound];
+			SDK::UTexture2D*      texture = nullptr;
+
+			int total = walker->FindObjectsByNameInto(kTextureNames[static_cast<int>(kind)], PluginObjectLookup_InstanceOnly, found,
+			                                          kMaxFound);
+			for (int i = 0; i < total && i < kMaxFound && !texture; ++i)
+				if (std::strcmp(found[i].className, "Texture2D") == 0) texture = static_cast<SDK::UTexture2D*>(found[i].object);
+
+			if (!texture)
+			{
+				/// Largest key-brush map taken as real; a bigger count means the read hit the wrong object.
+				constexpr int kMaxBrushes = 4096;
+				total = walker->FindObjectsByClassNameInto("CommonInputBaseControllerData", PluginObjectLookup_Both, found, kMaxFound);
+				for (int k = 0; k < total && k < kMaxFound && !texture; ++k)
+				{
+					auto* data = static_cast<SDK::UCommonInputBaseControllerData*>(found[k].object);
+					auto* map  = data ? g_brushMap.In(properties, data) : nullptr;
+					if (!map || map->Num() <= 0 || map->Num() > kMaxBrushes) continue;
+					for (int i = 0; i < map->Num() && !texture; ++i)
+					{
+						const SDK::FCommonInputKeyBrushConfiguration& entry    = (*map)[i];
+						SDK::UObject*                                 resource = entry.KeyBrush.ResourceObject;
+						if (resource && resource->IsA(SDK::UTexture2D::StaticClass()) && entry.Key.KeyName.ToString() == keyName)
+							texture = static_cast<SDK::UTexture2D*>(resource);
+					}
+				}
+			}
+			kept.Set(texture);
+			return texture;
+		}
+
+		/// Shows the switcher's page that holds a widget.
+		/// @return False when no page does.
+		/// @note Game thread only.
+		bool ShowPage(SDK::UWidgetSwitcher* switcher, SDK::UWidget* widget)
+		{
+			SDK::UWidget* page = widget;
+			while (page && page->GetParent() != switcher)
+				page = page->GetParent();
+			if (page) switcher->SetActiveWidget(page);
+			return page != nullptr;
+		}
+
+		/// Puts the click key on the icon widget: the game's mouse picture, else the key's short name, so the
+		/// widget's designed key is never left showing.
+		/// @return False when the widget can show neither.
+		/// @note Game thread only.
+		bool SetKeyCap(const IPluginObjectProperties* properties, Widget* icon, const std::string& key)
+		{
+			SDK::UWidgetSwitcher** switcher = g_iconSwitcher.In(properties, icon);
+			if (!switcher || !*switcher) return false;
+
+			const IconKind kind = IconKindOf(key);
+			if (kind != IconKind::Text)
+			{
+				SDK::UImage**    image   = g_iconImage.In(properties, icon);
+				SDK::UTexture2D* texture = image && *image ? MouseTexture(kind, key) : nullptr;
+				if (texture)
+				{
+					// This, unlike writing the brush's field, drops the brush's cached draw handle.
+					(*image)->SetBrushResourceObject(texture);
+					if (ShowPage(*switcher, *image))
+					{
+						g_keyIcon = "mouse picture";
+						return true;
+					}
+				}
+			}
+			SDK::UTextBlock** text = g_iconText.In(properties, icon);
+			if (!text || !*text) return false;
+			const std::string cap = KeyCapText(key);
+			(*text)->SetText(TextOf(cap));
+			g_keyIcon = "text \"" + cap + "\"";
+			return ShowPage(*switcher, *text);
+		}
+
 		/// Whether a bar child is a Go to Item row: a box holding our words, on its own or inside a button.
 		/// @note Game thread only.
 		bool IsHintRow(SDK::UWidget* child)
 		{
-			if (child && child->IsA(SDK::UButton::StaticClass())) child = static_cast<SDK::UButton*>(child)->GetChildAt(0);
+			// Ours never takes the cursor; the game's rows do.
+			if (!child || child->GetVisibility() != SDK::ESlateVisibility::HitTestInvisible) return false;
+			if (child->IsA(SDK::UButton::StaticClass())) child = static_cast<SDK::UButton*>(child)->GetChildAt(0);
 			if (!child || !child->IsA(SDK::UHorizontalBox::StaticClass())) return false;
 			auto* box = static_cast<SDK::UHorizontalBox*>(child);
 			for (int32_t i = 0; i < box->GetChildrenCount(); ++i)
@@ -266,7 +377,8 @@ namespace GoToItemMapHint
 				SDK::UWidget* part = box->GetChildAt(i);
 				if (!part || !part->IsA(SDK::UTextBlock::StaticClass())) continue;
 				const SDK::FText text = static_cast<SDK::UTextBlock*>(part)->GetText();
-				if (SDK::UKismetTextLibrary::Conv_TextToString(text).ToString() == kActionText) return true;
+				const std::string words = SDK::UKismetTextLibrary::Conv_TextToString(text).ToString();
+				if (words == kActionText || words == kTrackText || words == kUntrackText) return true;
 			}
 			return false;
 		}
@@ -322,7 +434,9 @@ namespace GoToItemMapHint
 			Apply(iconSlot, LayoutOf(model.icon->Slot));
 			if (model.label->GetParent() == model.inner) Apply(wordsSlot, LayoutOf(model.label->Slot));
 			StyleLabel(properties, model.label, words);
-			words->SetText(TextOf(kActionText));
+			words->SetText(TextOf(g_action));
+			g_words.Set(words);
+			g_shown = g_action;
 
 			// Attached before the key is set: the icon's own construct code runs on attach.
 			SDK::UWidget* row = AddToBar(properties, model, box);
@@ -341,6 +455,7 @@ namespace GoToItemMapHint
 			}
 			else if (modBox && *modBox)
 				(*modBox)->SetVisibility(SDK::ESlateVisibility::Collapsed);
+			if (!SetKeyCap(properties, icon, combo.key)) return "the game's key icon cannot show the key";
 			return {};
 		}
 
@@ -378,6 +493,7 @@ namespace GoToItemMapHint
 			g_logged  = false;
 			g_settled = false;
 			g_overlay = false;
+			g_action  = kActionText;
 		}
 
 		/// One tick of showing the row: builds it once a game row can be copied, then waits until it is on screen.
@@ -414,7 +530,7 @@ namespace GoToItemMapHint
 				std::snprintf(at, sizeof(at), "), at (%.0f, %.0f) size %.0f x %.0f, visible", geo.topLeft[0], geo.topLeft[1],
 				              geo.absSize[0], geo.absSize[1]);
 				g_settled = true;
-				LogOnce("game bar (beside " + g_beside + at);
+				LogOnce("game bar (beside " + g_beside + at + ", key icon: " + g_keyIcon);
 			}
 			else if (g_ticks >= kSettleTicks)
 				UseOverlay("the row in the key bar never showed");
@@ -459,6 +575,17 @@ namespace GoToItemMapHint
 		if (!g_settled) Settle(map);
 	}
 
+	/// See gotoitem_maphint.h.
+	void SetAction(const char* text)
+	{
+		g_action = text;
+		if (g_shown == g_action) return;
+		SDK::UTextBlock* words = g_words.Get();
+		if (!words || !g_row.Get()) return;
+		words->SetText(TextOf(g_action));
+		g_shown = g_action;
+	}
+
 	/// The row is taken out only while its own menu is open: a closed menu may already be in the garbage collector's
 	/// purge, where a call on it is fatal. This open's log line is not written twice.
 	void Off()
@@ -476,7 +603,7 @@ namespace GoToItemMapHint
 	bool OverlayText(std::string* text)
 	{
 		if (!g_overlay) return false;
-		*text = Label(g_clickKey.combo);
+		*text = Label(g_clickKey.combo, g_action);
 		return true;
 	}
 

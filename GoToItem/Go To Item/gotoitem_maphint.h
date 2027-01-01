@@ -1,5 +1,6 @@
 /// @file
-/// The key hint for the map click, on the full map: the click key, then "Track / Untrack". It is a row in the map's
+/// The key hint for the map click, on the full map: the click key, then "Track / Untrack", or over a machine what a
+/// click on it would do ("Track" or "Untrack"). It is a row in the map's
 /// key bar, built like the game's own rows. When that row cannot be shown, the map marks draw the same words over
 /// the map instead (OverlayText). One log line per map open says which.
 /// The combo parsing and the wording carry no game types and are unit-tested outside the game. The widget work is in
@@ -8,6 +9,8 @@
 ///   then only forgets its references.
 #pragma once
 
+#include "gotoitem_state.h"
+
 #include <cctype>
 #include <cstddef>
 #include <cstring>
@@ -15,8 +18,59 @@
 
 namespace GoToItemMapHint
 {
-	/// The hint's text, next to the key icon.
-	constexpr const char* kActionText = "Track / Untrack";
+	/// The hint's text, next to the key icon, while the cursor is on no machine.
+	constexpr const char* kActionText  = "Track / Untrack";
+	constexpr const char* kTrackText   = "Track";
+	constexpr const char* kUntrackText = "Untrack";
+
+	/// The hint's text for the cursor's spot: what a click there would do to a machine, else kActionText.
+	inline const char* HoverText(bool overMachine, GoToItemState::ClickEffect effect)
+	{
+		if (!overMachine) return kActionText;
+		using Effect = GoToItemState::ClickEffect;
+		return effect == Effect::Track || effect == Effect::Tick ? kTrackText : kUntrackText;
+	}
+
+	/// What the hint's key cap shows for a key: a mouse picture, or the key's short name as text.
+	enum class IconKind
+	{
+		MouseLeft,
+		MouseRight,
+		MouseMiddle,
+		Text
+	};
+
+	/// @param key The game's key name, without modifiers.
+	inline IconKind IconKindOf(const std::string& key)
+	{
+		if (key == "LeftMouseButton") return IconKind::MouseLeft;
+		if (key == "RightMouseButton") return IconKind::MouseRight;
+		if (key == "MiddleMouseButton") return IconKind::MouseMiddle;
+		return IconKind::Text;
+	}
+
+	/// The key's name as short as a key cap takes it. The mouse buttons with pictures get a name too, for a game
+	/// without the picture.
+	/// @param key The game's key name, without modifiers.
+	inline std::string KeyCapText(const std::string& key)
+	{
+		struct Short
+		{
+			const char* name;
+			const char* cap;
+		};
+		// clang-format off
+		constexpr Short kShort[] = {
+			{ "LeftMouseButton", "LMB" }, { "RightMouseButton", "RMB" }, { "MiddleMouseButton", "MMB" },
+			{ "ThumbMouseButton", "M4" }, { "ThumbMouseButton2", "M5" }, { "Escape", "Esc" }, { "SpaceBar", "Space" },
+			{ "Zero", "0" }, { "One", "1" }, { "Two", "2" }, { "Three", "3" }, { "Four", "4" },
+			{ "Five", "5" }, { "Six", "6" }, { "Seven", "7" }, { "Eight", "8" }, { "Nine", "9" },
+		};
+		// clang-format on
+		for (const Short& s : kShort)
+			if (key == s.name) return s.cap;
+		return key;
+	}
 
 	/// A key combo in the loader's key name form ("Ctrl+LeftMouseButton"), split for the hint: the modifier words
 	/// for the modifier slot, the key's game name for the icon.
@@ -162,7 +216,8 @@ namespace GoToItemMapHint
 
 	/// The hint as one line of text, for drawing over the map: "Right-click: Track / Untrack", with any modifier
 	/// first ("Ctrl + click: Track / Untrack").
-	inline std::string Label(const Combo& combo)
+	/// @param action The words after the key.
+	inline std::string Label(const Combo& combo, const char* action = kActionText)
 	{
 		std::string key = combo.key;
 		if (key == "LeftMouseButton")
@@ -175,9 +230,9 @@ namespace GoToItemMapHint
 			key = "mouse 4";
 		else if (key == "ThumbMouseButton2")
 			key = "mouse 5";
-		if (!combo.modifier.empty()) return combo.modifier + " + " + key + ": " + kActionText;
+		if (!combo.modifier.empty()) return combo.modifier + " + " + key + ": " + action;
 		if (!key.empty()) key[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(key[0])));
-		return key + ": " + kActionText;
+		return key + ": " + action;
 	}
 }
 
@@ -192,6 +247,10 @@ namespace GoToItemMapHint
 	/// only notes that the map closed.
 	/// @note Game thread only.
 	void Off();
+
+	/// Sets the hint's words: one of kActionText, kTrackText or kUntrackText. The row is written only on a change.
+	/// @note Game thread only.
+	void SetAction(const char* text);
 
 	/// Whether this open shows the hint as text over the map because the row in the key bar cannot be shown.
 	/// @param text Receives the words to draw when true.

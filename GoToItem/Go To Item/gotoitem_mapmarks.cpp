@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <mutex>
 #include <string>
 #include <unordered_set>
@@ -61,6 +62,31 @@ namespace GoToItemMapMarks
 			float x = 0.0f, y = 0.0f;
 		};
 
+		/// Where Render last saw the cursor, for the hint's words.
+		struct Cursor
+		{
+			bool  onMap = false; ///< on the map canvas and on none of the loader's windows
+			float x = 0.0f, y = 0.0f;
+		};
+
+		/// The machine under the cursor as last looked up.
+		struct Hover
+		{
+			bool                   valid = false;
+			GoToItemMapClick::View view{};
+			float                  x = 0.0f, y = 0.0f;
+			double                 at          = 0.0; ///< NowSeconds of the lookup
+			bool                   overMachine = false;
+			std::string            itemKey;
+			uint64_t               machineKey = 0;
+		};
+
+		/// A lookup gathers every machine, so it runs only after the cursor or the map moved, and no more often than this.
+		constexpr double kHoverEverySeconds = 0.1;
+		constexpr float  kHoverMovePx       = 2.0f;
+
+		Cursor                         g_cursor; // under g_lock
+		Hover                          g_hover;  // Tick only
 		IPluginSelf*                   g_self = nullptr;
 		std::mutex                     g_lock;
 		Shared                         g_shared;
@@ -99,6 +125,8 @@ namespace GoToItemMapMarks
 			g_shared.map = GoToItemMapOverlay::Snapshot{};
 			g_shared.marks.clear();
 			g_click.pending = false;
+			g_cursor.onMap  = false;
+			g_hover.valid   = false;
 			g_shared.notice = GoToItemMapClick::Notice{};
 		}
 
@@ -224,10 +252,15 @@ namespace GoToItemMapMarks
 
 			float x = 0.0f, y = 0.0f;
 			ui->GetMousePos(&x, &y);
+			const bool onMap = x >= map.clip[0] && x <= map.clip[2] && y >= map.clip[1] && y <= map.clip[3] &&
+			                   !ui->IsWindowHovered(1 << 2); // ImGuiHoveredFlags_AnyWindow
+			{
+				std::lock_guard<std::mutex> guard(g_lock);
+				g_cursor = Cursor{ onMap, x, y };
+			}
 			if (pressed)
 			{
-				bool inside = x >= map.clip[0] && x <= map.clip[2] && y >= map.clip[1] && y <= map.clip[3] &&
-				              !ui->IsWindowHovered(1 << 2); // ImGuiHoveredFlags_AnyWindow
+				bool inside = onMap;
 				// The button may already be up again on a quick tap, so only the modifiers are asked about.
 				if (inside && button >= 0 && !g_clickKey.combo.modifier.empty())
 					inside = GoToItemMapClick::ModifiersMatch(g_clickKey.combo.modifier, held("LeftControl") || held("RightControl"),
@@ -255,6 +288,70 @@ namespace GoToItemMapMarks
 			ui->DL_AddText(dl, x, y, 0xFFFFFFFF, text.c_str());
 		}
 
+		/// The sampled map transform, as the hit test takes it.
+		GoToItemMapClick::View ViewOf(const GoToItemMapOverlay::Snapshot& map)
+		{
+			GoToItemMapClick::View view;
+			view.originX = map.originX;
+			view.originY = map.originY;
+			view.scale   = map.scale;
+			view.dpi     = map.dpi;
+			return view;
+		}
+
+		/// What a click at a pixel would do, by the click's own hit test.
+		/// @note Game thread only.
+		GoToItemMapClick::Hit HitAt(const GoToItemMapClick::View& view, float x, float y, const GoToItemState::Snapshot* snapshot)
+		{
+			const std::vector<GoToItemState::ItemView> none;
+			GoToItemFog::BeginTick();
+			GoToItemMapClick::Hit hit = GoToItemMapClick::Decide(view, x, y, snapshot ? snapshot->tracked : none, &GatherEntries);
+			GoToItemFog::EndTick();
+			return hit;
+		}
+
+		/// The hint's words for where the cursor is. The machine is looked up when the cursor or the map has moved;
+		/// what a click on it would do is read from the snapshot each time.
+		/// @note Game thread only.
+		const char* HoverAction(const GoToItemMapOverlay::Snapshot& map, const GoToItemState::Snapshot* snapshot)
+		{
+			Cursor cursor;
+			{
+				std::lock_guard<std::mutex> guard(g_lock);
+				cursor = g_cursor;
+			}
+			if (!cursor.onMap)
+			{
+				g_hover.valid = false;
+				return GoToItemMapHint::kActionText;
+			}
+
+			const GoToItemMapClick::View view  = ViewOf(map);
+			const bool                   moved = !g_hover.valid || std::fabs(cursor.x - g_hover.x) > kHoverMovePx ||
+			                   std::fabs(cursor.y - g_hover.y) > kHoverMovePx || view.originX != g_hover.view.originX ||
+			                   view.originY != g_hover.view.originY || view.scale != g_hover.view.scale;
+			const double now = NowSeconds();
+			if (moved && (!g_hover.valid || now - g_hover.at >= kHoverEverySeconds))
+			{
+				const GoToItemMapClick::Hit hit = HitAt(view, cursor.x, cursor.y, snapshot);
+				g_hover.valid                   = true;
+				g_hover.view                    = view;
+				g_hover.x                       = cursor.x;
+				g_hover.y                       = cursor.y;
+				g_hover.at                      = now;
+				g_hover.overMachine             = hit.miss == GoToItemMapClick::Miss::None &&
+				                      hit.action.op == GoToItemMapClick::Action::Op::ClickMachine;
+				g_hover.itemKey    = hit.action.itemKey;
+				g_hover.machineKey = hit.action.sourceKey;
+			}
+
+			const GoToItemState::ItemView* item = nullptr;
+			if (g_hover.overMachine && snapshot)
+				for (const GoToItemState::ItemView& tracked : snapshot->tracked)
+					if (tracked.kind == GOTO_KIND_ITEM && tracked.itemKey == g_hover.itemKey) item = &tracked;
+			return GoToItemMapHint::HoverText(g_hover.overMachine, GoToItemState::ClickEffectOn(item, g_hover.machineKey));
+		}
+
 		/// Acts on the click Render left, with the map as just sampled: one log line per click, and a notice at the
 		/// spot when nothing could be done.
 		/// @note Game thread only.
@@ -268,16 +365,7 @@ namespace GoToItemMapMarks
 			}
 			if (!click.pending) return;
 
-			GoToItemMapClick::View view;
-			view.originX = map.originX;
-			view.originY = map.originY;
-			view.scale   = map.scale;
-			view.dpi     = map.dpi;
-			const std::vector<GoToItemState::ItemView> none;
-			GoToItemFog::BeginTick();
-			GoToItemMapClick::Hit hit =
-				GoToItemMapClick::Decide(view, click.x, click.y, snapshot ? snapshot->tracked : none, &GatherEntries);
-			GoToItemFog::EndTick();
+			GoToItemMapClick::Hit hit = HitAt(ViewOf(map), click.x, click.y, snapshot);
 
 			const int32_t      result = hit.miss == GoToItemMapClick::Miss::None ? Execute(hit.action) : GOTO_OK;
 			const GoToItemApi* api    = GoToItem::Get();
@@ -358,11 +446,11 @@ namespace GoToItemMapMarks
 		}
 		g_logged = false;
 		GoToItemMapHint::Tick();
-		std::string hintLabel;
-		const bool  hintText = GoToItemMapHint::OverlayText(&hintLabel);
-
 		const auto snapshot = GoToItemState::Instance().GetSnapshot();
 		HandleClick(map, snapshot.get());
+		GoToItemMapHint::SetAction(HoverAction(map, snapshot.get()));
+		std::string hintLabel;
+		const bool  hintText = GoToItemMapHint::OverlayText(&hintLabel);
 		// After the swap below, g_scratch holds last tick's marks and is reused.
 		std::vector<Mark>& marks = g_scratch;
 		marks.clear();

@@ -108,8 +108,38 @@ static void TestClickKey()
 	}
 }
 
+static void TestKeyCap()
+{
+	CHECK(IconKindOf("LeftMouseButton") == IconKind::MouseLeft);
+	CHECK(IconKindOf("RightMouseButton") == IconKind::MouseRight);
+	CHECK(IconKindOf("MiddleMouseButton") == IconKind::MouseMiddle);
+	CHECK(IconKindOf("F") == IconKind::Text);
+	CHECK(IconKindOf("ThumbMouseButton") == IconKind::Text);
+
+	// The cap shows the key alone; the modifier has its own slot.
+	CHECK(KeyCapText(ParseCombo("F").key) == "F");
+	CHECK(KeyCapText(ParseCombo("Ctrl+F").key) == "F");
+	CHECK(KeyCapText("ThumbMouseButton") == "M4");
+	CHECK(KeyCapText("ThumbMouseButton2") == "M5");
+	CHECK(KeyCapText("Seven") == "7");
+	CHECK(KeyCapText("RightMouseButton") == "RMB");
+}
+
+static void TestHoverText()
+{
+	using Effect = GoToItemState::ClickEffect;
+	CHECK(std::string(HoverText(true, Effect::Track)) == "Track");
+	CHECK(std::string(HoverText(true, Effect::Tick)) == "Track");
+	CHECK(std::string(HoverText(true, Effect::Untick)) == "Untrack");
+	CHECK(std::string(HoverText(true, Effect::Remove)) == "Untrack");
+	CHECK(std::string(HoverText(false, Effect::Track)) == "Track / Untrack");
+	CHECK(Label(ParseCombo("RightMouseButton"), kUntrackText) == "Right-click: Untrack");
+}
+
 int main()
 {
+	TestKeyCap();
+	TestHoverText();
 	TestParse();
 	TestLabel();
 	TestClickKey();
