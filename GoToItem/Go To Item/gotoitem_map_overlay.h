@@ -91,9 +91,9 @@ namespace GoToItemMapOverlay
 		/// Size of a marker array item as the running game reflects it; the array is stepped through with
 		/// PluginMap::ElementAt.
 		inline auto MarkerItemSize = SR_SIZE(FBuildingMarkerDataFastArrayItem);
-		/// Size of the widget map's value as the running game reflects it; PluginMap::ScriptMapView computes its
-		/// stride from it.
-		inline auto MarkerRepresentationSize = SR_SIZE(FEntityMarkerUIRepresentation);
+		/// Size of the widget map's value, checked against the compiled one because PluginMap::ScriptMapView takes
+		/// the compiled alignment with it.
+		inline auto MarkerRepresentationSize = SR_SIZE_CHECK(FEntityMarkerUIRepresentation);
 	}
 
 	/// The keys of the rows in Fields, then `extra`: a field or size row, or a key string, as PluginMap::KeysOf
