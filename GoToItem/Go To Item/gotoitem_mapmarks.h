@@ -13,6 +13,7 @@
 /// @note Client build only.
 #pragma once
 
+#include "gotoitem_names.h"
 #include "gotoitem_pins_plan.h"
 #include "gotoitem_state.h"
 
