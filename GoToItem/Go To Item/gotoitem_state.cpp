@@ -494,10 +494,22 @@ namespace GoToItemState
 		return DecideClick(false, false, 0, false);
 	}
 
-	int32_t State::ClickMachine(const std::string& itemKey, uint64_t machineKey, ClickEffect* done)
+	bool State::HasPicks(const std::string& itemKey) const
+	{
+		std::lock_guard<std::mutex> lock(m_queueMutex);
+		return std::any_of(m_projected.entries.begin(), m_projected.entries.end(), [&](const Entry& e)
+		                   { return e.kind == GOTO_KIND_ITEM && GoToItem::SameName(e.itemKey, itemKey) && !e.picks.empty(); });
+	}
+
+	int32_t State::ClickMachine(const std::string& itemKey, uint64_t machineKey, ClickEffect* done, bool tickOnly)
 	{
 		if (itemKey.empty() || machineKey == 0) return GOTO_BAD_ARGUMENT;
 		const ClickEffect effect = PeekClick(itemKey, machineKey);
+		if (tickOnly && (effect == ClickEffect::Untick || effect == ClickEffect::Remove))
+		{
+			if (done) *done = ClickEffect::Tick;
+			return GOTO_OK;
+		}
 		if (done) *done = effect;
 
 		Command command;
@@ -516,7 +528,8 @@ namespace GoToItemState
 				command.type = CommandType::Select;
 				break;
 			}
-			case ClickEffect::Tick: command.type = CommandType::AddPick; break;
+			// With no picks AddPick would tick the nearest along with the clicked machine.
+			case ClickEffect::Tick: command.type = HasPicks(itemKey) ? CommandType::AddPick : CommandType::Select; break;
 			case ClickEffect::Untick: command.type = CommandType::RemovePick; break;
 			case ClickEffect::Remove: command.type = CommandType::Untrack; break;
 		}

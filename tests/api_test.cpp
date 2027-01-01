@@ -751,6 +751,15 @@ int main()
 		CHECK(api->UntrackTarget(GOTO_KIND_PLACE, std::to_string(first).c_str()) == GOTO_OK);
 		CHECK(api->UntrackPlace(second) == GOTO_OK);
 		CHECK(!Instance().IsTracked(GOTO_KIND_ITEM, "Click.Iron"));
+		// A machine the map ticked stays ticked, with one alias however often it is asked for.
+		CHECK(Instance().ClickMachine("Click.Iron", 101) == GOTO_OK);
+		Tick();
+		spot.x = 50.0;
+		CHECK(api->TrackPlace(&spot, &again) == GOTO_OK && again == first);
+		CHECK(api->TrackPlace(&spot, &second) == GOTO_OK && second == first);
+		CHECK(Instance().PeekClick("Click.Iron", 101) == ClickEffect::Remove);
+		CHECK(api->UntrackPlace(first) == GOTO_OK);
+		CHECK(!Instance().IsTracked(GOTO_KIND_ITEM, "Click.Iron"));
 		// Away from any machine it is a place.
 		spot.x = 5000.0;
 		CHECK(api->TrackPlace(&spot, &again) == GOTO_UNKNOWN_TARGET && g_placeTracks == tracksFrom + 1);

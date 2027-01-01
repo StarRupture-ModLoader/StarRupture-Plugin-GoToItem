@@ -712,7 +712,7 @@ namespace
 		full.iconItemKey[sizeof(full.iconItemKey) - 1] = '\0';
 		*outKey                                        = 0;
 #if !defined(MODLOADER_SERVER_BUILD)
-		// A spot on a machine that makes the caller's item is a click on that machine.
+		// A spot on a machine that makes the caller's item is a click on that machine, except that it never unticks.
 		const std::string icon = full.iconItemKey;
 		if (!icon.empty() && GoToItemSources::FeatureOn())
 			if (const uint64_t machine = GoToItemSources::SourceNear(icon, full.x, full.y, full.z, kMachineReachCm))
@@ -720,7 +720,7 @@ namespace
 				std::string item = GoToItemSources::ProductOf(machine);
 				if (item.empty()) item = icon; // a server's machine
 				ClickEffect   done   = ClickEffect::Track;
-				const int32_t result = Instance().ClickMachine(item, machine, &done);
+				const int32_t result = Instance().ClickMachine(item, machine, &done, true);
 				if (result < 0) return result;
 				*outKey = GoToItemPlaces::AddAlias(full.name, item, machine, done);
 				return *outKey ? GOTO_OK : GOTO_NOT_READY;

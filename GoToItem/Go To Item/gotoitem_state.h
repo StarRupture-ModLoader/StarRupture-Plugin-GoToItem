@@ -331,11 +331,16 @@ namespace GoToItemState
 		/// What a click on the machine would do to the item, by the set as it will be once the queue is applied. Any thread.
 		ClickEffect PeekClick(const std::string& itemKey, uint64_t machineKey) const;
 
-		/// A click on a machine that makes the item: tracks, ticks, unticks or removes it as DecideClick says. Any thread.
+		/// Whether the tracked item has any pick, by the set as it will be once the queue is applied. Any thread.
+		bool HasPicks(const std::string& itemKey) const;
+
+		/// A click on a machine that makes the item: tracks, ticks, unticks or removes it as DecideClick says. On an item
+		/// with no picks only the clicked machine is ticked. Any thread.
 		///
 		/// @param[out] done optional, what the click did.
+		/// @param tickOnly never unticks: a ticked machine is left as it is, and done says Tick.
 		/// @return GOTO_OK, or what Submit gave for the change that failed.
-		int32_t ClickMachine(const std::string& itemKey, uint64_t machineKey, ClickEffect* done = nullptr);
+		int32_t ClickMachine(const std::string& itemKey, uint64_t machineKey, ClickEffect* done = nullptr, bool tickOnly = false);
 
 		/// Game thread: apply the queued commands, rebuild the snapshot. The browse list
 		/// is rebuilt while it is wanted, at most once a second (`now` is for tests; the

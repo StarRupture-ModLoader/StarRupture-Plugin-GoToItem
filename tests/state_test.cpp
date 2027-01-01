@@ -1092,6 +1092,29 @@ int main()
 		CHECK(s.ClickMachine("B", 7, &done) == GOTO_OK && done == ClickEffect::Tick);
 		CHECK(s.ClickMachine("B", 7, &done) == GOTO_OK && done == ClickEffect::Untick);
 		CHECK(s.IsTracked(GOTO_KIND_ITEM, "B"));
+
+		// With another machine nearest, a click still ticks only the clicked one, and unticking it goes back to nearest.
+		g_sources[1]       = { Src(1, 100), Src(7, 900) };
+		const auto picksOf = [&]
+		{
+			s.Tick(Cam(), provider);
+			std::vector<uint64_t> keys;
+			for (const ItemView& item : s.GetSnapshot()->tracked)
+				if (item.itemKey == "B")
+					for (const PickView& pick : item.picks)
+						keys.push_back(pick.key);
+			return keys;
+		};
+		CHECK(picksOf().empty());
+		CHECK(s.ClickMachine("B", 7, &done) == GOTO_OK && done == ClickEffect::Tick);
+		CHECK(picksOf() == std::vector<uint64_t>{ 7 });
+		CHECK(s.ClickMachine("B", 7, &done) == GOTO_OK && done == ClickEffect::Untick);
+		CHECK(picksOf().empty() && s.IsTracked(GOTO_KIND_ITEM, "B"));
+
+		// Asked only to tick, a ticked machine is left alone.
+		CHECK(s.ClickMachine("B", 7) == GOTO_OK);
+		CHECK(s.ClickMachine("B", 7, &done, true) == GOTO_OK && done == ClickEffect::Tick);
+		CHECK(picksOf() == std::vector<uint64_t>{ 7 });
 		CHECK(s.ClickMachine("", 7) == GOTO_BAD_ARGUMENT && s.ClickMachine("A", 0) == GOTO_BAD_ARGUMENT);
 
 		ItemView view;
