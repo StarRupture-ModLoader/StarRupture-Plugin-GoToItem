@@ -6,6 +6,7 @@
 #include "gotoitem_api.h"
 #include "gotoitem_catalog.h"
 #include "gotoitem_pins_plan.h"
+#include "gotoitem_places.h"
 #include "gotoitem_state.h"
 
 #include <algorithm>
@@ -44,6 +45,16 @@ static std::atomic<bool>       g_blockCopy{ false }; // CopySources waits while 
 static std::atomic<int>        g_insideCopy{ 0 };
 
 static bool g_mapGroupOn = true; // the group behind MAP and ORE targets
+struct TestMachine
+{
+	uint64_t    key;
+	std::string item;
+	double      x;
+};
+static std::vector<TestMachine>  g_machines;
+static GoToItemPlaces::AliasBook g_aliases;
+static uint64_t                  g_nextAlias = 900;
+
 namespace GoToItemSources
 {
 	bool FeatureOn()
@@ -65,6 +76,18 @@ namespace GoToItemSources
 			std::this_thread::sleep_for(std::chrono::milliseconds(1));
 		out = g_sources;
 		--g_insideCopy;
+	}
+	std::string ProductOf(uint64_t key)
+	{
+		for (const auto& machine : g_machines)
+			if (machine.key == key) return machine.item;
+		return std::string();
+	}
+	uint64_t SourceNear(const std::string& itemKey, double x, double, double, double maxCm)
+	{
+		for (const auto& machine : g_machines)
+			if (machine.item == itemKey && std::fabs(machine.x - x) <= maxCm) return machine.key;
+		return 0;
 	}
 	bool HasSource(const std::string& key)
 	{
@@ -137,6 +160,14 @@ namespace GoToItemPlaces
 		command.kind    = GOTO_KIND_PLACE;
 		command.itemKey = std::to_string(key);
 		return Instance().Submit(command);
+	}
+	uint64_t AddAlias(const std::string&, const std::string& itemKey, uint64_t machineKey, ClickEffect)
+	{
+		return g_aliases.Add(itemKey, machineKey, [] { return ++g_nextAlias; });
+	}
+	bool FindAlias(uint64_t key, AliasBook::Alias& out)
+	{
+		return g_aliases.Find(key, out);
 	}
 	bool Known(const std::string& key)
 	{
@@ -693,6 +724,41 @@ int main()
 		CHECK(api->TrackPlace(bigger, &placeKey) == GOTO_UNKNOWN_TARGET && g_placeTracks == 2);
 		CHECK(g_lastPlace.size == sizeof(GoToPlace) && g_lastPlace.name[sizeof(g_lastPlace.name) - 1] == 0);
 		CHECK(api->UntrackPlace(1) == GOTO_UNKNOWN_TARGET);
+
+		TEST_BEGIN("trackplace_on_a_machine_ticks_it")
+		g_machines           = { { 101, "Click.Iron", 0.0 }, { 102, "Click.Iron", 10000.0 } };
+		GoToPlace spot       = {};
+		spot.size            = sizeof(GoToPlace);
+		strcpy_s(spot.iconItemKey, "Click.Iron");
+		const int tracksFrom = g_placeTracks;
+		uint64_t  first = 0, second = 0, again = 0;
+		spot.x = 50.0;
+		CHECK(api->TrackPlace(&spot, &first) == GOTO_OK && first != 0);
+		spot.x = 10050.0;
+		CHECK(api->TrackPlace(&spot, &second) == GOTO_OK && second != 0 && second != first);
+		CHECK(g_placeTracks == tracksFrom);
+		// One item entry with both machines ticked.
+		CHECK(Instance().PeekClick("Click.Iron", 101) == ClickEffect::Untick);
+		CHECK(Instance().PeekClick("Click.Iron", 102) == ClickEffect::Untick);
+		CHECK(api->IsTrackedTarget(GOTO_KIND_PLACE, std::to_string(first).c_str()) == 1);
+		CHECK(api->UntrackPlace(first) == GOTO_OK);
+		CHECK(api->IsTrackedTarget(GOTO_KIND_PLACE, std::to_string(first).c_str()) == 0);
+		CHECK(api->IsTrackedTarget(GOTO_KIND_PLACE, std::to_string(second).c_str()) == 1);
+		CHECK(api->UntrackPlace(first) == GOTO_OK);
+		CHECK(Instance().PeekClick("Click.Iron", 101) == ClickEffect::Tick);
+		spot.x = 50.0;
+		CHECK(api->TrackPlace(&spot, &again) == GOTO_OK && again == first);
+		CHECK(api->UntrackTarget(GOTO_KIND_PLACE, std::to_string(first).c_str()) == GOTO_OK);
+		CHECK(api->UntrackPlace(second) == GOTO_OK);
+		CHECK(!Instance().IsTracked(GOTO_KIND_ITEM, "Click.Iron"));
+		// Away from any machine it is a place.
+		spot.x = 5000.0;
+		CHECK(api->TrackPlace(&spot, &again) == GOTO_UNKNOWN_TARGET && g_placeTracks == tracksFrom + 1);
+		g_placeTracks = tracksFrom;
+		g_machines.clear();
+		Tick();
+		TEST_END
+
 		for (double bad : { std::nan(""), HUGE_VAL, -HUGE_VAL })
 		{
 			GoToPlace nonFinite = place;

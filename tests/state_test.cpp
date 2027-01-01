@@ -1070,6 +1070,34 @@ int main()
 		CHECK(s.IsTracked(GOTO_KIND_MAP, "poi.T0"));
 	}
 
+	// What a click on a machine would do, and what it does.
+	{
+		CHECK(DecideClick(false, false, 0, false) == ClickEffect::Track);
+		CHECK(DecideClick(true, false, 1, false) == ClickEffect::Tick);
+		CHECK(DecideClick(true, true, 2, true) == ClickEffect::Untick);
+		CHECK(DecideClick(true, true, 1, true) == ClickEffect::Remove);
+		CHECK(DecideClick(true, true, 1, false) == ClickEffect::Untick);
+
+		State       s;
+		ClickEffect done = ClickEffect::Remove;
+		CHECK(s.ClickMachine("A", 7, &done) == GOTO_OK && done == ClickEffect::Track);
+		CHECK(s.PeekClick("A", 7) == ClickEffect::Remove && s.PeekClick("A", 8) == ClickEffect::Tick);
+		CHECK(s.ClickMachine("A", 8, &done) == GOTO_OK && done == ClickEffect::Tick);
+		CHECK(s.ClickMachine("A", 8, &done) == GOTO_OK && done == ClickEffect::Untick);
+		CHECK(s.ClickMachine("A", 7, &done) == GOTO_OK && done == ClickEffect::Remove);
+		CHECK(!s.IsTracked(GOTO_KIND_ITEM, "A"));
+
+		// A window-tracked item is never removed by clicks, and goes back to nearest.
+		CHECK(s.Submit(Cmd(CommandType::Track, "B")) == GOTO_OK);
+		CHECK(s.ClickMachine("B", 7, &done) == GOTO_OK && done == ClickEffect::Tick);
+		CHECK(s.ClickMachine("B", 7, &done) == GOTO_OK && done == ClickEffect::Untick);
+		CHECK(s.IsTracked(GOTO_KIND_ITEM, "B"));
+		CHECK(s.ClickMachine("", 7) == GOTO_BAD_ARGUMENT && s.ClickMachine("A", 0) == GOTO_BAD_ARGUMENT);
+
+		ItemView view;
+		CHECK(ClickEffectOn(nullptr, 7) == ClickEffect::Track && ClickEffectOn(&view, 7) == ClickEffect::Tick);
+	}
+
 	std::printf(g_fail ? "FAILED: %d check(s)\n" : "state_test: all checks passed\n", g_fail);
 	return g_fail ? 1 : 0;
 }

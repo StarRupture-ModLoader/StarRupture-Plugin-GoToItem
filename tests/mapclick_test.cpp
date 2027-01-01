@@ -343,6 +343,49 @@ static void TestApplyToState()
 	CHECK(ApplyToState(nearCap, pick) == GOTO_TRACKED_LIMIT);
 }
 
+// The map's right click on a machine, from the hit test to the state.
+static void TestClickMachine()
+{
+	const View         v = MakeView();
+	std::vector<Entry> entries(1);
+	entries[0].categoryName = "Machine";
+	entries[0].source.name  = "Smelter";
+	entries[0].source.key   = 7;
+	entries[0].source.x     = 4000;
+	entries[0].machine      = true;
+	entries[0].itemKey      = "Iron";
+	const auto get          = [&](std::vector<Entry>& out) { out = entries; };
+	const auto at           = [&](const std::vector<ItemView>& items)
+	{
+		float px, py;
+		Forward(v, 4000, 0, &px, &py);
+		return Decide(v, px, py, items, get);
+	};
+
+	Hit hit = at({});
+	CHECK(hit.action.op == Op::ClickMachine && hit.action.itemKey == "Iron" && hit.action.sourceKey == 7);
+	GoToItemState::State state;
+	CHECK(ApplyToState(state, hit.action, &hit.action.effect) == GOTO_OK);
+	CHECK(hit.action.effect == GoToItemState::ClickEffect::Track);
+	CHECK(Describe(0, 0, hit, GOTO_OK, "").log.find("tracked \"Iron\" from \"Smelter\"") != std::string::npos);
+	CHECK(state.PeekClick("Iron", 7) == GoToItemState::ClickEffect::Remove);
+
+	// An item's mark on the machine follows the same rule: a window item is ticked, not removed.
+	hit = at({ Item("Iron", { Src(7, 4000, 0) }, {}, GOTO_KIND_ITEM) });
+	CHECK(hit.action.op == Op::ClickMachine && hit.action.sourceKey == 7 && hit.action.name == "Smelter");
+	GoToItemState::State   window;
+	GoToItemState::Command track;
+	track.type    = GoToItemState::CommandType::Track;
+	track.itemKey = "Iron";
+	CHECK(window.Submit(track) == GOTO_OK);
+	CHECK(ApplyToState(window, hit.action, &hit.action.effect) == GOTO_OK);
+	CHECK(hit.action.effect == GoToItemState::ClickEffect::Tick && window.IsTracked(GOTO_KIND_ITEM, "Iron"));
+
+	// A machine that makes nothing known is a place, as before.
+	entries[0].itemKey.clear();
+	CHECK(at({}).action.op == Op::TrackPlace);
+}
+
 static void TestClickGesture()
 {
 	CHECK(MouseButtonOf("LeftMouseButton") == 0);
@@ -427,6 +470,7 @@ int main()
 	TestMachinesAndMisses();
 	TestDescribe();
 	TestApplyToState();
+	TestClickMachine();
 	TestClickGesture();
 	TestHeldEdge();
 	TestModifiersMatch();

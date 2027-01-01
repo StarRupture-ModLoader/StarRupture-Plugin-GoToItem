@@ -7,6 +7,7 @@
 /// frame it happens. No UObject pointer is kept past the tick.
 
 #include "gotoitem_mapmarks.h"
+#include "gotoitem_catalog.h"
 
 #if !defined(MODLOADER_SERVER_BUILD)
 
@@ -26,6 +27,7 @@
 #include <chrono>
 #include <mutex>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace GoToItemMapMarks
@@ -109,13 +111,15 @@ namespace GoToItemMapMarks
 
 		/// Adds one spot to the click's hit test.
 		/// @note Game thread only.
-		void AddEntry(std::vector<GoToItemMapClick::Entry>& out, const std::string& categoryName, GoToItemState::SourceData&& source)
+		GoToItemMapClick::Entry& AddEntry(std::vector<GoToItemMapClick::Entry>& out, const std::string& categoryName,
+		                                  GoToItemState::SourceData&& source)
 		{
 			GoToItemMapClick::Entry entry;
 			entry.categoryName = categoryName;
 			entry.fogged       = IsHidden(source.x, source.y);
 			entry.source       = std::move(source);
 			out.push_back(std::move(entry));
+			return out.back();
 		}
 
 		/// Appends every game map icon the scan has, then every machine that makes or receives an item, for the
@@ -134,18 +138,27 @@ namespace GoToItemMapMarks
 					AddEntry(out, category.name, std::move(source));
 			}
 
-			// A machine listed under several items is added once per item: the same spot and name.
+			// A machine is listed under every item it has; it is one spot, with the item it makes.
 			std::vector<GoToItemSources::LocalItemSources> machines;
 			GoToItemSources::CopyAllSources(machines);
+			std::unordered_set<uint64_t> seen;
 			for (GoToItemSources::LocalItemSources& item : machines)
 				for (GoToItemState::SourceData& source : item.sources)
-					AddEntry(out, "Machine", std::move(source));
+				{
+					if (!seen.insert(source.key).second) continue;
+					std::string product = GoToItemSources::ProductOf(source.key);
+					// A server's source is listed under its item without this process knowing what it makes.
+					if (product.empty() && source.remote) product = item.itemKey;
+					GoToItemMapClick::Entry& entry = AddEntry(out, "Machine", std::move(source));
+					entry.machine                  = true;
+					entry.itemKey                  = std::move(product);
+				}
 		}
 
 		/// Carries out a click's action, through the places module or the state.
 		/// @return A GoToResult; the click's notice and log line are made from it.
 		/// @note Game thread only.
-		int32_t Execute(const GoToItemMapClick::Action& action)
+		int32_t Execute(GoToItemMapClick::Action& action)
 		{
 			using Op = GoToItemMapClick::Action::Op;
 			switch (action.op)
@@ -169,6 +182,9 @@ namespace GoToItemMapMarks
 					uint64_t key      = 0;
 					return GoToItemPlaces::Track(place, &key);
 				}
+				case Op::ClickMachine:
+					action.itemName = GoToItemCatalog::DisplayName(action.itemKey);
+					return GoToItemMapClick::ApplyToState(GoToItemState::Instance(), action, &action.effect);
 				default: return GoToItemMapClick::ApplyToState(GoToItemState::Instance(), action);
 			}
 		}
@@ -259,7 +275,7 @@ namespace GoToItemMapMarks
 			view.dpi     = map.dpi;
 			const std::vector<GoToItemState::ItemView> none;
 			GoToItemFog::BeginTick();
-			const GoToItemMapClick::Hit hit =
+			GoToItemMapClick::Hit hit =
 				GoToItemMapClick::Decide(view, click.x, click.y, snapshot ? snapshot->tracked : none, &GatherEntries);
 			GoToItemFog::EndTick();
 

@@ -28,6 +28,11 @@ using namespace GoToItemState;
 
 namespace
 {
+#if !defined(MODLOADER_SERVER_BUILD)
+	/// How far from a machine's position a TrackPlace spot still counts as that machine, cm.
+	constexpr double kMachineReachCm = 300.0;
+#endif
+
 	std::atomic<bool>       g_active{ false };
 	std::atomic<int>        g_inFlight{ 0 };
 	std::atomic<bool (*)()> g_featureProbe{ nullptr };
@@ -102,13 +107,37 @@ namespace
 		return GOTO_OK;
 	}
 
+	/// True while the machine an alias key stands for is ticked for its item.
+	bool IsTicked(const GoToItemPlaces::AliasBook::Alias& alias)
+	{
+		const ClickEffect next = Instance().PeekClick(alias.itemKey, alias.machineKey);
+		return next == ClickEffect::Untick || next == ClickEffect::Remove;
+	}
+
+	/// Unticks an alias key's machine, by the rules of a click on it. Nothing to do when it is not ticked.
+	int32_t UntickAlias(const GoToItemPlaces::AliasBook::Alias& alias)
+	{
+		if (!IsTicked(alias)) return GOTO_OK;
+		return Instance().ClickMachine(alias.itemKey, alias.machineKey);
+	}
+
+	/// Closes a place, or unticks the machine when the key is an alias.
+	int32_t UntrackPlaceKey(uint64_t placeKey)
+	{
+		GoToItemPlaces::AliasBook::Alias alias;
+		if (GoToItemPlaces::FindAlias(placeKey, alias)) return UntickAlias(alias);
+		return GoToItemPlaces::Untrack(placeKey);
+	}
+
 	/// Checks a PLACE key: the decimal text of a key TrackPlace gave.
 	/// @return GOTO_OK when that place is open or still in the tracked set, else GOTO_UNKNOWN_TARGET.
 	int32_t CheckPlaceKey(const std::string& key)
 	{
 		uint64_t placeKey = 0;
 		if (!GoToItemPlaces::ParseKey(key, placeKey)) return GOTO_UNKNOWN_TARGET;
-		if (!GoToItemPlaces::Known(key) && !Instance().IsTracked(GOTO_KIND_PLACE, key)) return GOTO_UNKNOWN_TARGET;
+		GoToItemPlaces::AliasBook::Alias alias;
+		if (!GoToItemPlaces::Known(key) && !Instance().IsTracked(GOTO_KIND_PLACE, key) && !GoToItemPlaces::FindAlias(placeKey, alias))
+			return GOTO_UNKNOWN_TARGET;
 		return GOTO_OK;
 	}
 
@@ -442,7 +471,7 @@ namespace
 			// The places module closes it and tells the state.
 			uint64_t placeKey = 0;
 			if (!GoToItemPlaces::ParseKey(text, placeKey)) return GOTO_UNKNOWN_TARGET;
-			return GoToItemPlaces::Untrack(placeKey);
+			return UntrackPlaceKey(placeKey);
 		}
 		if (int32_t r = CheckMapKey(kind, text, true); r != GOTO_OK) return r;
 		Command command;
@@ -460,6 +489,12 @@ namespace
 		if (int32_t r = Gate(); r != GOTO_OK) return r;
 		if (kind > GOTO_KIND_PLACE) return GOTO_UNKNOWN_TARGET;
 		if (!key) return 0;
+		if (kind == GOTO_KIND_PLACE)
+		{
+			uint64_t                         placeKey = 0;
+			GoToItemPlaces::AliasBook::Alias alias;
+			if (GoToItemPlaces::ParseKey(key, placeKey) && GoToItemPlaces::FindAlias(placeKey, alias)) return IsTicked(alias) ? 1 : 0;
+		}
 		return Instance().IsTracked(kind, key) ? 1 : 0;
 	}
 
@@ -676,6 +711,21 @@ namespace
 		full.name[sizeof(full.name) - 1]               = '\0';
 		full.iconItemKey[sizeof(full.iconItemKey) - 1] = '\0';
 		*outKey                                        = 0;
+#if !defined(MODLOADER_SERVER_BUILD)
+		// A spot on a machine that makes the caller's item is a click on that machine.
+		const std::string icon = full.iconItemKey;
+		if (!icon.empty() && GoToItemSources::FeatureOn())
+			if (const uint64_t machine = GoToItemSources::SourceNear(icon, full.x, full.y, full.z, kMachineReachCm))
+			{
+				std::string item = GoToItemSources::ProductOf(machine);
+				if (item.empty()) item = icon; // a server's machine
+				ClickEffect   done   = ClickEffect::Track;
+				const int32_t result = Instance().ClickMachine(item, machine, &done);
+				if (result < 0) return result;
+				*outKey = GoToItemPlaces::AddAlias(full.name, item, machine, done);
+				return *outKey ? GOTO_OK : GOTO_NOT_READY;
+			}
+#endif
 		return GoToItemPlaces::Track(full, outKey);
 	}
 
@@ -685,7 +735,7 @@ namespace
 	{
 		CallScope scope;
 		if (int32_t r = Gate(); r != GOTO_OK) return r;
-		return GoToItemPlaces::Untrack(placeKey);
+		return UntrackPlaceKey(placeKey);
 	}
 
 	static_assert(GoToItemState::kMaxTrackers == 64, "the GOTO_TRACKED_LIMIT text below names the cap");

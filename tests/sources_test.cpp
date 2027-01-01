@@ -731,6 +731,35 @@ int main()
 		CHECK(!GridHandleLayoutPinned(0, -1, 0, -1, 0));
 	}
 
+	// A machine's product: its recipe's first item, else a finished craft's, else a receiver's; else none.
+	{
+		SourceStore store(StationOf);
+		store.SetBase(baseA, 100.0, 200.0, 300.0, "Alpha");
+		CHECK(store.SetStanding(machine1, 100.0, 0.0, 0.0, "Smelter", { "Iron", "Slag" }, inA));
+		CHECK(store.ProductOf(machine1) == "Iron");
+		CHECK(store.NoteCraft("Copper", machine2, 500.0, 0.0, 0.0, "Press", inA));
+		CHECK(store.ProductOf(machine2) == "Copper");
+		SourceStore::ReceiverNote note;
+		note.key     = machine3;
+		note.itemKey = "Helium3";
+		note.x       = 900.0;
+		store.SetReceivers({ note });
+		CHECK(store.ProductOf(machine3) == "Helium3");
+		CHECK(store.ProductOf(PackHandle(99, 1)).empty());
+		// An output the machine only holds is not its product.
+		store.SetStanding(PackHandle(30, 1), 0.0, 0.0, 0.0, "", { "Gold" }, inA);
+		CHECK(store.ProductOf(PackHandle(30, 1)).empty());
+
+		// The source near a point: within reach, of that product only, the nearer of two.
+		CHECK(store.SourceNear("Iron", 300.0, 0.0, 0.0, 300.0) == machine1);
+		CHECK(store.SourceNear("Iron", 401.0, 0.0, 0.0, 300.0) == 0);
+		CHECK(store.SourceNear("Slag", 100.0, 0.0, 0.0, 300.0) == 0);
+		CHECK(store.SourceNear("Gold", 0.0, 0.0, 0.0, 300.0) == 0);
+		CHECK(store.SetStanding(PackHandle(31, 1), 300.0, 0.0, 0.0, "Smelter", { "Iron" }, inA));
+		CHECK(store.SourceNear("Iron", 250.0, 0.0, 0.0, 300.0) == PackHandle(31, 1));
+		CHECK(store.SourceNear("Iron", 120.0, 0.0, 0.0, 300.0) == machine1);
+	}
+
 	std::printf(g_fail ? "FAILED: %d check(s)\n" : "sources_test: all checks passed\n", g_fail);
 	return g_fail ? 1 : 0;
 }

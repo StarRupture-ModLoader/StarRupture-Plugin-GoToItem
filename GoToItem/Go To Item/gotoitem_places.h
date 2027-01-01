@@ -182,6 +182,53 @@ namespace GoToItemPlaces
 		uint32_t                            m_counter = 0;
 	};
 
+	/// The keys TrackPlace gave for clicks on machines: each stands for one machine's tick on one item.
+	/// @note Thread-safe.
+	class AliasBook
+	{
+	public:
+		/// What a key stands for.
+		struct Alias
+		{
+			std::string itemKey;
+			uint64_t    machineKey = 0;
+		};
+
+		/// The key of this item at this machine: the one given before, else one from `newKey`.
+		/// @param newKey Returns an unused place key, or 0 when there is none.
+		/// @return The key, or 0 when `newKey` has none.
+		uint64_t Add(const std::string& itemKey, uint64_t machineKey, const std::function<uint64_t()>& newKey)
+		{
+			std::lock_guard<std::mutex> lock(m_mutex);
+			for (const auto& kv : m_aliases)
+				if (kv.second.machineKey == machineKey && kv.second.itemKey == itemKey) return kv.first;
+			const uint64_t key = newKey();
+			if (key) m_aliases.emplace(key, Alias{ itemKey, machineKey });
+			return key;
+		}
+
+		/// @return False, with `out` untouched, when the key is not an alias.
+		bool Find(uint64_t key, Alias& out) const
+		{
+			std::lock_guard<std::mutex> lock(m_mutex);
+			auto                        it = m_aliases.find(key);
+			if (it == m_aliases.end()) return false;
+			out = it->second;
+			return true;
+		}
+
+		/// Forgets every alias.
+		void Clear()
+		{
+			std::lock_guard<std::mutex> lock(m_mutex);
+			m_aliases.clear();
+		}
+
+	private:
+		mutable std::mutex                  m_mutex;
+		std::unordered_map<uint64_t, Alias> m_aliases;
+	};
+
 	/// The seed for the next load: one more than the seed the process kept.
 	/// @param previous The kept seed as decimal text. Only its leading digits are read; null or no digits counts as
 	///   none yet.
@@ -242,6 +289,16 @@ namespace GoToItemPlaces
 	/// Closes one place by its key and removes it from the tracked list.
 	/// @return GOTO_OK, or GOTO_UNKNOWN_TARGET when the place is not open.
 	int32_t Untrack(uint64_t placeKey);
+
+	/// The place key for a click on a machine that TrackPlace routed to the item, and its log line. The same item
+	/// at the same machine gives the same key; every other machine its own. Dropped when a session loads.
+	/// @param name The caller's name for the spot, for the log.
+	/// @return The key, or 0 when the key counter is used up.
+	uint64_t AddAlias(const std::string& name, const std::string& itemKey, uint64_t machineKey,
+	                  GoToItemState::ClickEffect done);
+
+	/// @return False, with `out` untouched, when the key is not one AddAlias gave since the last session load.
+	bool FindAlias(uint64_t placeKey, AliasBook::Alias& out);
 
 	/// True when the decimal key is an open place.
 	bool Known(const std::string& key);

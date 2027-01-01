@@ -162,7 +162,9 @@ namespace GoToItemMapClick
 	{
 		std::string               categoryName;
 		GoToItemState::SourceData source;
-		bool                      fogged = false; ///< hidden by the fog setting, so it cannot be clicked
+		bool                      fogged  = false; ///< hidden by the fog setting, so it cannot be clicked
+		bool                      machine = false; ///< a machine or receiver, whose key is source.key
+		std::string               itemKey;         ///< what the machine makes; empty when not known
 	};
 
 	/// What a click on the map asks for.
@@ -176,7 +178,8 @@ namespace GoToItemMapClick
 			RemovePick,
 			Untrack,
 			UntrackPlace,
-			TrackPlace
+			TrackPlace,
+			ClickMachine ///< itemKey is what the machine makes, sourceKey the machine
 		};
 		Op          op   = Op::None;
 		uint32_t    kind = GOTO_KIND_ITEM; ///< the target's kind (AddPick, RemovePick, Untrack)
@@ -184,6 +187,8 @@ namespace GoToItemMapClick
 		uint64_t    sourceKey = 0;         ///< AddPick, RemovePick: the location
 		std::string name;                  ///< what was hit, for the log; TrackPlace also names the new place with it
 		double      x = 0.0, y = 0.0, z = 0.0;
+		std::string itemName;                                              ///< ClickMachine: the item's name, for the log
+		GoToItemState::ClickEffect effect = GoToItemState::ClickEffect::Track; ///< ClickMachine: what was done
 	};
 
 	/// Why a click hit nothing.
@@ -286,7 +291,15 @@ namespace GoToItemMapClick
 		}
 
 		Hit hit;
-		if (best && bestDist <= reach)
+		if (best && bestDist <= reach && best->machine && !best->itemKey.empty())
+		{
+			hit.action.op        = Action::Op::ClickMachine;
+			hit.action.kind      = GOTO_KIND_ITEM;
+			hit.action.itemKey   = best->itemKey;
+			hit.action.sourceKey = best->source.key;
+			hit.action.name      = EntryName(*best);
+		}
+		else if (best && bestDist <= reach)
 		{
 			hit.action.op   = Action::Op::TrackPlace;
 			hit.action.name = EntryName(*best);
@@ -325,11 +338,23 @@ namespace GoToItemMapClick
 			hit.miss = Miss::NoView;
 			return hit;
 		}
-		hit.action = HitMark(view, wx, wy, items);
-		if (hit.action.op != Action::Op::None) return hit;
+		hit.action       = HitMark(view, wx, wy, items);
+		Action&    mark  = hit.action;
+		const bool isHit = mark.op != Action::Op::None;
+		if (isHit && (mark.kind != GOTO_KIND_ITEM || mark.op == Action::Op::UntrackPlace)) return hit;
 		std::vector<Entry> entries;
 		if (getEntries) getEntries(entries);
-		return HitEntry(view, wx, wy, entries);
+		if (!isHit) return HitEntry(view, wx, wy, entries);
+		// An item's mark on a machine follows the machine rule, so a click never removes a window-tracked item.
+		for (const Entry& entry : entries)
+		{
+			if (!entry.machine || entry.source.key != mark.sourceKey) continue;
+			if (!entry.itemKey.empty()) mark.itemKey = entry.itemKey;
+			mark.op   = Action::Op::ClickMachine;
+			mark.name = EntryName(entry);
+			break;
+		}
+		return hit;
 	}
 
 	/// What one click did, in words.
@@ -377,6 +402,15 @@ namespace GoToItemMapClick
 				}
 				else if (result < 0)
 					what = "could not change " + name + " (error " + std::to_string(result) + ")";
+				else if (hit.action.op == Action::Op::ClickMachine)
+				{
+					const std::string& item = hit.action.itemName.empty() ? hit.action.itemKey : hit.action.itemName;
+					const char*        verb = "tracked";
+					if (hit.action.effect == GoToItemState::ClickEffect::Tick) verb = "ticked";
+					if (hit.action.effect == GoToItemState::ClickEffect::Untick) verb = "unticked";
+					if (hit.action.effect == GoToItemState::ClickEffect::Remove) verb = "untracked";
+					what = std::string(verb) + " \"" + item + "\" from " + name;
+				}
 				else if (hit.action.op == Action::Op::TrackPlace)
 					what = "tracked " + name;
 				else if (hit.action.op == Action::Op::AddPick)
@@ -391,10 +425,12 @@ namespace GoToItemMapClick
 		return report;
 	}
 
-	/// Submits the part of an action the state can do: adding or removing a pick, and untracking. The places module
-	/// does the rest.
+	/// Submits the part of an action the state can do: adding or removing a pick, untracking, and a click on a
+	/// machine. The places module does the rest.
+	/// @param[out] done when given, what a ClickMachine did.
 	/// @return The state's result, or GOTO_BAD_ARGUMENT for any other action.
-	inline int32_t ApplyToState(GoToItemState::State& state, const Action& action)
+	inline int32_t ApplyToState(GoToItemState::State& state, const Action& action,
+	                            GoToItemState::ClickEffect* done = nullptr)
 	{
 		GoToItemState::Command command;
 		command.kind      = action.kind;
@@ -405,6 +441,7 @@ namespace GoToItemMapClick
 			case Action::Op::AddPick: command.type = GoToItemState::CommandType::AddPick; break;
 			case Action::Op::RemovePick: command.type = GoToItemState::CommandType::RemovePick; break;
 			case Action::Op::Untrack: command.type = GoToItemState::CommandType::Untrack; break;
+			case Action::Op::ClickMachine: return state.ClickMachine(action.itemKey, action.sourceKey, done);
 			default: return GOTO_BAD_ARGUMENT;
 		}
 		return state.Submit(command);

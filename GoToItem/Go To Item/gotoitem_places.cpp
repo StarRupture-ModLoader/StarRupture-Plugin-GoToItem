@@ -9,6 +9,7 @@
 
 #include "gotoitem_places.h"
 #include "gotoitem_icons.h"
+#include "Plugin Core/Helpers/plugin_helpers.h"
 
 #if !defined(MODLOADER_SERVER_BUILD)
 #include "gotoitem_fields.h"
@@ -42,6 +43,8 @@ namespace GoToItemPlaces
 			return book;
 		}
 
+		AliasBook g_aliases;
+
 		IPluginSelf* g_self = nullptr;
 
 		/// Asks the state to untrack a closed place's target.
@@ -58,6 +61,7 @@ namespace GoToItemPlaces
 		void CloseAll()
 		{
 			std::vector<uint64_t> closed;
+			g_aliases.Clear();
 			Book().Clear(&closed);
 			for (uint64_t key : closed)
 				SubmitClose(key);
@@ -173,6 +177,30 @@ namespace GoToItemPlaces
 		if (outKey) *outKey = opened.key;
 		return result;
 #endif
+	}
+
+	/// See gotoitem_places.h.
+	uint64_t AddAlias(const std::string& name, const std::string& itemKey, uint64_t machineKey,
+	                  GoToItemState::ClickEffect done)
+	{
+		const char* verb = "tracked";
+		if (done == GoToItemState::ClickEffect::Tick) verb = "ticked";
+		if (done == GoToItemState::ClickEffect::Untick) verb = "unticked";
+		if (done == GoToItemState::ClickEffect::Remove) verb = "untracked";
+		LOG_INFO("Place \"%s\": %s \"%s\"", name.c_str(), verb, itemKey.c_str());
+		return g_aliases.Add(itemKey, machineKey,
+		                     []
+		                     {
+			                     // A key from the places' own counter, so it never collides with an open place.
+			                     Place unused;
+			                     return Book().Prepare(GoToPlace{}, unused) ? unused.key : uint64_t(0);
+		                     });
+	}
+
+	/// See gotoitem_places.h.
+	bool FindAlias(uint64_t placeKey, AliasBook::Alias& out)
+	{
+		return g_aliases.Find(placeKey, out);
 	}
 
 	/// See gotoitem_places.h.
