@@ -254,6 +254,34 @@ namespace GoToItemMapHint
 			return box;
 		}
 
+		/// Whether a bar child is a Go to Item row: a box holding our words, on its own or inside a button.
+		/// @note Game thread only.
+		bool IsHintRow(SDK::UWidget* child)
+		{
+			if (child && child->IsA(SDK::UButton::StaticClass())) child = static_cast<SDK::UButton*>(child)->GetChildAt(0);
+			if (!child || !child->IsA(SDK::UHorizontalBox::StaticClass())) return false;
+			auto* box = static_cast<SDK::UHorizontalBox*>(child);
+			for (int32_t i = 0; i < box->GetChildrenCount(); ++i)
+			{
+				SDK::UWidget* part = box->GetChildAt(i);
+				if (!part || !part->IsA(SDK::UTextBlock::StaticClass())) continue;
+				const SDK::FText text = static_cast<SDK::UTextBlock*>(part)->GetText();
+				if (SDK::UKismetTextLibrary::Conv_TextToString(text).ToString() == kActionText) return true;
+			}
+			return false;
+		}
+
+		/// Takes out rows left in the bar by an earlier load of the plugin, which no reference here names.
+		/// @note Game thread only, with the map open.
+		void RemoveLeftoverRows(SDK::UPanelWidget* bar)
+		{
+			for (int32_t i = bar->GetChildrenCount() - 1; i >= 0; --i)
+			{
+				SDK::UWidget* child = bar->GetChildAt(i);
+				if (IsHintRow(child)) child->RemoveFromParent();
+			}
+		}
+
 		/// Builds our row in the model's bar and keeps it in g_row. The checks that need no widget come before one is
 		/// created, and the key icon's before anything is attached, so a row that fails them is never shown.
 		/// @return An empty string on success, else why not.
@@ -317,7 +345,7 @@ namespace GoToItemMapHint
 		}
 
 		/// Takes our row out of its bar, if it is still alive.
-		/// @note Game thread only, with the map open.
+		/// @note Game thread only, with the row's own menu (g_map) open.
 		void RemoveRow()
 		{
 			if (SDK::UWidget* row = g_row.Get()) row->RemoveFromParent();
@@ -370,6 +398,7 @@ namespace GoToItemMapHint
 					if (g_ticks >= kSettleTicks) UseOverlay("the map shows none of the game's key rows");
 					return;
 				}
+				RemoveLeftoverRows(model.bar);
 				g_beside              = model.name;
 				const std::string why = BuildRow(properties, map, model);
 				if (!why.empty()) UseOverlay(why);
@@ -412,7 +441,9 @@ namespace GoToItemMapHint
 		if (g_open && !(g_map == ref)) Closed();
 		if (!g_open)
 		{
-			g_open  = true;
+			g_open = true;
+			// A row in another menu is only forgotten: that menu is closed (see Off).
+			if (!(g_map == ref)) g_row.Reset();
 			g_map   = ref;
 			g_ticks = 0;
 
@@ -428,11 +459,13 @@ namespace GoToItemMapHint
 		if (!g_settled) Settle(map);
 	}
 
-	/// The row is taken out only while a map is open: a closed menu may already be in the garbage collector's
+	/// The row is taken out only while its own menu is open: a closed menu may already be in the garbage collector's
 	/// purge, where a call on it is fatal. This open's log line is not written twice.
 	void Off()
 	{
-		if (!GoToItemMapOverlay::ActiveLocalMap()) return Closed();
+		SDK::UCrUW_MapMenu* map = GoToItemMapOverlay::ActiveLocalMap();
+		if (!map) return Closed();
+		if (!(g_map == ObjectRef<SDK::UCrUW_MapMenu>(map))) g_row.Reset();
 		RemoveRow();
 		g_settled = false;
 		g_overlay = false;

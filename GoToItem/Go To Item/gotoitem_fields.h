@@ -28,7 +28,6 @@
 #include "ChimeraUI_classes.hpp"
 
 #include <cstdint>
-#include <iterator>
 #include <new>
 #include <vector>
 
@@ -81,8 +80,7 @@ namespace GoToItemFields
 
 		using PluginMap::SharedRef;
 
-		/// FCrGridEntityHandle's two members sit in a struct the SDK keeps as padding. The rows below are CL-127004's, the build this
-		/// plugin was compiled against; every other build comes from the loader's map.
+		/// FCrGridEntityHandle's two members sit in a struct the SDK keeps as padding, so they are native rows from the loader's map.
 		inline auto GridEntityHandle = PluginField<uint64_t>{ { "FCrGridEntityHandle::EntityHandle", "FCrGridEntityHandle", "EntityHandle",
 		                                                        PLUGIN_FIELD_NATIVE, sizeof(uint64_t), 0x0 } };
 		inline auto GridEntityData   = PluginField<SharedRef>{ { "FCrGridEntityHandle::Data", "FCrGridEntityHandle", "Data",
@@ -95,16 +93,6 @@ namespace GoToItemFields
 		inline auto TransformTranslation = PluginField<SDK::FVector>{ { "FTransform::Translation", "FTransform", "Translation",
 		                                                                PLUGIN_FIELD_NATIVE, sizeof(SDK::FVector), 0x20 } };
 
-		inline const PluginFieldCandidate kGridEntityHandleRows[] = {
-			{ 127004, 0x0, static_cast<uint32_t>(sizeof(uint64_t)), 0, nullptr },
-		};
-		inline const PluginFieldCandidate kGridEntityDataRows[] = {
-			{ 127004, 0x8, static_cast<uint32_t>(sizeof(SharedRef)), 0, nullptr },
-		};
-		inline const PluginFieldCandidate kTransformTranslationRows[] = {
-			{ 127004, 0x20, static_cast<uint32_t>(sizeof(SDK::FVector)), 0, nullptr },
-		};
-
 		/// Asks the loader for the data rows of the sources group (GoToItemSources::ResolvePatterns() resolves its functions).
 		/// @return false when any did not resolve; the loader has then recorded the failure against the sources group
 		inline bool Resolve(IPluginSelf* self, IPluginHookScanner* scanner)
@@ -116,15 +104,7 @@ namespace GoToItemFields
 			           all;
 			all      = PluginMap::ResolveMassSignalWorld(scanner, self) && all;
 			all      = PluginMap::ResolveMassEntityManager(scanner, self) && all;
-			all      = PluginMap::ResolveField(scanner, self, GridEntityHandle, kGridEntityHandleRows,
-			                                   static_cast<uint32_t>(std::size(kGridEntityHandleRows))) &&
-			           all;
-			all      = PluginMap::ResolveField(scanner, self, GridEntityData, kGridEntityDataRows,
-			                                   static_cast<uint32_t>(std::size(kGridEntityDataRows))) &&
-			           all;
-			all      = PluginMap::ResolveField(scanner, self, TransformTranslation, kTransformTranslationRows,
-			                                   static_cast<uint32_t>(std::size(kTransformTranslationRows))) &&
-			           all;
+			all      = PluginMap::ResolveFields(scanner, self, GridEntityHandle, GridEntityData, TransformTranslation) && all;
 			return all;
 		}
 	}
@@ -566,9 +546,7 @@ namespace GoToItemFields
 			if (!PluginMap::IsResolved(SourceRows::TransformFragmentTransform))
 				all = PluginMap::ResolveField(scanner, self, SourceRows::TransformFragmentTransform) && all;
 			if (!PluginMap::IsResolved(SourceRows::TransformTranslation))
-				all = PluginMap::ResolveField(scanner, self, SourceRows::TransformTranslation, SourceRows::kTransformTranslationRows,
-				                              static_cast<uint32_t>(std::size(SourceRows::kTransformTranslationRows))) &&
-				      all;
+				all = PluginMap::ResolveField(scanner, self, SourceRows::TransformTranslation) && all;
 			if (!PluginMap::IsResolved(PluginMap::MassEntityManagerField)) all = PluginMap::ResolveMassEntityManager(scanner, self) && all;
 
 			return MassQuery::Resolve(self, scanner) && all;
@@ -625,9 +603,6 @@ namespace GoToItemFields
 		inline auto Component = GOTOITEM_FIELD(ACrCharacterPlayerBase, PlayerMapMenuDataComponent);
 		inline auto Segments  = PluginField<RawTArray>{ { "UCrPlayerMapMenuDataComponent::FOWData", "UCrPlayerMapMenuDataComponent",
 		                                                  "FOWData", PLUGIN_FIELD_NATIVE, sizeof(RawTArray), 0x100 } };
-		inline const PluginFieldCandidate kSegmentsRows[] = {
-			{ 127004, 0x100, static_cast<uint32_t>(sizeof(RawTArray)), 0, nullptr },
-		};
 		/// One segment is stepped through at the size the running game reflects.
 		inline auto SegmentSize = SR_SIZE(FCrMapMenuFogOfWarSegmentData);
 		inline auto Pivot       = GOTOITEM_FIELD(UCrMapMenuDevSettings, MapAreaPivotPoint);
@@ -646,12 +621,8 @@ namespace GoToItemFields
 	/// @return false when a row did not resolve
 	inline bool ResolveFog(IPluginSelf* self, IPluginHookScanner* scanner)
 	{
-		bool all = PluginMap::ResolveFields(scanner, self, FogRows::Character, FogRows::Component, FogRows::SegmentSize, FogRows::Pivot,
-		                                    FogRows::GridSize, FogRows::TargetSize);
-		all      = PluginMap::ResolveField(scanner, self, FogRows::Segments, FogRows::kSegmentsRows,
-		                                   static_cast<uint32_t>(std::size(FogRows::kSegmentsRows))) &&
-		           all;
-		return all;
+		return PluginMap::ResolveFields(scanner, self, FogRows::Character, FogRows::Component, FogRows::Segments, FogRows::SegmentSize,
+		                                FogRows::Pivot, FogRows::GridSize, FogRows::TargetSize);
 	}
 #endif
 
@@ -661,9 +632,6 @@ namespace GoToItemFields
 	{
 		inline auto SessionName = PluginField<SDK::FString>{ { "UCrGameInstance::ServerSessionName", "UCrGameInstance", "ServerSessionName",
 		                                                       PLUGIN_FIELD_NATIVE, sizeof(SDK::FString), 0x290 } };
-		inline const PluginFieldCandidate kSessionNameRows[] = {
-			{ 127004, 0x290, static_cast<uint32_t>(sizeof(SDK::FString)), 0, nullptr },
-		};
 	}
 
 	/// The group for tying map targets to a world. See WorldRows.
@@ -673,8 +641,7 @@ namespace GoToItemFields
 	/// @return false when it did not resolve
 	inline bool ResolveWorld(IPluginSelf* self, IPluginHookScanner* scanner)
 	{
-		return PluginMap::ResolveField(scanner, self, WorldRows::SessionName, WorldRows::kSessionNameRows,
-		                               static_cast<uint32_t>(std::size(WorldRows::kSessionNameRows)));
+		return PluginMap::ResolveField(scanner, self, WorldRows::SessionName);
 	}
 
 	/// Registers every group with the loader, so that a key it cannot resolve is counted against its group. Call before any Resolve
