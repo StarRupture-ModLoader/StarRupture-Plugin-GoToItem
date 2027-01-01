@@ -294,8 +294,7 @@ namespace GoToItemPlaces
 	/// at the same machine gives the same key; every other machine its own. Dropped when a session loads.
 	/// @param name The caller's name for the spot, for the log.
 	/// @return The key, or 0 when the key counter is used up.
-	uint64_t AddAlias(const std::string& name, const std::string& itemKey, uint64_t machineKey,
-	                  GoToItemState::ClickEffect done);
+	uint64_t AddAlias(const std::string& name, const std::string& itemKey, uint64_t machineKey, GoToItemState::ClickEffect done);
 
 	/// @return False, with `out` untouched, when the key is not one AddAlias gave since the last session load.
 	bool FindAlias(uint64_t placeKey, AliasBook::Alias& out);

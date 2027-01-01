@@ -324,9 +324,9 @@ namespace GoToItemState
 				if (find() != entries.end()) return GOTO_ALREADY_TRACKED;
 				if (Count(entries) >= kMaxTrackers) return GOTO_TRACKED_LIMIT;
 				Entry entry;
-				entry.kind    = command.kind;
-				entry.itemKey = command.itemKey;
-				entry.slot    = FreeSlot(entries, command.itemKey);
+				entry.kind      = command.kind;
+				entry.itemKey   = command.itemKey;
+				entry.slot      = FreeSlot(entries, command.itemKey);
 				entry.fromClick = command.fromClick;
 				if (command.kind == GOTO_KIND_MAP) entry.world = command.quiet ? command.world : model.world;
 				entries.push_back(std::move(entry));
@@ -508,8 +508,8 @@ namespace GoToItemState
 		{
 			case ClickEffect::Track:
 			{
-				command.type      = CommandType::Track;
-				command.fromClick = true;
+				command.type         = CommandType::Track;
+				command.fromClick    = true;
 				const int32_t result = Submit(command);
 				if (result < 0) return result;
 				// Select, not AddPick: only the clicked machine is ticked, not the nearest with it.
@@ -546,8 +546,8 @@ namespace GoToItemState
 			const ItemView& x = a[i];
 			const ItemView& y = b[i];
 			if (x.kind != y.kind || x.iconId != y.iconId || x.itemKey != y.itemKey || x.displayName != y.displayName ||
-			    x.colorRgba != y.colorRgba || x.fromClick != y.fromClick || x.selectedSourceKey != y.selectedSourceKey || x.sources.size() != y.sources.size() ||
-			    x.picks.size() != y.picks.size())
+			    x.colorRgba != y.colorRgba || x.fromClick != y.fromClick || x.selectedSourceKey != y.selectedSourceKey ||
+			    x.sources.size() != y.sources.size() || x.picks.size() != y.picks.size())
 				return false;
 			for (size_t k = 0; k < x.picks.size(); ++k)
 			{

@@ -726,9 +726,9 @@ int main()
 		CHECK(api->UntrackPlace(1) == GOTO_UNKNOWN_TARGET);
 
 		TEST_BEGIN("trackplace_on_a_machine_ticks_it")
-		g_machines           = { { 101, "Click.Iron", 0.0 }, { 102, "Click.Iron", 10000.0 } };
-		GoToPlace spot       = {};
-		spot.size            = sizeof(GoToPlace);
+		g_machines     = { { 101, "Click.Iron", 0.0 }, { 102, "Click.Iron", 10000.0 } };
+		GoToPlace spot = {};
+		spot.size      = sizeof(GoToPlace);
 		strcpy_s(spot.iconItemKey, "Click.Iron");
 		const int tracksFrom = g_placeTracks;
 		uint64_t  first = 0, second = 0, again = 0;

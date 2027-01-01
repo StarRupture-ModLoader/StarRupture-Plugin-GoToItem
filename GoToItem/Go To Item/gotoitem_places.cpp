@@ -180,8 +180,7 @@ namespace GoToItemPlaces
 	}
 
 	/// See gotoitem_places.h.
-	uint64_t AddAlias(const std::string& name, const std::string& itemKey, uint64_t machineKey,
-	                  GoToItemState::ClickEffect done)
+	uint64_t AddAlias(const std::string& name, const std::string& itemKey, uint64_t machineKey, GoToItemState::ClickEffect done)
 	{
 		const char* verb = "tracked";
 		if (done == GoToItemState::ClickEffect::Tick) verb = "ticked";
@@ -191,10 +190,10 @@ namespace GoToItemPlaces
 		return g_aliases.Add(itemKey, machineKey,
 		                     []
 		                     {
-			                     // A key from the places' own counter, so it never collides with an open place.
-			                     Place unused;
-			                     return Book().Prepare(GoToPlace{}, unused) ? unused.key : uint64_t(0);
-		                     });
+								 // A key from the places' own counter, so it never collides with an open place.
+								 Place unused;
+								 return Book().Prepare(GoToPlace{}, unused) ? unused.key : uint64_t(0);
+							 });
 	}
 
 	/// See gotoitem_places.h.

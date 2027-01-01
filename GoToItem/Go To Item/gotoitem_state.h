@@ -428,8 +428,8 @@ namespace GoToItemState
 			std::string       itemKey; ///< the target key, whatever the kind
 			std::string       world;   ///< MAP only: WorldTag of the world it was tracked in; empty = none
 			int               slot = 0;
-			std::vector<Pick> picks;          ///< in pick order; empty = nearest mode
-			uint64_t          nearestKey = 0;    ///< live copy only: the nearest location as of the last tick
+			std::vector<Pick> picks;              ///< in pick order; empty = nearest mode
+			uint64_t          nearestKey = 0;     ///< live copy only: the nearest location as of the last tick
 			bool              fromClick  = false; ///< see ItemView::fromClick; not kept in the config
 			double            nearestX = 0.0, nearestY = 0.0, nearestZ = 0.0;
 		};

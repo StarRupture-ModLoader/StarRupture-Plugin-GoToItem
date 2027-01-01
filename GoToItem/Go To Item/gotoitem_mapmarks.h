@@ -181,13 +181,13 @@ namespace GoToItemMapClick
 			TrackPlace,
 			ClickMachine ///< itemKey is what the machine makes, sourceKey the machine
 		};
-		Op          op   = Op::None;
-		uint32_t    kind = GOTO_KIND_ITEM; ///< the target's kind (AddPick, RemovePick, Untrack)
-		std::string itemKey;               ///< the target key; for UntrackPlace the decimal place key
-		uint64_t    sourceKey = 0;         ///< AddPick, RemovePick: the location
-		std::string name;                  ///< what was hit, for the log; TrackPlace also names the new place with it
-		double      x = 0.0, y = 0.0, z = 0.0;
-		std::string itemName;                                              ///< ClickMachine: the item's name, for the log
+		Op                         op   = Op::None;
+		uint32_t                   kind = GOTO_KIND_ITEM; ///< the target's kind (AddPick, RemovePick, Untrack)
+		std::string                itemKey;               ///< the target key; for UntrackPlace the decimal place key
+		uint64_t                   sourceKey = 0;         ///< AddPick, RemovePick: the location
+		std::string                name;                  ///< what was hit, for the log; TrackPlace also names the new place with it
+		double                     x = 0.0, y = 0.0, z = 0.0;
+		std::string                itemName;                                   ///< ClickMachine: the item's name, for the log
 		GoToItemState::ClickEffect effect = GoToItemState::ClickEffect::Track; ///< ClickMachine: what was done
 	};
 
@@ -429,8 +429,7 @@ namespace GoToItemMapClick
 	/// machine. The places module does the rest.
 	/// @param[out] done when given, what a ClickMachine did.
 	/// @return The state's result, or GOTO_BAD_ARGUMENT for any other action.
-	inline int32_t ApplyToState(GoToItemState::State& state, const Action& action,
-	                            GoToItemState::ClickEffect* done = nullptr)
+	inline int32_t ApplyToState(GoToItemState::State& state, const Action& action, GoToItemState::ClickEffect* done = nullptr)
 	{
 		GoToItemState::Command command;
 		command.kind      = action.kind;
